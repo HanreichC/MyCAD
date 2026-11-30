@@ -716,9 +716,29 @@ Realistische Materialien ~2 ms, Achsenkreuz ~1,7 ms je Bild. Spürbare Hänger k
     des Schritts ist, was darin liegt; mehrdeutige Teile stehen mit ihrem Schwerpunkt im Schlüssel. Die Kanten eines
     zusammengesetzten Profils heißen nach den Skizzenlinien und -punkten statt nach ihrer Reihenfolge, so folgt eine
     Eckrundung ihrer Ecke statt still an eine andere zu springen.
-- „Alles einpassen“ animiert noch in eigener Ereignisschleife (jetzt fest 0,2 s statt bis 0,5 s, eine Fahrt statt
-  zwei). Ganz ohne Sperre ginge es nur mit einer nicht blockierenden Animation; Tests lesen die Kamera direkt danach.
-- Erstes Extrude-Panel der Sitzung ~0,2 s.
+- „Alles einpassen“ hält die Oberfläche nicht mehr an (27.11.): die Kamera gleitet über FreeCADs Animator
+  (`FitAnimation`, in Schritten, damit Zoomen währenddessen bleibt) statt in eigener Ereignisschleife; Software-OpenGL
+  längste Blockade 72 statt über 200 ms. Eine abgebrochene Kamerafahrt landet am Ziel statt halb gedreht, Skizze öffnen
+  passt nach der Drehung ein, und ein Zugriff aus Python auf die Ansicht beendet eine laufende Fahrt: Skripte, die
+  einpassen und gleich danach die Kamera lesen oder ein Bild speichern, sehen die eingepasste Ansicht.
+- Erstes Extrude-Panel der Sitzung (gemessen 27.11., Zeitstempel je Qt-Ereignis): MyCADs eigener Anteil ~70 ms
+  (Feature, Panel, Vorschau ~35 ms), der Rest der ~0,2 s ist Zeichnen in Software-OpenGL. Bleibt so.
+- Bug-Liste 27.11. (Christopher und Suche über die Oberfläche):
+  - Material ging verloren: Teilen gab den Stücken das Standard-Material, Material auf einzelnen Flächen (Aussehen mit
+    gewählter Fläche, der Normalfall nach einem Klick in die Ansicht) fiel nach Extrudieren oder Teilen auf das der
+    ersten Fläche zurück. Jetzt wandert die Liste auf die neuen Flächen (Entstehungsgeschichte, sonst Lage, eine
+    herausgezogene Deckfläche erbt von der verschwundenen alten; `ViewProviderBody::keepFaceMaterials`), Stücke,
+    Spiegel- und Musterkopien bekommen das Aussehen des Körpers (`test_material_kept`, `test_material_follows`).
+  - F2 benannte nur im Browser um; jetzt auch mit Fokus in der 3D-Ansicht (`test_rename_f2`).
+  - Notiz: Enter mitten in der Liste übernimmt den Wert und springt auf die nächste Zeile statt eine Leerzeile
+    einzufügen, Umschalt+Enter fügt eine ein (`test_note_parameters`).
+  - Strg+C/Strg+V an Körpern zeigte FreeCADs Dialog zu Abhängigkeiten, kopierte Skizzen und Schritte mit und ließ die
+    Kopie aus der Zeitleiste; Strg+X tat nichts. Jetzt wie Fusion: eingefügt wird ein fester Körper (Schritt
+    „Eingefügt“, Aussehen und Werkstoff wie das Original), Verschieben öffnet gleich; ausgeschnitten kommt er unter
+    seinem Namen zurück (`test_copy_paste_body`).
+  - Ohne Fund geprüft: Entf aus Ansicht, Browser und Fenster; Bearbeiten, Abbrechen, Esc, Rückgängig/Wiederholen;
+    Aussehen-Panel; Unterdrücken; alle 170 GUI-Tests; Härtetest 2 MODEL 1 und 2 (Seeds 31–80, bis 80 Schritte),
+    403 Headless-Tests (30.11.).
 - [x] Härtetest `tests/design/stress_profiles.py` (ConceptKey, je 40 Zufallsänderungen): Seeds 1–15 grün (25.11.).
   Nötig waren: Anheftung bei FreeCADs automatischer Umbenennung prüfen statt sofort springen; Außennormale (linke und
   rechte Wand); Projektion in der Ebene der Skizze wiederfinden und vorhandene Linien umschreiben; projizierte Linien
