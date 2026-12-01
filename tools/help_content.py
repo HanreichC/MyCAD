@@ -738,6 +738,26 @@ A("Design_CreateSketch", "create", "Design_CreateSketch", ("Create Sketch", "Ski
          "Eine Ebene auf anderer Höhe oder schräg? Siehe Versetzte Ebene und Ebene im Winkel.")],
   see=["sketch_basics", "Design_Extrude", "Design_OffsetPlane"])
 
+A("Design_GridfinityPhoto", "create", "Design_GridfinityPhoto", ("Gridfinity Bin from Photo", "Gridfinity aus Foto"),
+  (["gridfinity", "tool organizer", "drawer insert", "bin", "cutout", "shadow board", "photo", "tools"],
+   ["Gridfinity", "Werkzeugeinsatz", "Schubladeneinsatz", "Behälter", "Aussparung", "Foto", "Werkzeug", "Sortierkasten"]),
+  ("Lay your tools on a sheet of paper, take a photo from above and get a Gridfinity bin with a pocket for each tool: on the 42 mm grid, 7 mm height units, the stepped feet of the standard, a finger notch at every pocket. The sizes stand in a note.",
+   "Leg deine Werkzeuge auf ein Blatt Papier, fotografiere sie von oben und bekomm einen Gridfinity-Behälter mit einer Tasche für jedes Werkzeug: im 42-mm-Raster, in 7-mm-Höheneinheiten, mit den gestuften Füßen des Standards und einer Griffmulde an jeder Tasche. Die Maße stehen in einer Notiz."),
+  [("Lay the tools on plain paper that fills the photo, with a little space between them, and take the photo from straight above. On a whole A4 sheet the photo may be taken at an angle.",
+    "Leg die Werkzeuge mit etwas Abstand auf glattes Papier, das das Foto füllt, und fotografiere gerade von oben. Auf einem ganzen A4-Blatt darf das Foto auch schräg sein."),
+   tool("CREATE", ("Gridfinity Bin from Photo", "Gridfinity aus Foto")),
+   ("Choose the photo. Without an A4 sheet in the picture MyCAD asks how wide the tools are together, left to right.",
+    "Wähle das Foto. Ohne A4-Blatt im Bild fragt MyCAD, wie breit die Werkzeuge zusammen sind, von links nach rechts."),
+   ("A new design opens with the bin. Change Depth (how deep the pockets are), Gap (play around each tool), Units (height in 7 mm steps), Notch (finger notch, 0 for none) or Magnets (1 for magnet holes) in the note and press Enter.",
+    "Ein neues Design öffnet sich mit dem Behälter. Ändere in der Notiz Depth (wie tief die Taschen sind), Gap (Spiel um jedes Werkzeug), Units (Höhe in 7-mm-Schritten), Notch (Griffmulde, 0 für keine) oder Magnets (1 für Magnetlöcher) und drück Enter.")],
+  tips=[("Holes inside a tool, like the eyes of scissors, don't count: the whole tool drops into its pocket.",
+         "Löcher in einem Werkzeug, etwa die Griffe einer Schere, zählen nicht: Das ganze Werkzeug fällt in seine Tasche."),
+        ("The bin is a Code Step: the outlines stand in its code, so it stays exact when you change the note.",
+         "Der Behälter ist ein Code-Schritt: Die Umrisse stehen in seinem Code, so bleibt er genau, wenn du die Notiz änderst."),
+        ("There is no stacking lip on top yet: the bin sits in any Gridfinity baseplate but does not stack.",
+         "Einen Stapelrand oben gibt es noch nicht: Der Behälter steht in jeder Gridfinity-Grundplatte, lässt sich aber nicht stapeln.")],
+  see=["Design_PhotoToSketch", "Design_CodeStep", "Design_Note"])
+
 A("Design_PhotoToSketch", "create", "Design_PhotoToSketch", ("Photo to Sketch", "Foto zu Skizze"),
   (["photo", "picture", "image", "trace", "contour", "spare part", "copy a part", "reverse engineering"],
    ["Foto", "Bild", "nachzeichnen", "Kontur", "Ersatzteil", "Teil nachbauen", "abzeichnen"]),

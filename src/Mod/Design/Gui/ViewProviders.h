@@ -97,7 +97,9 @@ DesignGuiExport void patternHoles(bool circle, int count, const std::string& siz
 DesignGuiExport void dressUp(const std::string& kind, double size, bool all);
 /// Phase 11.9: Umrisse eines Teils auf hellem Papier aus dem Foto file als Skizze, widthMm breit (Breite im Bild); auf
 /// Rasterpapier statt dessen squareMm = Kantenlänge eines Kästchens
-DesignGuiExport App::DocumentObject* photoToSketch(const std::string& file, double widthMm, double squareMm = 0);
+/// all (B7): alle Teile auf dem Foto, nicht nur das größte (ab 5 % seiner Fläche)
+DesignGuiExport App::DocumentObject* photoToSketch(const std::string& file, double widthMm, double squareMm = 0,
+                                                   bool all = false);
 /// Zeigt das Foto ein ganzes Blatt (A4) auf dunklerem Grund? Dann photoToSketch(file, 0, 0): entzerrt, ohne Frage
 DesignGuiExport bool photoSheet(const std::string& file);
 /// Kästchengröße in Pixeln, wenn das Foto Rasterpapier zeigt, sonst 0

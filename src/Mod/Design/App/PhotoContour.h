@@ -56,12 +56,17 @@ inline int otsu(const std::vector<std::uint8_t>& gray)
 
 /// Maske des Teils: größte Fläche einer Klasse, die den Rand nicht berührt; Löcher darin bleiben 0
 /// shade: -1 hell oder dunkel, 0 nur dunkle, 1 nur helle Flächen
-inline std::vector<std::uint8_t> partMask(const std::vector<std::uint8_t>& gray, int w, int h, int shade = -1)
+/// others > 0 (B7, mehrere Werkzeuge auf einem Foto): dazu jede weitere Fläche gleicher Helligkeit, die nicht den Rand
+/// berührt und mindestens others × so groß ist wie die größte (kleiner: Staub, Schatten, Schrift)
+inline std::vector<std::uint8_t> partMask(const std::vector<std::uint8_t>& gray, int w, int h, int shade = -1,
+                                          double others = 0)
 {
     const int t = otsu(gray);
     std::vector<int> label(gray.size(), -1);
     std::vector<std::uint8_t> best;
     size_t bestSize = 0;
+    bool bestDark = false;
+    std::vector<std::pair<bool, std::vector<int>>> candidates;  ///< nur mit others: (dunkel, Pixel) je Fläche
     std::vector<int> stack;
     for (int start = 0; start < w * h; ++start) {
         if (label[start] >= 0) {
@@ -90,9 +95,22 @@ inline std::vector<std::uint8_t> partMask(const std::vector<std::uint8_t>& gray,
                 }
             }
         }
-        if (!border && members.size() > bestSize && (shade < 0 || (shade == 0) == dark)) {
-            bestSize = members.size();
-            best.assign(gray.size(), 0);
+        if (!border && (shade < 0 || (shade == 0) == dark)) {
+            if (members.size() > bestSize) {
+                bestSize = members.size();
+                bestDark = dark;
+                best.assign(gray.size(), 0);
+                for (int i : members) {
+                    best[i] = 1;
+                }
+            }
+            if (others > 0 && members.size() >= 50) {  // einzelne Pixel nie
+                candidates.emplace_back(dark, std::move(members));
+            }
+        }
+    }
+    for (const auto& [dark, members] : candidates) {
+        if (dark == bestDark && double(members.size()) >= others * double(bestSize)) {
             for (int i : members) {
                 best[i] = 1;
             }
@@ -284,10 +302,11 @@ struct Outline
 
 /// Umrisse des Teils; ein Umriss, der höchstens tol Pixel (und nicht mehr als die Pixeltreppe) von einem Kreis abweicht
 /// und mindestens 3 Pixel Radius hat, wird ein Kreis, sonst ein vereinfachter Linienzug
-inline std::vector<Outline> outlines(const std::vector<std::uint8_t>& gray, int w, int h, double tol = 1.5)
+inline std::vector<Outline> outlines(const std::vector<std::uint8_t>& gray, int w, int h, double tol = 1.5,
+                                     double others = 0)
 {
     std::vector<Outline> out;
-    for (const auto& loop : trace(partMask(gray, w, h), w, h)) {
+    for (const auto& loop : trace(partMask(gray, w, h, -1, others), w, h)) {
         Outline o;
         o.circle = loop.size() >= 12 && fitCircle(loop, o.c) <= tol && o.c.radius >= 3;
         if (!o.circle) {
@@ -383,7 +402,7 @@ inline Sheet findSheet(const std::vector<std::uint8_t>& gray, int w, int h)
 /// Umrisse des Teils auf einem ganzen Blatt sheetW x sheetH mm, perspektivisch entzerrt: Koordinaten in mm auf dem Blatt
 /// (Ursprung oben links, y nach unten). Liegt das Blatt quer im Bild, sind Breite und Höhe vertauscht. Leer ohne Blatt.
 inline std::vector<Outline> outlinesOnSheet(const std::vector<std::uint8_t>& gray, int w, int h, double sheetW, double sheetH,
-                                            double tolMm = 0.4)
+                                            double tolMm = 0.4, double others = 0)
 {
     const Sheet sheet = findSheet(gray, w, h);
     if (!sheet.found) {
@@ -398,7 +417,7 @@ inline std::vector<Outline> outlinesOnSheet(const std::vector<std::uint8_t>& gra
     const Point target[4] = {{0, 0}, {sheetW, 0}, {sheetW, sheetH}, {0, sheetH}};
     const Homography toMm = homography(sheet.corner, target);
     std::vector<Outline> out;
-    for (const auto& loop : trace(partMask(gray, w, h, 0), w, h)) {
+    for (const auto& loop : trace(partMask(gray, w, h, 0, others), w, h)) {
         Loop mm;
         for (const auto& p : loop) {
             mm.push_back(apply(toMm, p));

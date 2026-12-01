@@ -159,5 +159,31 @@ int main()
     assert(contours(blank, w, h).empty());
 
     std::puts("photo contour ok");
+    {
+        // B7: zwei Werkzeuge und ein Staubkorn auf einem Blatt. Ohne others nur das größte, mit 5 % beide, das Korn nie
+        const int tw = 200, th = 120;
+        std::vector<std::uint8_t> two(tw * th, 210);
+        for (int y = 0; y < th; ++y) {
+            for (int x = 0; x < tw; ++x) {
+                const bool pliers = x >= 20 && x < 100 && y >= 30 && y < 60;    // 80 x 30
+                const bool driver = x >= 120 && x < 180 && y >= 70 && y < 82;   // 60 x 12
+                const bool dust = x >= 150 && x < 153 && y >= 20 && y < 23;     // 3 x 3
+                if (pliers || driver || dust) {
+                    two[y * tw + x] = 40;
+                }
+            }
+        }
+        const auto count = [](const std::vector<std::uint8_t>& m) {
+            size_t n = 0;
+            for (auto v : m) {
+                n += v;
+            }
+            return n;
+        };
+        assert(count(partMask(two, tw, th)) == 80 * 30);
+        assert(count(partMask(two, tw, th, -1, 0.05)) == 80 * 30 + 60 * 12);
+        assert(outlines(two, tw, th, 1.5).size() == 1);
+        assert(outlines(two, tw, th, 1.5, 0.05).size() == 2);
+    }
     return 0;
 }

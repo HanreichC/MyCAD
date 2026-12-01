@@ -95,3 +95,4 @@ test_copy_paste_body.py
 test_workshop_sheet_ui.py
 test_measure_print_ui.py
 test_print_estimate_ui.py
+test_gridfinity_ui.py

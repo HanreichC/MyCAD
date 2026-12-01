@@ -102,6 +102,9 @@ ICONS = {
                             '<circle cx="10" cy="10" r="1.2"/><path d="M13 15.5h5M15.5 15.5v4"/>',
     # Nachmessen: Messschieber (Schiene mit zwei Schnäbeln)
     "Design_MeasurePrint": '<path d="M3 7h18v4H3z"/><path d="M6 11v7l2-2v-5M15 11v7l-2-2v-5"/><path d="M9 9h1M12 9h1"/>',
+    # Gridfinity aus Foto: Behälter von oben mit Raster und einer Tasche
+    "Design_GridfinityPhoto": '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M12 5.5v13"/>'
+                              '<path d="M6.5 12c0-1.5 1-2.5 2-2.5s2 1 2 2.5-1 2.5-2 2.5-2-1-2-2.5zM14 9.5h3.5v5H14z"/>',
     "Std_Undo": '<path d="M9 7l-4 4 4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>',
     "Std_Redo": '<path d="M15 7l4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h2"/>',
     "Std_ViewFitAll": '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',

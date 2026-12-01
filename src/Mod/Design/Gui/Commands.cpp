@@ -2792,27 +2792,23 @@ bool reviewDxf(Geometries& geos, const std::vector<std::string>& layers, const Q
 
 /// STEP: Timeline-Eintrag "Import" mit je einem Body pro Solid; DXF/SVG: Skizze auf der XY-Ebene
 /// Phase 11.9: Maßstab erfragen und nachzeichnen. Auf Rasterpapier nur die Kästchengröße (meist 5 mm), sonst die Breite
-void askAndTrace(const QString& file)
+/// all (B7): alle Teile auf dem Foto statt nur des größten; Rückgabe: die Skizze oder nullptr
+App::DocumentObject* askAndTrace(const QString& file, bool all = false)
 {
     if (DesignGui::photoSheet(file.toStdString())) {  // ganzes A4-Blatt im Bild: Maßstab und Perspektive von selbst
-        DesignGui::photoToSketch(file.toStdString(), 0, 0);
-        return;
+        return DesignGui::photoToSketch(file.toStdString(), 0, 0, all);
     }
     bool ok = false;
     if (DesignGui::photoGrid(file.toStdString()) > 0) {
         const double square = QInputDialog::getDouble(Gui::getMainWindow(), T("Photo to Sketch"),
                                                       T("Grid paper found. How big is one square (mm)?"), 5, 0.5, 100, 1, &ok);
-        if (ok) {
-            DesignGui::photoToSketch(file.toStdString(), 0, square);
-        }
-        return;
+        return ok ? DesignGui::photoToSketch(file.toStdString(), 0, square, all) : nullptr;
     }
     const double width = QInputDialog::getDouble(Gui::getMainWindow(), T("Photo to Sketch"),
-                                                 T("How wide is the part, left to right in the photo (mm)?"), 100, 1, 10000,
-                                                 1, &ok);
-    if (ok) {
-        DesignGui::photoToSketch(file.toStdString(), width);
-    }
+                                                 all ? T("How wide are the tools together, left to right in the photo (mm)?")
+                                                     : T("How wide is the part, left to right in the photo (mm)?"),
+                                                 100, 1, 10000, 1, &ok);
+    return ok ? DesignGui::photoToSketch(file.toStdString(), width, 0, all) : nullptr;
 }
 
 /// 12.1: STL, 3MF oder OBJ als Körper (DesignMesh: Ebenen als eine Fläche, Bohrungen als echte Zylinder). Fehler als
@@ -5845,7 +5841,7 @@ double DesignGui::photoGrid(const std::string& file)
     return loadGray(file, gray, w, h) ? PhotoContour::gridPeriod(gray, w, h, PhotoContour::partMask(gray, w, h)) : 0;
 }
 
-App::DocumentObject* DesignGui::photoToSketch(const std::string& file, double widthMm, double squareMm)
+App::DocumentObject* DesignGui::photoToSketch(const std::string& file, double widthMm, double squareMm, bool all)
 {
     App::Document* doc = App::GetApplication().getActiveDocument();
     std::vector<std::uint8_t> gray;
@@ -5864,8 +5860,9 @@ App::DocumentObject* DesignGui::photoToSketch(const std::string& file, double wi
     }
     // ohne Breite und Kästchen: ganzes A4-Blatt im Bild, entzerrt, Koordinaten schon in mm (y nach unten)
     const bool sheet = widthMm <= 0 && squareMm <= 0;
-    const auto loops = sheet ? PhotoContour::outlinesOnSheet(gray, w, h, 210, 297, 0.4)
-                             : PhotoContour::outlines(gray, w, h, 1.5);  // runde Löcher als Kreise
+    const double others = all ? 0.05 : 0;
+    const auto loops = sheet ? PhotoContour::outlinesOnSheet(gray, w, h, 210, 297, 0.4, others)
+                             : PhotoContour::outlines(gray, w, h, 1.5, others);  // runde Löcher als Kreise
     if (loops.empty()) {
         toolHint(T("Photo to Sketch"), T("No part found. Lay it on plain paper that fills the photo and take the photo from straight above."));
         return nullptr;
@@ -6504,6 +6501,61 @@ private:
     }
 };
 
+/// B7: Gridfinity-Behälter aus einem Foto der Werkzeuge (DesignGridfinity): neues Design, Umrisse aller Teile, Taschen
+/// mit Spiel und Griffmulde, Maße in einer Notiz. Ohne Foto (Abbrechen im Dateidialog) passiert nichts
+class GridfinityCommand: public DesignCommand
+{
+public:
+    GridfinityCommand()
+        : DesignCommand("Design_GridfinityPhoto", "Gridfinity Bin from Photo",
+                        "Gridfinity Bin from Photo: photograph your tools on a sheet of paper and get a Gridfinity bin "
+                        "with a pocket for each, sizes in a note",
+                        "Design_GridfinityPhoto", "", [](App::Document*) { make(); })
+    {}
+
+protected:
+    bool isActive() override
+    {
+        return !Gui::Control().activeDialog();
+    }
+
+private:
+    static void make()
+    {
+        const QString file = QFileDialog::getOpenFileName(Gui::getMainWindow(), T("Gridfinity Bin from Photo"), QDir::homePath(),
+                                                          T("Photos (*.png *.jpg *.jpeg)"));
+        if (file.isEmpty()) {
+            return;
+        }
+        Gui::Application::Instance->commandManager().runCommandByName("Std_New");
+        App::Document* doc = App::GetApplication().getActiveDocument();
+        if (!doc) {
+            return;
+        }
+        doc->Label.setValue(T("Gridfinity Bin").toStdString());
+        App::DocumentObject* sketch = askAndTrace(file, true);
+        if (!sketch) {
+            return;  // Hinweis kam schon (kein Teil gefunden) oder abgebrochen
+        }
+        doc->openTransaction("Gridfinity Bin");
+        try {
+            Base::PyGILStateLocker lock;
+            Base::Interpreter().runString(
+                ("import FreeCAD as App, DesignGridfinity as G\n_d = App.getDocument('" + std::string(doc->getName())
+                 + "')\n_s = _d.getObject('" + sketch->getNameInDocument() + "')\nG.make(_d, G.outer_outlines(_s))\n"
+                 "_s.Visibility = False").c_str());
+        }
+        catch (const Base::Exception& e) {
+            doc->abortTransaction();
+            QMessageBox::warning(Gui::getMainWindow(), T("Gridfinity Bin from Photo"), QString::fromUtf8(e.what()));
+            return;
+        }
+        doc->commitTransaction();
+        Gui::Application::Instance->sendMsgToActiveView("ViewFit");
+        toolHint(T("Gridfinity Bin from Photo"), T("Change Depth, Gap or Units in the note and press Enter: the bin follows."));
+    }
+};
+
 void CreateDesignCommands()
 {
     static QuickMeasureChip quickMeasure;
@@ -6511,6 +6563,7 @@ void CreateDesignCommands()
     auto& mgr = Gui::Application::Instance->commandManager();
     mgr.addCommand(new SketchCompleteCommand);
     mgr.addCommand(new PrinterTestCommand);
+    mgr.addCommand(new GridfinityCommand);
     mgr.addCommand(new DesignCommand("Design_CreateSketch", "Create Sketch",
                                      "Create Sketch: click a plane or planar face to sketch on",
                                      "Sketcher_NewSketch", "S", createSketchCommand));

@@ -103,6 +103,9 @@ Worth knowing:
 - **Hole by click:** snaps to the middle of the face or the centre of a round face, otherwise to 0.5 mm, and is
   dimensioned to the two nearest edges; more clicks while the panel is open add more holes, the same edge distance
   snaps and binds them into a row.
+- **Gridfinity Bin from Photo** (CREATE): tools photographed on paper (several at once) become a Gridfinity bin with a
+  pocket, play and a finger notch for each; 42 mm grid, 7 mm units, standard stepped feet, optional magnet holes;
+  sizes in a note.
 - **Photo to Sketch** (Import a PNG or JPG, or Ctrl+K): a flat part photographed on plain paper becomes a sketch to
   scale, outline and holes (round ones as circles). On a whole A4 sheet the photo may be taken at an angle: it is
   straightened and needs no input; on grid paper the squares set the scale, otherwise you type its real width.
