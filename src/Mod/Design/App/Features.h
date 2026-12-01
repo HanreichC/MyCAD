@@ -694,6 +694,7 @@ public:
     App::PropertyLength Clearance;
     App::PropertyLength Thickness;
     App::PropertyLength Undercut;
+    App::PropertyLength Back;  ///< Zahnstange: Rücken hinter den Zähnen; Hohlrad: Kranz außen um die Zähne
 
     /// Normteil: Bezeichnung für die Stückliste ("ISO 4762 M3 × 12"), leer bei Grundkörpern
     std::string partName() const;

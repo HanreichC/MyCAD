@@ -6560,30 +6560,56 @@ struct KitGear
 {
     std::string name;
     int teeth = 0;
-    Base::Vector3d top, axis;  ///< Mitte der Oberseite, Achse
-    double ra = 0;             ///< Kopfkreis
+    Base::Vector3d top, axis;  ///< Mitte der Oberseite (Zahnstange: Anfang der Teilgeraden oben), Achse
+    double ra = 0;             ///< Kopfkreis (Hohlrad: Kranz außen)
     bool own = false;          ///< eigene Komponente: lässt sich schieben
+    std::string kind;          ///< "spur", "ring", "rack"
+    double inner = 0;          ///< Hohlrad: Kopfkreis der Zähne innen
+    Base::Vector3d x, y;       ///< Zahnstange: entlang, zu den Zähnen
+    double length = 0, ymin = 0, ymax = 0;
+    bool rack() const
+    {
+        return kind == "rack";
+    }
+    /// wo die Kapsel sitzt: Mitte der Oberseite
+    Base::Vector3d middle() const
+    {
+        return rack() ? top + x * (length / 2) + y * ((ymin + ymax) / 2) : top;
+    }
 };
 
-std::vector<KitGear> kitGears(App::Document* doc)
+/// Teile aus DesignGears.listing (JSON)
+std::vector<KitGear> kitGears(const std::string& json)
 {
     std::vector<KitGear> out;
-    const QJsonArray list =
-        QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, "_r = json.dumps(G.listing(_d))"))).array();
+    const QJsonArray list = QJsonDocument::fromJson(QByteArray::fromStdString(json)).array();
     for (const auto& item : list) {
         const QJsonObject o = item.toObject();
         const auto vec = [&o](const char* key) {
             const QJsonArray a = o[QLatin1String(key)].toArray();
             return Base::Vector3d(a[0].toDouble(), a[1].toDouble(), a[2].toDouble());
         };
-        out.push_back({o[QLatin1String("name")].toString().toStdString(), o[QLatin1String("z")].toInt(), vec("top"),
-                       vec("axis"), o[QLatin1String("ra")].toDouble(), o[QLatin1String("own")].toBool()});
+        KitGear g;
+        g.name = o[QLatin1String("name")].toString().toStdString();
+        g.teeth = o[QLatin1String("z")].toInt();
+        g.top = vec("top");
+        g.axis = vec("axis");
+        g.ra = o[QLatin1String("ra")].toDouble();
+        g.own = o[QLatin1String("own")].toBool();
+        g.kind = o[QLatin1String("kind")].toString().toStdString();
+        g.inner = o[QLatin1String("inner")].toDouble();
+        g.x = vec("x");
+        g.y = vec("y");
+        g.length = o[QLatin1String("length")].toDouble();
+        g.ymin = o[QLatin1String("ymin")].toDouble();
+        g.ymax = o[QLatin1String("ymax")].toDouble();
+        out.push_back(g);
     }
     return out;
 }
 
 /// Stein im Panel: Zahnrad, so groß wie seine Zähnezahl (12 klein … 60 groß), mit Achsloch
-QIcon gearIcon(int teeth, const QColor& color, qreal ratio)
+QIcon gearIcon(int teeth, const QColor& color, qreal ratio, const QString& kind = QStringLiteral("spur"))
 {
     constexpr int size = 36;
     QPixmap pm(QSize(size, size) * ratio);
@@ -6591,7 +6617,34 @@ QIcon gearIcon(int teeth, const QColor& color, qreal ratio)
     pm.fill(Qt::transparent);
     QPainter p(&pm);
     p.setRenderHint(QPainter::Antialiasing);
-    const double r = 7 + 10 * (teeth - 12) / 48.0, depth = std::max(1.4, r * 0.12), c = size / 2.0;
+    p.setPen(Qt::NoPen);
+    p.setBrush(color);
+    const double c = size / 2.0;
+    if (kind == QLatin1String("rack")) {  // Stange mit Zähnen oben
+        QPolygonF bar;
+        bar << QPointF(3, 25) << QPointF(3, 19);
+        for (int k = 0; k < 6; ++k) {
+            const double x = 3 + k * 5;
+            bar << QPointF(x + 1, 19) << QPointF(x + 2, 15) << QPointF(x + 3.5, 15) << QPointF(x + 4.5, 19);
+        }
+        bar << QPointF(33, 19) << QPointF(33, 25);
+        p.drawPolygon(bar);
+        return QIcon(pm);
+    }
+    if (kind == QLatin1String("ring")) {  // Kranz mit Zähnen innen
+        QPainterPath rim, inner;
+        rim.addEllipse(QPointF(c, c), 16, 16);
+        QPolygonF teethIn;
+        for (int k = 0; k < 24 * 4; ++k) {
+            const double a = 2 * M_PI * k / 96, rr = k % 4 == 1 || k % 4 == 2 ? 11 : 13;
+            teethIn << QPointF(c + rr * std::cos(a), c + rr * std::sin(a));
+        }
+        inner.addPolygon(teethIn);
+        inner.closeSubpath();
+        p.drawPath(rim.subtracted(inner));
+        return QIcon(pm);
+    }
+    const double r = 7 + 10 * (teeth - 12) / 48.0, depth = std::max(1.4, r * 0.12);
     QPolygonF outline;
     for (int k = 0; k < teeth * 4; ++k) {
         const double a = 2 * M_PI * k / (teeth * 4), rr = k % 4 == 1 || k % 4 == 2 ? r : r - depth;
@@ -6601,8 +6654,6 @@ QIcon gearIcon(int teeth, const QColor& color, qreal ratio)
     body.addPolygon(outline);
     body.closeSubpath();
     hole.addEllipse(QPointF(c, c), r * 0.22, r * 0.22);
-    p.setPen(Qt::NoPen);
-    p.setBrush(color);
     p.drawPath(body.subtracted(hole));
     return QIcon(pm);
 }
@@ -6611,9 +6662,9 @@ QIcon gearIcon(int teeth, const QColor& color, qreal ratio)
 class GearChipDrag: public QObject
 {
 public:
-    GearChipDrag(QAbstractButton* button, int teeth)
+    GearChipDrag(QAbstractButton* button, QByteArray what)
         : QObject(button)
-        , teeth(teeth)
+        , what(std::move(what))
     {
         button->installEventFilter(this);
     }
@@ -6629,7 +6680,7 @@ protected:
                  && (static_cast<QMouseEvent*>(event)->position().toPoint() - start).manhattanLength()
                      >= QApplication::startDragDistance()) {
             auto mime = new QMimeData;
-            mime->setData(QLatin1String(GearMime), QByteArray::number(teeth));
+            mime->setData(QLatin1String(GearMime), what);
             auto drag = new QDrag(button);
             drag->setMimeData(mime);
             drag->setPixmap(button->icon().pixmap(QSize(36, 36), button->devicePixelRatioF()));
@@ -6642,7 +6693,7 @@ protected:
     }
 
 private:
-    int teeth;
+    QByteArray what;  ///< Zähnezahl eines Stirnrads oder "rack", "ring"
     QPoint start;
 };
 
@@ -6666,10 +6717,17 @@ public:
         viewer->scene()->addItem(this);
         refresh();
     }
+    /// Teile neu lesen; neu gezeichnet wird nur, wenn sich etwas geändert hat (sonst zeichnete der Abgleich alle
+    /// 300 ms die ganze 3D-Ansicht und kostete Akku, H2)
     void refresh()
     {
+        const std::string json = gearsCall(doc, "_r = json.dumps(G.listing(_d))");
+        if (json == listing) {
+            return;
+        }
+        listing = json;
         prepareGeometryChange();
-        gears = kitGears(doc);
+        gears = kitGears(json);
         if (hovered >= int(gears.size())) {
             hovered = -1;
         }
@@ -6686,10 +6744,9 @@ public:
     QPainterPath shape() const override
     {
         QPainterPath path;
-        path.setFillRule(Qt::WindingFill);
         if (viewer) {
             for (const auto& g : gears) {
-                path.addPolygon(outline(g, g.ra));
+                path = path.united(area(g));
             }
         }
         return path;
@@ -6706,15 +6763,15 @@ public:
         p->setFont(font);
         for (int i = 0; i < int(gears.size()); ++i) {
             const KitGear& g = gears[i];
-            if (i == (active >= 0 ? active : hovered)) {  // Ring am Rand: drehen; Umriss: schieben
+            if (i == (active >= 0 ? active : hovered)) {  // Ring am Rand bzw. Zahnseite: drehen; Umriss: schieben
                 p->setBrush(Qt::NoBrush);
                 p->setPen(QPen(th.accent, zone == Turn ? 3 : 2));
-                p->drawPolygon(outline(g, zone == Turn ? g.ra * 0.86 : g.ra));
+                p->drawPolygon(zone == Turn ? grip(g) : border(g));
             }
             if (colliding.contains(g.name)) {  // Text im Panel sagt, welche (Farbe nie allein)
                 p->setBrush(Qt::NoBrush);
                 p->setPen(QPen(th.red, 3));
-                p->drawPolygon(outline(g, g.ra));
+                p->drawPolygon(border(g));
             }
         }
         // je Rad eine Kapsel in der Mitte; gestapelte liegen übereinander, die nächste rückt darunter
@@ -6722,7 +6779,7 @@ public:
         for (const KitGear& g : gears) {
             const auto it = captions.find(g.name);
             const QString text = it == captions.end() ? QString::number(g.teeth) : it->second;
-            QRectF r = capsuleRect(p, screen(g.top), text);
+            QRectF r = capsuleRect(p, screen(g.middle()), text);
             while (std::ranges::any_of(taken, [&r](const QRectF& t) { return t.intersects(r); })) {
                 r.translate(0, r.height() + 4);
             }
@@ -6762,7 +6819,7 @@ protected:
         grabbed = gears[i];
         zone = zoneAt(grabbed, at);
         offset = grabbed.top - at;
-        lastAngle = angleAt(at);
+        last = where(at);
         doc->openTransaction(zone == Move ? "Move Gear" : "Turn Gear");
         if (touched) {
             touched(grabbed.name);
@@ -6788,11 +6845,14 @@ protected:
             label = r.size() == 2 ? r[0].toString() : QString();
             bad = r.size() == 2 && r[1].toBool();
         }
-        else {
-            const double a = angleAt(at);
-            double delta = (a - lastAngle) * 180 / M_PI;
-            delta -= 360 * std::round(delta / 360);  // über ±180° springt atan2
-            lastAngle = a;
+        else {  // Rad drehen (Grad) bzw. Zahnstange schieben (mm)
+            const double w = where(at);
+            double delta = w - last;
+            if (!grabbed.rack()) {
+                delta *= 180 / M_PI;
+                delta -= 360 * std::round(delta / 360);  // über ±180° springt atan2
+            }
+            last = w;
             std::ostringstream s;
             s << std::setprecision(17) << delta;
             const bool turned = gearsCall(doc, "_r = str(G.turn(_d, '" + grabbed.name + "', " + s.str() + "))") == "True";
@@ -6801,6 +6861,7 @@ protected:
         }
         labelAt = event->scenePos();
         refresh();
+        update();  // die Kapsel am Mauszeiger
     }
     void mouseReleaseEvent(QGraphicsSceneMouseEvent* event) override
     {
@@ -6817,6 +6878,7 @@ protected:
         bad = false;
         unsetCursor();
         refresh();
+        update();
         if (changed) {
             changed();
         }
@@ -6838,6 +6900,48 @@ private:
     QPointF screen(const Base::Vector3d& p) const
     {
         return viewer->toQPoint(viewer->getPointOnViewport(SbVec3f(float(p.x), float(p.y), float(p.z))));
+    }
+    /// Zahnstange: Rechteck auf der Oberseite zwischen y0 und y1 (quer zur Stange)
+    QPolygonF band(const KitGear& g, double y0, double y1) const
+    {
+        QPolygonF poly;
+        for (const auto& [a, b] : {std::pair {0.0, y0}, {g.length, y0}, {g.length, y1}, {0.0, y1}}) {
+            poly << screen(g.top + g.x * a + g.y * b);
+        }
+        return poly;
+    }
+    /// Umriss: Kopfkreis, Kranz des Hohlrads, Rechteck der Zahnstange
+    QPolygonF border(const KitGear& g) const
+    {
+        return g.rack() ? band(g, g.ymin, g.ymax) : outline(g, g.ra);
+    }
+    /// wo man dreht bzw. schiebt: Ring am Rand, mitten auf dem Kranz, Zahnseite der Stange
+    QPolygonF grip(const KitGear& g) const
+    {
+        return g.rack() ? band(g, (g.ymin + g.ymax) / 2, g.ymax) : outline(g, g.kind == "ring" ? (g.inner + g.ra) / 2 : g.ra * 0.86);
+    }
+    /// Fläche, auf der Klicks dem Baukasten gehören (Hohlrad: innen frei für das Rad darin)
+    QPainterPath area(const KitGear& g) const
+    {
+        QPainterPath path;
+        path.addPolygon(border(g));
+        path.closeSubpath();
+        if (g.kind == "ring") {
+            QPainterPath hole;
+            hole.addPolygon(outline(g, g.inner));
+            hole.closeSubpath();
+            path = path.subtracted(hole);
+        }
+        return path;
+    }
+    /// Punkt auf der Oberseite gehört zu g?
+    static bool inside(const KitGear& g, const Base::Vector3d& at)
+    {
+        const Base::Vector3d d = at - g.top;
+        if (g.rack()) {
+            return d * g.x >= 0 && d * g.x <= g.length && d * g.y >= g.ymin && d * g.y <= g.ymax;
+        }
+        return d.Length() <= g.ra && d.Length() > g.inner;
     }
     QPolygonF outline(const KitGear& g, double radius) const
     {
@@ -6874,7 +6978,7 @@ private:
         double nearest = 1e300;
         for (int i = 0; i < int(gears.size()); ++i) {
             Base::Vector3d p;
-            if (onPlane(pos, gears[i], p) && (p - gears[i].top).Length() <= gears[i].ra) {
+            if (onPlane(pos, gears[i], p) && inside(gears[i], p)) {
                 const double d = (p - Base::Vector3d(cam[0], cam[1], cam[2])).Length();
                 if (d < nearest) {
                     nearest = d;
@@ -6885,16 +6989,25 @@ private:
         }
         return best;
     }
-    /// am Rand drehen, in der Mitte schieben; Räder ohne eigene Komponente lassen sich nur drehen
+    /// am Rand drehen, in der Mitte schieben (Hohlrad: äußere Hälfte des Kranzes; Zahnstange: Zahnseite schiebt sie
+    /// entlang, der Rücken versetzt sie); Teile ohne eigene Komponente lassen sich nur drehen
     static Zone zoneAt(const KitGear& g, const Base::Vector3d& at)
     {
-        return !g.own || (at - g.top).Length() > 0.72 * g.ra ? Turn : Move;
+        const Base::Vector3d d = at - g.top;
+        const bool rim = g.rack()             ? d * g.y > (g.ymin + g.ymax) / 2
+                         : g.kind == "ring" ? d.Length() > (g.inner + g.ra) / 2
+                                            : d.Length() > 0.72 * g.ra;
+        return !g.own || rim ? Turn : Move;
     }
-    double angleAt(const Base::Vector3d& at) const
+    /// Stellung unter der Maus: Winkel um die Achse (Bogenmaß), bei der Zahnstange der Weg entlang (mm)
+    double where(const Base::Vector3d& at) const
     {
+        const Base::Vector3d d = at - grabbed.top;
+        if (grabbed.rack()) {
+            return d * grabbed.x;
+        }
         Base::Vector3d u, v;
         basis(grabbed, u, v);
-        const Base::Vector3d d = at - grabbed.top;
         return std::atan2(d * v, d * u);
     }
     /// Kapsel wie am Ziehpfeil; schlecht: rote Schrift und roter Rand, der Text sagt, was los ist (C-5)
@@ -6916,11 +7029,12 @@ private:
     QPointer<Gui::View3DInventorViewer> viewer;
     App::Document* doc;
     std::vector<KitGear> gears;
+    std::string listing;  ///< zuletzt gelesen (JSON), um Unverändertes nicht neu zu zeichnen
     int hovered = -1, active = -1;
     Zone zone = Move;
     KitGear grabbed;
     Base::Vector3d offset;
-    double lastAngle = 0;
+    double last = 0;  ///< Stellung beim letzten Mausschritt (where)
     QString label;
     QPointF labelAt;
     bool bad = false;
@@ -6968,21 +7082,33 @@ public:
         chips->setSpacing(6);
         const QColor color = Gui::Shell::theme().labelPrimary;
         int n = 0;
+        // Stirnräder, dazu Zahnstange und Hohlrad (F3); ihre Zähne ändert man danach im Zahnrad-Schritt
+        std::vector<std::pair<QString, int>> bricks;
         for (int teeth : Teeth) {
+            bricks.emplace_back(QStringLiteral("spur"), teeth);
+        }
+        bricks.emplace_back(QStringLiteral("rack"), RackTeeth);
+        bricks.emplace_back(QStringLiteral("ring"), RingTeeth);
+        for (const auto& [kind, teeth] : bricks) {
             auto chip = new QToolButton;
-            chip->setObjectName(QStringLiteral("Gear%1").arg(teeth));
-            chip->setText(QString::number(teeth));
-            chip->setToolTip(T("%1 teeth").arg(teeth));
-            chip->setAccessibleName(T("%1 teeth").arg(teeth));
-            chip->setIcon(gearIcon(teeth, color, w->devicePixelRatioF()));
+            const bool spur = kind == QLatin1String("spur");
+            const QString tip = spur                          ? T("%1 teeth").arg(teeth)
+                                : kind == QLatin1String("rack") ? T("Rack, %1 teeth").arg(teeth)
+                                                                : T("Ring gear, %1 teeth").arg(teeth);
+            chip->setObjectName(spur ? QStringLiteral("Gear%1").arg(teeth)
+                                     : kind == QLatin1String("rack") ? QStringLiteral("GearRack") : QStringLiteral("GearRing"));
+            chip->setText(spur ? QString::number(teeth) : kind == QLatin1String("rack") ? T("Rack") : T("Ring"));
+            chip->setToolTip(tip);
+            chip->setAccessibleName(tip);
+            chip->setIcon(gearIcon(teeth, color, w->devicePixelRatioF(), kind));
             chip->setIconSize(QSize(36, 36));
             chip->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
             chip->setFixedSize(50, 58);
             chip->setStyleSheet(Gui::Shell::themed(QStringLiteral(
                 "QToolButton { background: transparent; border: 1px solid @separator; border-radius: 12px; }"
                 "QToolButton:hover, QToolButton:focus { border: 2px solid @focusRing; }")));
-            new GearChipDrag(chip, teeth);
-            QObject::connect(chip, &QToolButton::clicked, w, [this, teeth] { add(teeth, std::string()); });
+            new GearChipDrag(chip, spur ? QByteArray::number(teeth) : kind.toLatin1());
+            QObject::connect(chip, &QToolButton::clicked, w, [this, kind, teeth] { add(kind, teeth, std::string()); });
             chips->addWidget(chip, n / 5, n % 5);
             ++n;
         }
@@ -7084,8 +7210,11 @@ public:
             viewport->setAcceptDrops(true);
             dropFilter = new GearDrop([this, viewer](QDropEvent* e) {
                 bool number = false;  // die Daten können auch aus einem anderen Programm kommen
-                const int teeth = e->mimeData()->data(QLatin1String(GearMime)).toInt(&number);
-                if (!number || std::ranges::find(Teeth, teeth) == std::end(Teeth)) {
+                const QByteArray what = e->mimeData()->data(QLatin1String(GearMime));
+                const int teeth = what.toInt(&number);
+                const QString kind = number ? QStringLiteral("spur") : QString::fromLatin1(what);
+                if (number ? std::ranges::find(Teeth, teeth) == std::end(Teeth)
+                           : kind != QLatin1String("rack") && kind != QLatin1String("ring")) {
                     return false;
                 }
                 std::string at;
@@ -7096,7 +7225,7 @@ public:
                 }
                 catch (const Base::Exception&) {
                 }
-                add(teeth, at);
+                add(kind, number ? teeth : kind == QLatin1String("rack") ? RackTeeth : RingTeeth, at);
                 return true;
             });
             viewport->installEventFilter(dropFilter);
@@ -7132,6 +7261,7 @@ public:
 private:
     static constexpr std::array<double, 4> Modules {0.5, 1.0, 1.5, 2.0};
     static constexpr std::array<int, 9> Teeth {12, 16, 20, 24, 30, 36, 40, 48, 60};
+    static constexpr int RackTeeth = 20, RingTeeth = 60;
 
     class GearDrop: public QObject
     {
@@ -7162,12 +7292,13 @@ private:
     };
 
     /// Rad legen: at leer = eingerastet ans zuletzt gelegte, sonst dorthin (rastet ein, wenn es nah genug ist)
-    void add(int teeth, const std::string& at)
+    void add(const QString& kind, int teeth, const std::string& at)
     {
         animate(false);
         std::ostringstream call;
         call << std::setprecision(17) << "_r = G.add(_d, " << teeth << ", module=" << module
-             << ", height=" << height->value().getValue() << (at.empty() ? "" : ", at=" + at) << ").Name";
+             << ", height=" << height->value().getValue() << ", kind='" << kind.toStdString() << "'"
+             << (at.empty() ? "" : ", at=" + at) << ").Name";
         doc->openTransaction("Add Gear");
         const std::string name = gearsCall(doc, call.str());
         doc->commitTransaction();
@@ -7254,6 +7385,7 @@ private:
             if (overlay) {
                 overlay->captions.clear();
                 overlay->refresh();
+                overlay->update();
             }
         }
         QSignalBlocker block(turn);

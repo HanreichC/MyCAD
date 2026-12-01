@@ -220,7 +220,8 @@ class Workflow:
             return None
         other = self.pick(gs)
         if self.rng.random() < 0.7:
-            d = self.rng.choice([self.rng.uniform(0, 2), G.center_distance(g, other) + self.rng.uniform(-2.5, 2.5)])
+            cd = G.center_distance(g, other)  # Zahnstange zu Zahnstange: keiner (dann irgendwo daneben)
+            d = self.rng.choice([self.rng.uniform(0, 2), (cd if cd is not None else 30.0) + self.rng.uniform(-2.5, 2.5)])
             a = self.rng.uniform(0, 2 * math.pi)
             p = other.center + V(math.cos(a), math.sin(a), 0) * d
         else:
@@ -242,15 +243,16 @@ class Workflow:
         g = self.pick(gs)
         if not g:
             return None
-        before = {(a.name, b.name): G.phase_error(a, b) for a, b, r in G.links(gs) if r < 0}
-        teeth = {q.name: q.tooth for q in gs}
+        before = {(a.name, b.name): G.phase_error(a, b) for a, b, r in G.links(gs) if not G.stacked(a, b)}
+        teeth = {q.name: (q.tooth, q.center) for q in gs}
         deg = self.rng.uniform(-400, 400)
         turned = G.turn(self.doc, g.name, deg)
         _, jam = G.train(G.gears(self.doc), g)
         by = {q.name: q for q in G.gears(self.doc)}
         if turned == jam:
             raise AssertionError("turn %s said %s, the train jams: %s" % (g.name, turned, jam))
-        if not turned and any(not by[n].tooth.isEqual(t, 1e-9) for n, t in teeth.items()):
+        if not turned and any(not by[n].tooth.isEqual(t, 1e-9) or not by[n].center.isEqual(c, 1e-9)
+                              for n, (t, c) in teeth.items()):
             raise AssertionError("a jammed train moved")
         for (a, b), e in before.items():
             d = (G.phase_error(by[a], by[b]) - e + 0.5) % 1.0 - 0.5
@@ -258,6 +260,16 @@ class Workflow:
                 raise AssertionError("turning %s by %.1f° changed the mesh of %s and %s by %.6f" % (g.name, deg, a, b, d))
         self.doc.recompute()
         return "turn gear %s %.1f°%s" % (g.name, deg, "" if turned else " (jams)")
+
+    def gear_part(self):
+        """F3: Zahnstange oder Hohlrad aus dem Baukasten, am letzten Stirnrad oder irgendwo"""
+        import DesignGears as G
+        kind = self.rng.choice(["rack", "ring"])
+        z = self.rng.randint(8, 30) if kind == "rack" else self.rng.randint(40, 72)
+        m = self.rng.choice([1.0, 1.0, 1.5])
+        at = None if self.rng.random() < 0.6 else V(self.rng.uniform(-60, 60), self.rng.uniform(-60, 60), 0)
+        f = G.add(self.doc, z, module=m, at=at, de=False, kind=kind)
+        return "%s %s z%d m%g at %s" % (kind, f.Name, z, m, at)
 
     def save_reload(self):
         before = volumes(self.doc)
@@ -276,7 +288,9 @@ class Workflow:
              (fit, 1), (learn_printer, 1)]
     TABLES[2] = list(STEPS)  # 01.12.2026: Bohrung, Passung, Drucker lernt (Phase 15)
     STEPS += [(gear, 2), (gear_drag, 2), (gear_turn, 2)]
-    TABLES[3] = STEPS  # 01.12.2026: Zahnrad-Baukasten (F1)
+    TABLES[3] = list(STEPS)  # 01.12.2026: Zahnrad-Baukasten (F1)
+    STEPS += [(gear_part, 1)]
+    TABLES[4] = STEPS  # 01.12.2026: Zahnstange und Hohlrad (F3)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))
@@ -345,7 +359,7 @@ def output_problems(doc):
             return len(bodies) == 1 and abs(bodies[0].Shape.Volume - g.obj.Shape.Volume) < 1e-6
 
         for a, b, r in G.links(gs):
-            if r < 0 and abs(G.phase_error(a, b)) < 1e-6 and plain(a) and plain(b):
+            if not G.stacked(a, b) and abs(G.phase_error(a, b)) < 1e-6 and plain(a) and plain(b):
                 v = DesignSheet.world_shape(G._bodies(a.comp)[0]).common(DesignSheet.world_shape(G._bodies(b.comp)[0])).Volume
                 if v > 0.05:
                     problems.append("gears %s (z%d) and %s (z%d) mesh but overlap by %.3f mm³" % (a.name, a.z, b.name, b.z, v))

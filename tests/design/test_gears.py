@@ -145,7 +145,7 @@ class Kit(DesignTest):
         ga = by_name(self.doc, a.Name)
         ga.comp.Placement = App.Placement(V(), App.Rotation(V(0, 0, 1), 24), ga.center).multiply(ga.comp.Placement)
         self.assertTrue(G.follow(self.doc, before))
-        self.assertAlmostEqual(math.degrees(G._angle(before[b.Name], by_name(self.doc, b.Name).tooth, V(0, 0, 1))), -12,
+        self.assertAlmostEqual(math.degrees(G._angle(before[b.Name][0], by_name(self.doc, b.Name).tooth, V(0, 0, 1))), -12,
                                places=6)
         self.assertMeshTight(a, b)
         self.assertTrue(G.follow(self.doc, G.teeth(self.doc)))  # nichts gedreht: nichts passiert
@@ -170,6 +170,99 @@ class Kit(DesignTest):
         ga, gb = (by_name(self.doc, n) for n in names)
         self.assertTrue(G.meshes(ga, gb))
         self.assertAlmostEqual(G.phase_error(ga, gb), 0, places=6)
+
+
+class RackAndRing(DesignTest):
+    """F3: Zahnstange und Hohlrad, als Schritt und als Steine im Baukasten"""
+
+    def assertTight(self, a, b):
+        a, b = by_name(self.doc, a.Name), by_name(self.doc, b.Name)
+        self.assertTrue(G.meshes(a, b), "%s and %s do not mesh" % (a.name, b.name))
+        self.assertAlmostEqual(G.phase_error(a, b), 0, places=6)
+        self.assertLess(shape(a).common(shape(b)).Volume, 0.05)
+
+    def test_shapes(self):
+        f = feature(self.doc, "Design::Primitive", Type="Gear Rack", Module=1, Teeth=10, Height=6, Back=3)
+        b = new_body(f)
+        self.doc.recompute()
+        bb = b.Shape.BoundBox
+        self.assertTrue(b.Shape.isValid())
+        self.assertAlmostEqual(bb.XLength, 10 * math.pi, places=6)
+        self.assertAlmostEqual(bb.YMin, -4.25, places=6)  # Fuß 1,25 m, Rücken 3
+        self.assertAlmostEqual(bb.YMax, 1, places=6)      # Kopf m
+        self.assertAlmostEqual(bb.ZLength, 6, places=6)
+        f2 = feature(self.doc, "Design::Primitive", Type="Ring Gear", Module=1, Teeth=60, Height=6, Back=3)
+        b2 = new_body(f2)
+        self.doc.recompute()
+        self.assertTrue(b2.Shape.isValid())
+        self.assertAlmostEqual(b2.Shape.BoundBox.XLength, 2 * (30 + 1.25 + 3), places=4)
+        radii = [round(x.Surface.Radius, 4) for x in b2.Shape.Faces if x.Surface.TypeId == "Part::GeomCylinder"]
+        self.assertEqual(radii.count(29.0), 60)  # Köpfe der Zähne innen
+        self.assertIn(34.25, radii)              # Kranz außen
+        self.assertEqual(Design.partName(f2), "")
+
+    def test_pinion_in_a_ring(self):
+        r = G.add(self.doc, 60, kind="ring", de=False)
+        p = G.add(self.doc, 20, de=False)  # liegt erst in der Mitte
+        res = G.place(self.doc, p.Name, V(19.2, 1, 0))
+        self.assertEqual(res["snap"], r.Name)
+        self.assertAlmostEqual(G.distance(by_name(self.doc, r.Name), by_name(self.doc, p.Name)), 20, places=6)
+        self.assertTight(r, p)
+        before = by_name(self.doc, r.Name).tooth
+        self.assertTrue(G.turn(self.doc, p.Name, 30))
+        self.assertAlmostEqual(math.degrees(G._angle(before, by_name(self.doc, r.Name).tooth, V(0, 0, 1))), 10, places=6)
+        self.assertTight(r, p)
+        self.assertEqual(G.interference(self.doc, p.Name), [])
+        self.assertEqual(G.place_text(res, de=False), ("Snaps in · 3 : 1", False))
+
+    def test_ring_laid_around_the_last_gear(self):
+        p = G.add(self.doc, 16, de=False)
+        r = G.add(self.doc, 60, kind="ring", de=False)
+        self.assertTight(p, r)
+        self.assertEqual(by_name(self.doc, r.Name).comp.Label, "Ring Gear 60")
+
+    def test_gear_on_a_rack(self):
+        g = G.add(self.doc, 20, de=False)
+        k = G.add(self.doc, 20, kind="rack", de=False)  # mittig darunter
+        self.assertTight(g, k)
+        x0 = by_name(self.doc, k.Name).center
+        self.assertTrue(G.turn(self.doc, g.Name, 36))  # links herum: unten läuft der Zahn nach +X
+        self.assertAlmostEqual((by_name(self.doc, k.Name).center - x0).x, 10 * math.radians(36), places=6)
+        self.assertTight(g, k)
+        t0 = by_name(self.doc, g.Name).tooth
+        self.assertTrue(G.turn(self.doc, k.Name, -10))  # die Stange schieben dreht das Rad
+        self.assertAlmostEqual(math.degrees(G._angle(t0, by_name(self.doc, g.Name).tooth, V(0, 0, 1))),
+                               -math.degrees(1.0), places=6)
+        self.assertTight(g, k)
+        self.assertEqual(G.interference(self.doc, g.Name), [])
+
+    def test_rack_dragged_to_a_gear_snaps(self):
+        g = G.add(self.doc, 20, de=False)
+        k = G.add(self.doc, 20, kind="rack", at=V(-60, -60, 0), de=False)
+        res = G.place(self.doc, k.Name, V(-10, -10.6, 0))
+        self.assertEqual(res["snap"], g.Name)
+        self.assertIsNone(res["ratio"])
+        self.assertEqual(G.place_text(res, de=False), ("Snaps in", False))
+        self.assertTight(g, k)
+
+    def test_two_meshing_gears_on_one_rack_jam(self):
+        a = G.add(self.doc, 20, at=V(0, 0, 0), de=False)
+        b = G.add(self.doc, 20, de=False)
+        G.add(self.doc, 20, kind="rack", de=False)
+        self.assertEqual(len(G.links(G.gears(self.doc))), 3)
+        self.assertFalse(G.turn(self.doc, a.Name, 10))
+
+    def test_speed_force_and_play_at_the_rack(self):
+        g = G.add(self.doc, 20, de=False)
+        k = G.add(self.doc, 20, kind="rack", de=False)
+        out = G.loads(self.doc, g.Name, 60, torque=1.0)
+        self.assertAlmostEqual(out[k.Name][0], -60 * 360 / 60 * 10 * math.pi / 180, places=6)  # 1 U/s im Uhrzeigersinn
+        self.assertAlmostEqual(out[k.Name][1], 1.0 / 0.010 * 0.98, places=6)  # F = M / r
+        self.assertAlmostEqual(out[k.Name][2], 0.4, places=9)  # Flankenspiel beider in mm
+        self.assertEqual(G.captions(self.doc, g.Name, 60, torque=1.0, de=False)[k.Name], "← 62.83 mm/s · 98 N")
+        self.assertEqual(G.summary(self.doc, g.Name, de=False), "1 part moves with it")
+        self.assertEqual(G.play_text(self.doc, g.Name, de=False), "Play at the output (Rack 20): 0.4 mm")
+        self.assertTrue(G.step(self.doc, k.Name, 5, 2))  # die Stange als Antrieb: 5 mm/s
 
 
 class Behaviour(DesignTest):

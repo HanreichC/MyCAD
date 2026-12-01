@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """F1 Zahnrad-Baukasten: Räder wie Legosteine. Die Kopplung kommt aus der Lage, nicht aus Gelenken: zwei Stirnräder mit
 gleichem Modul und Eingriffswinkel, parallelen Achsen, Überlappung in der Höhe und Achsabstand m·(z1 + z2)/2 kämmen;
-zwei Räder auf derselben Achse, die sich berühren, sitzen fest aufeinander (Stufe). Dreht man eins, drehen alle
-gekoppelten (gegenläufig je Eingriff, Verhältnis z1/z2); widerspricht sich eine Schleife (drei Räder im Dreieck), klemmt
-die Kette. Gilt für jedes Stirnrad im Design, gleich wie es hineinkam. Baukasten-Räder haben je eine eigene Komponente:
-schieben und drehen ändert nur deren Lage, ohne neu zu rechnen."""
+ein Stirnrad im Hohlrad im Abstand m·(z2 − z1)/2 auch (es dreht gleichsinnig), ein Stirnrad an einer Zahnstange, wenn
+die Teilgerade den Teilkreis berührt (die Stange schiebt). Zwei Räder auf derselben Achse, die sich berühren, sitzen fest
+aufeinander (Stufe). Dreht man eins, bewegen sich alle gekoppelten; widerspricht sich eine Schleife (drei Räder im
+Dreieck), klemmt die Kette. Gilt für jedes Rad im Design, gleich wie es hineinkam. Baukasten-Räder haben je eine eigene
+Komponente: schieben und drehen ändert nur deren Lage, ohne neu zu rechnen.
+
+Jedes Teil bewegt sich in seinen eigenen Einheiten: Räder in Grad um die eigene Achse, Zahnstangen in mm entlang der
+Stange (Richtung des ersten Zahns). Kopplungen sagen, wie viel sich b bewegt, wenn a sich um eins bewegt."""
+import copy
 import math
 
 import FreeCAD as App
@@ -12,27 +17,45 @@ import FreeCAD as App
 V = App.Vector
 MODULES = (0.5, 1.0, 1.5, 2.0)
 TEETH = (12, 16, 20, 24, 30, 36, 40, 48, 60)
+KINDS = {"Spur Gear": "spur", "Ring Gear": "ring", "Gear Rack": "rack"}
 EPS = 0.01  # mm: berühren, gleiche Achse, gleiche Höhe
+RING_GAP = 6  # so viele Zähne mehr braucht ein Hohlrad als sein Rad, sonst stoßen die Köpfe
 
 
 class Gear:
-    """Stirnrad im Design: Mitte der Unterseite, Achse, Richtung des ersten Zahns (alles in Weltkoordinaten)"""
+    """Rad oder Zahnstange im Design: Lage (Mitte der Unterseite bzw. Anfang der Teilgeraden), Achse, Richtung des
+    ersten Zahns (Hohlrad: der ersten Lücke; Zahnstange: entlang der Stange), alles in Weltkoordinaten"""
 
     def __init__(self, obj):
         import Design
         self.obj = obj
         self.name = obj.Name
+        self.kind = KINDS[obj.Type]
         self.m, self.z = obj.Module.Value, int(obj.Teeth)
-        self.alpha, self.x, self.h = obj.PressureAngle.Value, obj.ProfileShift, obj.Height.Value
+        self.alpha, self.h = obj.PressureAngle.Value, obj.Height.Value
+        self.x = obj.ProfileShift if self.kind == "spur" else 0.0
         frame = Design.gearFrame(obj)
         self.center = frame.Base
         self.axis = frame.Rotation.multVec(V(0, 0, 1))
         self.tooth = frame.Rotation.multVec(V(1, 0, 0))
-        self.r = self.m * self.z / 2
-        self.ra = self.r + self.m * (1 + self.x)
+        self.r = self.m * self.z / 2  # Teilkreis (Zahnstange: ohne Bedeutung)
+        back = obj.Back.Value
+        self.inner = self.r - self.m if self.kind == "ring" else 0.0  # Kopfkreis der Ringzähne
+        self.ra = {"spur": self.r + self.m * (1 + self.x), "ring": self.r + 1.25 * self.m + back, "rack": 0.0}[self.kind]
+        self.length = self.z * math.pi * self.m if self.kind == "rack" else 0.0
+        self.ymin, self.ymax = -1.25 * self.m - back, self.m
         self.comp = Design.componentOf(obj)
         root = Design.root(obj.Document)
         self.own = self.comp != root and len(_bodies(self.comp)) == 1  # eigene Komponente: schieben und drehen über ihre Lage
+
+    @property
+    def y(self):
+        """Zahnstange: Richtung zu den Zähnen"""
+        return self.axis.cross(self.tooth)
+
+    @property
+    def rack(self):
+        return self.kind == "rack"
 
     def span(self, a):
         """Höhe entlang der Richtung a: (unten, oben)"""
@@ -56,16 +79,24 @@ def _bodies(group):
 
 
 def gears(doc):
-    """alle Stirnräder, die gerade da sind (nicht zurückgerollt, nicht fehlerhaft)"""
+    """alle Räder und Zahnstangen, die gerade da sind (nicht zurückgerollt, nicht fehlerhaft)"""
     import Design
     items, marker = Design.timeline(doc), Design.rollbackMarker(doc)
     later = {o.Name for o in items[marker:]} if marker >= 0 else set()
-    return [Gear(o) for o in doc.Objects if o.TypeId == "Design::Primitive" and o.Type == "Spur Gear"
+    return [Gear(o) for o in doc.Objects if o.TypeId == "Design::Primitive" and o.Type in KINDS
             and "Invalid" not in o.State and o.Name not in later]
 
 
 def _planar(v, a):
     return v - a * v.dot(a)
+
+
+def _unit(v, fallback):
+    v = V(v)
+    if v.Length < 1e-9:
+        v = V(fallback)
+    v.normalize()
+    return v
 
 
 def _angle(a, b, axis):
@@ -74,8 +105,24 @@ def _angle(a, b, axis):
 
 
 def _phase(g, u, axis):
-    """Lage der Zähne von g in Richtung u: 0 = Zahnmitte, 0,5 = Lücke (Anteil einer Teilung)"""
+    """Lage der Zähne von g in Richtung u: 0 = Zahnmitte (Hohlrad: Lückenmitte), 0,5 = dazwischen (Anteil einer
+    Teilung)"""
     return (_angle(g.tooth, u, axis) * g.z / (2 * math.pi)) % 1.0
+
+
+def _wrap(e):
+    return (e + 0.5) % 1.0 - 0.5
+
+
+def _in_rack(k, point):
+    """Lage eines Punkts zur Zahnstange k: (entlang der Stange, Abstand von der Teilgeraden zu den Zähnen hin)"""
+    d = point - k.center
+    return d.dot(k.tooth), d.dot(k.y)
+
+
+def _pair(a, b, first):
+    """(das Teil der Art first, das andere) aus a und b"""
+    return (a, b) if a.kind == first else (b, a)
 
 
 def parallel(a, b):
@@ -93,9 +140,19 @@ def distance(a, b):
 
 
 def center_distance(a, b):
-    """Achsabstand im Eingriff. ponytail: m(z1 + z2)/2 + m(x1 + x2) nähert den echten Betriebsachsabstand (inv α_w);
-    bis |x1 + x2| ≈ 1 liegt der Fehler unter der Toleranz von 0,1·m"""
-    return a.m * (a.z + b.z) / 2 + a.m * (a.x + b.x)
+    """Abstand im Eingriff: zwischen den Achsen zweier Räder (Hohlrad: m(z2 − z1)/2), bei der Zahnstange von der
+    Radachse zur Teilgeraden. ponytail: m(z1 + z2)/2 + m(x1 + x2) nähert den echten Betriebsachsabstand (inv α_w);
+    bis |x1 + x2| ≈ 1 liegt der Fehler unter der Toleranz von 0,1·m; Hohlräder ohne Profilverschiebung"""
+    kinds = {a.kind, b.kind}
+    if kinds == {"spur"}:
+        return a.m * (a.z + b.z) / 2 + a.m * (a.x + b.x)
+    if kinds == {"spur", "ring"}:
+        s, r = _pair(a, b, "spur")
+        return s.m * (r.z - s.z) / 2 - s.m * s.x
+    if kinds == {"spur", "rack"}:
+        s, _ = _pair(a, b, "spur")
+        return s.r + s.m * s.x
+    return None
 
 
 def same_kind(a, b):
@@ -103,46 +160,93 @@ def same_kind(a, b):
 
 
 def meshes(a, b):
-    return (same_kind(a, b) and parallel(a, b) and overlap(a, b) > EPS
-            and abs(distance(a, b) - center_distance(a, b)) <= 0.1 * a.m)
+    if not (same_kind(a, b) and parallel(a, b) and overlap(a, b) > EPS):
+        return False
+    kinds = {a.kind, b.kind}
+    if kinds == {"spur"}:
+        return abs(distance(a, b) - center_distance(a, b)) <= 0.1 * a.m
+    if kinds == {"spur", "ring"}:
+        s, r = _pair(a, b, "spur")
+        return r.z - s.z >= RING_GAP and abs(distance(a, b) - center_distance(a, b)) <= 0.1 * a.m
+    if kinds == {"spur", "rack"}:
+        s, k = _pair(a, b, "spur")
+        x, y = _in_rack(k, s.center)
+        return -EPS <= x <= k.length + EPS and abs(y - center_distance(s, k)) <= 0.1 * a.m
+    return False
 
 
 def stacked(a, b):
-    """auf derselben Achse und berühren sich an der Stirnseite: sitzen fest aufeinander"""
-    return parallel(a, b) and distance(a, b) < EPS and abs(overlap(a, b)) < EPS
+    """auf derselben Achse und berühren sich an der Stirnseite: sitzen fest aufeinander (Zahnstangen nie)"""
+    return not a.rack and not b.rack and parallel(a, b) and distance(a, b) < EPS and abs(overlap(a, b)) < EPS
 
 
 def phase_error(a, b):
-    """Zahn in Lücke? 0 = genau, ±0,5 = Zahn auf Zahn (Anteil einer Teilung; beide haben am Teilkreis dieselbe)"""
-    u = _planar(b.center - a.center, a.axis)
-    u.normalize()
-    e = _phase(a, u, a.axis) + _phase(b, -u, a.axis) - 0.5
-    return (e + 0.5) % 1.0 - 0.5
+    """Zahn in Lücke? 0 = genau, ±0,5 = Zahn auf Zahn (Anteil einer Teilung; im Eingriff haben beide dieselbe)"""
+    kinds = {a.kind, b.kind}
+    if kinds == {"spur", "ring"}:
+        s, r = _pair(a, b, "spur")
+        u = _unit(_planar(s.center - r.center, r.axis), r.tooth)
+        return _wrap(_phase(s, u, r.axis) - _phase(r, u, r.axis))
+    if kinds == {"spur", "rack"}:
+        s, k = _pair(a, b, "spur")
+        x, _ = _in_rack(k, s.center)
+        return _wrap(_phase(s, -k.y, k.axis) - ((x / (math.pi * k.m) - 0.5) % 1.0) - 0.5)
+    u = _unit(_planar(b.center - a.center, a.axis), a.tooth)
+    return _wrap(_phase(a, u, a.axis) + _phase(b, -u, a.axis) - 0.5)
 
 
-def clashes(a, b):
-    """stoßen an, ohne zu kämmen (oder kämmen Zahn auf Zahn)"""
+def clashes(a, b, phase=True):
+    """stoßen an, ohne zu kämmen (mit phase auch: kämmen Zahn auf Zahn)"""
     if not parallel(a, b) or overlap(a, b) <= EPS:
         return False
     if meshes(a, b):
-        return abs(phase_error(a, b)) > 0.1
-    return distance(a, b) < a.ra + b.ra - EPS
+        return phase and abs(phase_error(a, b)) > 0.1
+    kinds = {a.kind, b.kind}
+    d = distance(a, b)
+    if kinds == {"spur"}:
+        return d < a.ra + b.ra - EPS
+    if kinds == {"spur", "ring"}:
+        s, r = _pair(a, b, "spur")
+        return not (d + s.ra <= r.inner + EPS or d - s.ra >= r.ra - EPS)  # ganz drin oder ganz draußen
+    if kinds == {"spur", "rack"}:
+        s, k = _pair(a, b, "spur")
+        x, y = _in_rack(k, s.center)
+        dx, dy = max(-x, 0.0, x - k.length), max(k.ymin - y, 0.0, y - k.ymax)
+        return dx * dx + dy * dy < (s.ra - EPS) ** 2
+    if kinds == {"ring"}:
+        small, big = sorted((a, b), key=lambda g: g.ra)
+        return d < a.ra + b.ra - EPS and not d + small.ra <= big.inner + EPS
+    return False  # ponytail: Zahnstange gegen Zahnstange oder Hohlrad prüft niemand; der Baukasten legt sie selten so
+
+
+def _ratio(a, b):
+    """wie weit sich b bewegt, wenn a sich um eins bewegt (jeweils in den eigenen Einheiten)"""
+    kinds = (a.kind, b.kind)
+    if kinds == ("spur", "spur"):
+        return -a.z / b.z * a.axis.dot(b.axis)
+    if kinds in (("spur", "ring"), ("ring", "spur")):
+        return a.z / b.z * a.axis.dot(b.axis)
+    if kinds == ("spur", "rack"):  # Rad dreht um +δ (um die Achse der Stange): Stange schiebt r·δ
+        return a.r * math.pi / 180 * a.axis.dot(b.axis)
+    if kinds == ("rack", "spur"):
+        return 1 / (b.r * math.pi / 180 * b.axis.dot(a.axis))
+    raise ValueError("no coupling between %s and %s" % kinds)
 
 
 def links(gs):
-    """Kopplungen: (a, b, Verhältnis der Drehung von b zu a, beide um die Achse von a gemessen)"""
+    """Kopplungen: (a, b, wie weit sich b bewegt, wenn a sich um eins bewegt)"""
     out = []
     for i, a in enumerate(gs):
         for b in gs[i + 1:]:
             if meshes(a, b):
-                out.append((a, b, -a.z / b.z))
+                out.append((a, b, _ratio(a, b)))
             elif stacked(a, b):
-                out.append((a, b, 1.0))
+                out.append((a, b, a.axis.dot(b.axis)))
     return out
 
 
 def train(gs, driver):
-    """Räder, die driver mitnimmt: {Name: Verhältnis um die Achse des Antriebs}, dazu ob die Kette klemmt"""
+    """was driver mitnimmt: {Name: Bewegung je Bewegung des Antriebs, in eigenen Einheiten}, dazu ob die Kette klemmt"""
     ratio = {driver.name: 1.0}
     todo = [driver.name]
     edges = links(gs)
@@ -174,16 +278,32 @@ def rotate(g, degrees):
     g.tooth = App.Rotation(g.axis, degrees).multVec(g.tooth)
 
 
-def turn(doc, name, degrees, gs=None):
-    """name um degrees drehen, die ganze Kette dreht mit. False, wenn sie klemmt (dann dreht nichts)"""
+def slide(g, mm):
+    """Zahnstange entlang ihrer Zähne schieben: eigene Komponente über ihre Lage, sonst über die Position des Schritts"""
+    if g.own:
+        _move(g, g.tooth * mm)
+        return
+    a = math.radians(g.obj.Rotation.Value)  # Richtung der Stange in der Ebene des Schritts
+    g.obj.PositionX = g.obj.PositionX.Value + mm * math.cos(a)
+    g.obj.PositionY = g.obj.PositionY.Value + mm * math.sin(a)
+    g.center = g.center + g.tooth * mm
+
+
+def move(g, amount):
+    """in eigenen Einheiten bewegen: Rad drehen (Grad), Zahnstange schieben (mm)"""
+    slide(g, amount) if g.rack else rotate(g, amount)
+
+
+def turn(doc, name, amount, gs=None):
+    """name um amount bewegen (Grad, bei der Zahnstange mm), die ganze Kette geht mit. False, wenn sie klemmt (dann
+    bewegt sich nichts)"""
     gs = gs or gears(doc)
     by = {g.name: g for g in gs}
     ratio, jam = train(gs, by[name])
     if jam:
         return False
-    a = by[name].axis
     for n, r in ratio.items():
-        rotate(by[n], degrees * r * by[n].axis.dot(a))
+        move(by[n], amount * r)
     return True
 
 
@@ -213,11 +333,62 @@ def _top(gs, c, a):
     return max(column(gs, c), key=lambda q: q.span(a)[1])
 
 
+def _fit(g, c, p, a):
+    """Wo käme g (Bezugspunkt p in der Ebene) hin, um mit c zu kämmen? (Abweichung, neuer Bezugspunkt) oder None"""
+    kinds = (g.kind, c.kind)
+    cc = _planar(c.center, a)
+    if kinds in (("spur", "spur"), ("spur", "ring"), ("ring", "spur")):
+        if "ring" in kinds and _pair(g, c, "ring")[0].z - _pair(g, c, "spur")[0].z < RING_GAP:
+            return None
+        aw = center_distance(g, c)
+        d = p - cc
+        return abs(d.Length - aw), cc + _unit(d, _planar(V(1, 0, 0), a)) * aw
+    if kinds == ("spur", "rack"):
+        x, y = _in_rack(c, p + a * c.center.dot(a))
+        if not 0 <= x <= c.length:
+            return None
+        aw = center_distance(g, c)
+        return abs(y - aw), cc + c.tooth * x + c.y * aw
+    if kinds == ("rack", "spur"):
+        d = cc - p
+        x, y = d.dot(g.tooth), d.dot(g.y)
+        if not 0 <= x <= g.length:
+            return None
+        aw = center_distance(c, g)
+        return abs(y - aw), p + g.y * (y - aw)
+    return None
+
+
+def _ghost(g, spot, level, a):
+    """g, wie es an spot auf Höhe level läge (nur im Speicher)"""
+    q = copy.copy(g)
+    q.center = spot + a * (level + g.center.dot(a) - g.span(a)[0])
+    return q
+
+
+def _nudge(g, amount):
+    """im Speicher ein wenig bewegen (Grad bzw. mm)"""
+    if g.rack:
+        g.center = g.center + g.tooth * amount
+    else:
+        g.tooth = App.Rotation(g.axis, amount).multVec(g.tooth)
+
+
+def _phase_fix(c, g):
+    """wie weit g sich bewegen muss (eigene Einheiten), damit Zahn in Lücke von c greift"""
+    e0 = phase_error(c, g)
+    q = copy.copy(g)
+    _nudge(q, 1e-3)
+    de = _wrap(phase_error(c, q) - e0)
+    return -e0 * 1e-3 / de if abs(de) > 1e-12 else 0.0
+
+
 def place(doc, name, point, gs=None):
-    """Baukasten-Rad name (mit allem, was darauf steckt) an point schieben. Liegt point auf der Mitte eines anderen,
-    kommt es obendrauf (gleiche Achse, dreht fest mit); kommt es an ein passendes Rad heran, rastet es ein: genauer
-    Achsabstand, auf dessen Höhe, Zahn in Lücke. Sonst liegt es auf der Grundebene. Rückgabe: was geschah
-    {"snap": Name oder "", "stack": Name oder "", "ratio": Verhältnis zum Partner, "clash": [Namen]}"""
+    """Baukasten-Teil name (mit allem, was darauf steckt) an point schieben (Rad: seine Mitte, Zahnstange: ihr Anfang).
+    Liegt point auf der Mitte eines Stirnrads, kommt es obendrauf (gleiche Achse, dreht fest mit); kommt es an ein
+    passendes Teil heran, rastet es ein: genauer Abstand, auf dessen Höhe, Zahn in Lücke. Sonst liegt es auf der
+    Grundebene. Rückgabe: was geschah {"snap": Name oder "", "stack": Name oder "", "ratio": Drehzahl gegenüber dem
+    Partner (None bei Zahnstangen), "clash": [Namen]}"""
     gs = gs or gears(doc)
     g = [q for q in gs if q.name == name][0]
     if not g.own:
@@ -226,63 +397,50 @@ def place(doc, name, point, gs=None):
     group = column(gs, g)
     others = [q for q in gs if q not in group and parallel(q, g)]
     p = _planar(point, a)
-    level = 0.0
-    target, snap, stack = p, None, None
+    level, target, snap, stack = 0.0, p, None, None
     single = len(group) == 1
-    for c in others:
-        if _planar(c.center, a).sub(p).Length < 0.4 * c.r:
-            top = _top(others, c, a)
-            stack, target, level = top, _planar(top.center, a), top.span(a)[1]
-            break
+    lo, hi = g.span(a)
+    if not g.rack:
+        for c in others:
+            if c.kind == "spur" and _planar(c.center, a).sub(p).Length < 0.4 * c.r:
+                top = _top(others, c, a)
+                stack, target, level = top, _planar(top.center, a), top.span(a)[1]
+                break
     if stack is None:
         reach = max(3.0, 3 * g.m)
         best = []
-        lo, hi = g.span(a)
         for c in others:
             if not same_kind(g, c):
                 continue
             clo, chi = c.span(a)
             if not single and min(hi, chi) - max(lo, clo) <= EPS:
                 continue  # eine Säule bleibt auf ihrer Höhe
-            aw = center_distance(g, c)
-            d = p - _planar(c.center, a)
-            if abs(d.Length - aw) < reach:
-                best.append((abs(d.Length - aw), c, aw, d))
+            fit = _fit(g, c, p, a)
+            if fit and fit[0] < reach:
+                best.append((fit[0], fit[1], c))
         best.sort(key=lambda t: t[0])
-        for _, c, aw, d in best:
-            u = V(d) if d.Length > 1e-9 else _planar(V(1, 0, 0), a)
-            u.normalize()
-            spot = _planar(c.center, a) + u * aw
+        for _, spot, c in best:
             lvl = c.span(a)[0] if single else lo
-            if not any(_clash_at(g, spot, lvl, o, a) for o in gs if o not in group and o is not c):
+            ghost = _ghost(g, spot, lvl, a)
+            if not any(clashes(ghost, o, phase=False) for o in gs if o not in group and o is not c):
                 snap, target, level = c, spot, lvl
                 break
         if snap is None and not single:
             level = lo
-    delta = target + a * (level - g.span(a)[0]) - _planar(g.center, a)
+    delta = target + a * (level - lo) - _planar(g.center, a)
     for q in group:  # der Stapel geht mit
         _move(q, delta)
-    if snap is not None:
-        # Zahn in Lücke: das gezogene Rad samt Stapel um die Abweichung drehen
-        err = phase_error(snap, g)
+    if snap is not None:  # Zahn in Lücke: das gezogene Teil samt Stapel ein wenig weiterbewegen
+        amount = _phase_fix(snap, g)
         for q in group:
-            rotate(q, err * 360.0 / g.z * q.axis.dot(snap.axis))
+            move(q, amount * (1.0 if q.rack else q.axis.dot(g.axis)))
     gs = gears(doc)
     me = [q for q in gs if q.name == name][0]
-    return {"snap": snap.name if snap else "", "stack": stack.name if stack else "",
-            "ratio": snap.z / g.z if snap else 1.0,
+    ratio = None
+    if snap is not None and not snap.rack and not g.rack:
+        ratio = abs(_ratio(snap, g))
+    return {"snap": snap.name if snap else "", "stack": stack.name if stack else "", "ratio": ratio,
             "clash": sorted({o.name for o in gs if o.name != name and clashes(me, o)})}
-
-
-def _clash_at(g, spot, level, o, a):
-    """stieße g mit Mitte spot auf Höhe level an o?"""
-    lo, hi = o.span(a)
-    if min(level + g.h, hi) - max(level, lo) <= EPS:
-        return False
-    d = _planar(o.center, a).sub(spot).Length
-    if same_kind(g, o) and abs(d - center_distance(g, o)) <= 0.1 * g.m:
-        return False  # kämmt dort auch mit o
-    return d < g.ra + o.ra - EPS
 
 
 def bore_for(m, z):
@@ -291,21 +449,28 @@ def bore_for(m, z):
     return min(5.0, math.floor(root * 0.6 * 2) / 2)
 
 
-def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0):
-    """Baukasten-Rad: eigene Komponente mit Körper aus einem Stirnrad-Schritt. Ohne at rastet es am zuletzt gelegten
-    Rad gleichen Moduls ein (rechts daneben, sonst ringsum, wo Platz ist); ganz ohne Räder liegt es im Ursprung"""
+LABELS = {"spur": ("Gear %d", "Zahnrad %d"), "ring": ("Ring Gear %d", "Hohlrad %d"), "rack": ("Rack %d", "Zahnstange %d")}
+TYPES = {v: k for k, v in KINDS.items()}
+
+
+def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="spur"):
+    """Baukasten-Teil: eigene Komponente mit Körper aus einem Zahnrad-Schritt. Ohne at rastet es am zuletzt gelegten
+    Stirnrad gleichen Moduls ein (ein Rad rechts daneben, sonst ringsum, wo Platz ist; eine Zahnstange darunter; ein
+    Hohlrad drumherum); ganz ohne Räder liegt es im Ursprung"""
     import Design
-    from DesignTemplates import german
-    de = german() if de is None else de
-    before = [g for g in gears(doc) if g.own and abs(g.m - module) < 1e-9]
+    de = _de(de)
+    before = [g for g in gears(doc) if g.own and g.kind == "spur" and abs(g.m - module) < 1e-9]
     comp = Design.newComponent(Design.root(doc))
-    comp.Label = ("Zahnrad %d" if de else "Gear %d") % teeth
+    comp.Label = LABELS[kind][de] % teeth
     f = doc.addObject("Design::Primitive", "Gear")
     comp.addObject(f)
     Design.addToTimeline(f)
-    f.Type = "Spur Gear"
-    f.Module, f.Teeth, f.Height, f.ProfileShift = module, teeth, height, shift
-    f.Bore = bore_for(module, teeth)
+    f.Type = TYPES[kind]
+    f.Module, f.Teeth, f.Height = module, teeth, height
+    if kind == "spur":
+        f.ProfileShift, f.Bore = shift, bore_for(module, teeth)
+    else:
+        f.Back = max(3.0, 2 * module)
     f.Backlash = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetFloat("PrintFitNormal", 0.2)
     body = Design.newBody(f)
     body.Label = f.Label = comp.Label
@@ -314,15 +479,26 @@ def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0):
         last = before[-1]
         gs = gears(doc)
         me = [g for g in gs if g.obj == f][0]
-        aw = center_distance(last, me)
-        for k in range(12):
-            u = App.Rotation(last.axis, -30 * k).multVec(V(1, 0, 0))
-            spot = _planar(last.center, last.axis) + u * aw
-            if not any(_clash_at(me, spot, last.span(last.axis)[0], o, last.axis) for o in gs if o is not me and o is not last):
-                at = spot
-                break
-        place(doc, f.Name, at if at is not None else last.center + V(aw, 0, 0) * 2)
+        a = last.axis
+        lc = _planar(last.center, a)
+        if kind == "rack":  # mittig unter das Rad
+            at = lc - me.y * center_distance(last, me) - me.tooth * (me.length / 2)
+        elif kind == "ring":  # drumherum, das Rad sitzt rechts im Ring
+            at = lc - V(1, 0, 0) * center_distance(last, me)
+        else:
+            aw = center_distance(last, me)
+            for k in range(12):
+                spot = lc + App.Rotation(a, -30 * k).multVec(V(1, 0, 0)) * aw
+                if not any(clashes(_ghost(me, spot, last.span(a)[0], a), o, phase=False)
+                           for o in gs if o is not me and o is not last):
+                    at = spot
+                    break
+            at = at if at is not None else lc + V(aw, 0, 0) * 2
+        place(doc, f.Name, at)
     elif at is not None:
+        if kind == "rack":  # at ist die Mitte der Stange (dort, wo sie aus dem Panel fiel)
+            me = [g for g in gears(doc) if g.obj == f][0]
+            at = at - me.tooth * (me.length / 2)
         place(doc, f.Name, at)
     return f
 
@@ -356,34 +532,54 @@ def _num(v, de):
     return s.replace(".", ",") if de else s
 
 
+def _up(v):
+    """Vorzeichen, mit dem ein Teil von oben gesehen dreht (waagrechte Achse: wie sie liegt)"""
+    return 1.0 if v.z >= 0 else -1.0
+
+
 def ratio_text(r, de=None):
     """Verhältnis der Drehzahlen als „1 : 2“ (langsamer) oder „3 : 1“ (schneller)"""
     r, de = abs(r), _de(de)
     return "1 : " + _num(1 / r, de) if r <= 1 else _num(r, de) + " : 1"
 
 
+def _rate(g, rpm):
+    """eigene Einheiten je Sekunde, wenn g mit rpm läuft (Rad: U/min, positiv im Uhrzeigersinn von oben;
+    Zahnstange: mm/s entlang der Stange)"""
+    return rpm if g.rack else -rpm * 6.0 * _up(g.axis)
+
+
+def _shown(g, rate):
+    """eigene Einheiten je Sekunde zurück in U/min (im Uhrzeigersinn von oben) bzw. mm/s"""
+    return rate if g.rack else -rate / 6.0 * _up(g.axis)
+
+
 def speeds(doc, name, rpm, gs=None):
-    """Drehzahl je Rad, wenn name mit rpm dreht (positiv = im Uhrzeigersinn von oben): {Name: U/min mit Vorzeichen}
-    und ob die Kette klemmt"""
+    """Tempo je Teil, wenn name mit rpm läuft (Rad: U/min, positiv im Uhrzeigersinn von oben; Zahnstange: mm/s):
+    {Name: Tempo mit Vorzeichen} und ob die Kette klemmt"""
     gs = gs or gears(doc)
-    ratio, jam = train(gs, [g for g in gs if g.name == name][0])
-    return {n: rpm * r for n, r in ratio.items()}, jam
+    by = {g.name: g for g in gs}
+    ratio, jam = train(gs, by[name])
+    rate = _rate(by[name], rpm)
+    return {n: _shown(by[n], rate * r) for n, r in ratio.items()}, jam
 
 
 def step(doc, name, rpm, seconds):
-    """Animation: name dreht seconds lang mit rpm (positiv = im Uhrzeigersinn von oben), die Kette mit"""
+    """Animation: name läuft seconds lang mit rpm (bzw. mm/s), die Kette mit"""
     gs = gears(doc)
     g = [q for q in gs if q.name == name][0]
-    return turn(doc, name, -rpm * 6.0 * seconds * (1 if g.axis.z >= 0 else -1), gs)
+    return turn(doc, name, _rate(g, rpm) * seconds, gs)
 
 
-def speed_text(rpm, de=None):
-    arrow, de = "↻" if rpm >= 0 else "↺", _de(de)
-    return "%s %s %s" % (arrow, _num(abs(rpm), de), "U/min" if de else "rpm")
+def speed_text(value, de=None, rack=False):
+    de = _de(de)
+    if rack:
+        return "%s %s mm/s" % ("→" if value >= 0 else "←", _num(abs(value), de))
+    return "%s %s %s" % ("↻" if value >= 0 else "↺", _num(abs(value), de), "U/min" if de else "rpm")
 
 
 def summary(doc, name, de=None, gs=None):
-    """eine Zeile fürs Panel: wie viele Räder mitdrehen, Verhältnis zum langsamsten und zum schnellsten"""
+    """eine Zeile fürs Panel: wie viele Teile mitlaufen, Verhältnis zum langsamsten und zum schnellsten Rad"""
     gs, de = gs or gears(doc), _de(de)
     by = {g.name: g for g in gs}
     if name not in by:
@@ -392,27 +588,34 @@ def summary(doc, name, de=None, gs=None):
     if jam:
         return "Die Kette klemmt: eine Schleife dreht gegen sich selbst" if de else \
             "The train jams: a loop turns against itself"
-    others = [abs(r) for n, r in ratio.items() if n != name]
+    others = [n for n in ratio if n != name]
     if not others:
         return ("%s dreht allein" if de else "%s turns alone") % by[name].label()
-    slow, fast = min(others), max(others)
     if len(others) == 1:
-        text = "1 Rad dreht mit" if de else "1 gear turns with it"
+        text = "1 Teil läuft mit" if de and by[others[0]].rack else "1 Rad dreht mit" if de else \
+            "1 part moves with it" if by[others[0]].rack else "1 gear turns with it"
     else:
-        text = ("%d Räder drehen mit" if de else "%d gears turn with it") % len(others)
-    text += " · " + ratio_text(slow, de)
-    if abs(fast - slow) > 1e-9:
-        text += (" bis " if de else " to ") + ratio_text(fast, de)
+        text = ("%d Teile laufen mit" if de else "%d parts move with it") % len(others) \
+            if any(by[n].rack for n in others) else ("%d Räder drehen mit" if de else "%d gears turn with it") % len(others)
+    wheels = [abs(ratio[n]) for n in others if not by[n].rack]
+    if wheels and not by[name].rack:
+        slow, fast = min(wheels), max(wheels)
+        text += " · " + ratio_text(slow, de)
+        if abs(fast - slow) > 1e-9:
+            text += (" bis " if de else " to ") + ratio_text(fast, de)
     return text
 
 
 def listing(doc):
-    """fürs 3D-Fenster: je Rad Name, Zähne, Mitte der Oberseite, Achse, Kopfkreis, ob es sich schieben lässt"""
+    """fürs 3D-Fenster: je Teil Name, Art, Zähne, Mitte der Oberseite (Zahnstange: Anfang der Teilgeraden oben), Achse,
+    Außenradius (Hohlrad: Kranz), Innenradius (Hohlrad), Richtungen und Maße der Zahnstange, ob es sich schieben lässt"""
     out = []
+    vec = lambda v: [v.x, v.y, v.z]
     for g in gears(doc):
         top = g.center + g.axis * g.h
-        out.append({"name": g.name, "z": g.z, "top": [top.x, top.y, top.z], "axis": [g.axis.x, g.axis.y, g.axis.z],
-                    "ra": g.ra, "own": g.own})
+        out.append({"name": g.name, "kind": g.kind, "z": g.z, "top": vec(top), "axis": vec(g.axis), "ra": g.ra,
+                    "inner": g.inner, "x": vec(g.tooth), "y": vec(g.y), "length": g.length, "ymin": g.ymin,
+                    "ymax": g.ymax, "own": g.own})
     return out
 
 
@@ -424,30 +627,34 @@ def place_text(result, de=None):
     if result["stack"]:
         return ("Gestapelt: dreht fest mit" if de else "Stacked: turns along"), False
     if result["snap"]:
-        return ("Rastet ein · " if de else "Snaps in · ") + ratio_text(result["ratio"], de), False
+        text = "Rastet ein" if de else "Snaps in"
+        return text + (" · " + ratio_text(result["ratio"], de) if result["ratio"] else ""), False
     return "", False
 
 
 def teeth(doc):
-    """Lage des ersten Zahns je Rad, vor einer Bewegung von außen (Drehgelenk beim Animieren)"""
-    return {g.name: g.tooth for g in gears(doc)}
+    """Lage je Teil (erster Zahn, Bezugspunkt) vor einer Bewegung von außen (Gelenk beim Animieren)"""
+    return {g.name: (g.tooth, g.center) for g in gears(doc)}
 
 
 def follow(doc, before):
-    """Räder, die sich seit before (teeth) um ihre Achse gedreht haben, ohne dass ihre Kette mitkam, nehmen sie mit.
-    So dreht ein Drehgelenk beim Animieren das ganze Getriebe. False, wenn die Kette klemmt"""
+    """Teile, die sich seit before (teeth) bewegt haben (Rad gedreht, Zahnstange geschoben), ohne dass ihre Kette
+    mitkam, nehmen sie mit. So bewegt ein Gelenk beim Animieren das ganze Getriebe. False, wenn die Kette klemmt"""
     gs = gears(doc)
     by = {g.name: g for g in gs}
     for g in gs:
-        if g.name not in before or g.tooth.isEqual(before[g.name], 1e-12):
+        if g.name not in before:
             continue
-        deg = math.degrees(_angle(before[g.name], g.tooth, g.axis))
+        tooth, center = before[g.name]
+        amount = (g.center - center).dot(g.tooth) if g.rack else math.degrees(_angle(tooth, g.tooth, g.axis))
+        if abs(amount) < 1e-9:
+            continue
         ratio, jam = train(gs, g)
         if jam:
             return False
         for n, r in ratio.items():
             if n != g.name:
-                rotate(by[n], deg * r * by[n].axis.dot(g.axis))
+                move(by[n], amount * r)
         return True
     return True
 
@@ -535,7 +742,7 @@ def lay_train(doc, speed, module=1.0, height=6.0, distance=None, de=None):
     de = _de(de)
     stages = design_train(speed, module, distance)
     gs = gears(doc)
-    x0 = max((g.center.x + g.ra for g in gs), default=-1e9)
+    x0 = max((g.center.x + max(g.ra, g.length) for g in gs), default=-1e9)
     start = V(0, 0, 0) if x0 < -1e8 else V(x0 + module * ZMAX / 2 + 10, 0, 0)
     first = add(doc, stages[0][0], module, height, at=start, de=de, shift=stages[0][2] / 2)
     driven = None
@@ -560,7 +767,8 @@ def lay_train(doc, speed, module=1.0, height=6.0, distance=None, de=None):
 
 
 class _plain:
-    """Rad, das es noch nicht gibt: nur, was center_distance braucht"""
+    """Stirnrad, das es noch nicht gibt: nur, was center_distance braucht"""
+    kind = "spur"
 
     def __init__(self, z, m, x):
         self.z, self.m, self.x = z, m, x
@@ -571,62 +779,76 @@ def _one(doc, name):
 
 
 # --- F6 Drehverhalten: Drehmoment, Spiel, stoßen die Zähne beim Drehen? -----------------------------------------------
+UNIT = {"spur": math.pi / 180, "ring": math.pi / 180, "rack": 1e-3}  # Bogenmaß je Grad, Meter je mm (für die Leistung)
+
+
 def _paths(gs, driver):
-    """je Rad der Kette: Verhältnis, Zahl der Eingriffe auf dem Weg vom Antrieb und das Spiel in Grad, das sich bis
-    dorthin ansammelt (Antrieb festgehalten). Spiel je Eingriff: Flankenspiel beider Räder am Teilkreis, als Winkel am
-    getriebenen Rad; weiter hinten wächst es mit der Übersetzung"""
+    """je Teil der Kette: Bewegung je Bewegung des Antriebs, Zahl der Eingriffe auf dem Weg dorthin und das Spiel, das
+    sich bis dorthin ansammelt, wenn der Antrieb festgehalten wird (Rad: Grad, Zahnstange: mm). Spiel je Eingriff:
+    Flankenspiel beider Teile am Teilkreis, umgerechnet aufs getriebene; weiter hinten wächst es mit der Übersetzung"""
     edges = links(gs)
-    by = {g.name: g for g in gs}
     out = {driver.name: (1.0, 0, 0.0)}
     todo = [driver.name]
     while todo:
         n = todo.pop(0)
-        r, meshes, play = out[n]
+        r, meshes_, play = out[n]
         for a, b, k in edges:
             if n not in (a.name, b.name):
                 continue
-            other = b if n == a.name else a
+            this, other = (a, b) if n == a.name else (b, a)
             if other.name in out:
                 continue
             ro = r * (k if n == a.name else 1 / k)
-            if k == 1.0:  # gestapelt: gleiche Welle
-                out[other.name] = (ro, meshes, play)
+            if stacked(a, b):  # gleiche Welle
+                out[other.name] = (ro, meshes_, play)
             else:
-                j = by[n].obj.Backlash.Value + other.obj.Backlash.Value
-                out[other.name] = (ro, meshes + 1, play * abs(ro / r) + math.degrees(j / (other.m * other.z / 2)))
+                j = this.obj.Backlash.Value + other.obj.Backlash.Value
+                new = j if other.rack else math.degrees(j / other.r)
+                out[other.name] = (ro, meshes_ + 1, play * abs(ro / r) + new)
             todo.append(other.name)
     return out
 
 
 def loads(doc, name, rpm, torque=0.0, efficiency=0.98, gs=None):
-    """{Name: (U/min, Drehmoment in N·m, Spiel in Grad)}: Drehmoment wächst, wie die Drehzahl fällt, je Eingriff
-    um den Wirkungsgrad gemindert. Ehrlich: kinematisch und statisch, ohne Trägheit und Reibung außer dem Wirkungsgrad"""
+    """{Name: (Tempo, Moment, Spiel)}: Tempo in U/min bzw. mm/s (wie speeds), Moment in N·m bzw. Kraft in N an der
+    Zahnstange (am Antrieb torque, ist er eine Zahnstange, in N), Spiel in Grad bzw. mm. Das Moment wächst, wie das
+    Tempo fällt, je Eingriff um den Wirkungsgrad gemindert. Ehrlich: kinematisch und statisch, ohne Trägheit und Reibung
+    außer dem Wirkungsgrad"""
     gs = gs or gears(doc)
-    driver = [g for g in gs if g.name == name][0]
-    return {n: (rpm * r, torque / abs(r) * efficiency ** meshes, play)
-            for n, (r, meshes, play) in _paths(gs, driver).items()}
+    by = {g.name: g for g in gs}
+    d = by[name]
+    rate = _rate(d, rpm)
+    return {n: (_shown(by[n], rate * r), torque * UNIT[d.kind] / (abs(r) * UNIT[by[n].kind]) * efficiency ** k, play)
+            for n, (r, k, play) in _paths(gs, d).items()}
 
 
 def interference(doc, name, samples=8, gs=None):
-    """Stoßen Zähne beim Drehen? Je Eingriff der Kette die echten Körper (mit allem, was später an ihnen geändert
-    wurde) über eine Teilung in samples Schritten mitdrehen und schneiden. [(Rad, Rad, mm³, Grad am ersten)];
-    leer = läuft frei. Nur Räder mit eigener Komponente (die anderen tragen fremde Körper mit)"""
+    """Stoßen Zähne beim Laufen? Je Eingriff der Kette die echten Körper (mit allem, was später an ihnen geändert
+    wurde) über eine Teilung in samples Schritten mitbewegen und schneiden. [(Teil, Teil, mm³, wo beim ersten)];
+    leer = läuft frei. Nur Teile mit eigener Komponente (die anderen tragen fremde Körper mit)"""
     import DesignSheet
     gs = gs or gears(doc)
     by = {g.name: g for g in gs}
     ratio, jam = train(gs, by[name])
     hits = []
+
+    def moved(shape, g, amount):
+        s = shape.copy()
+        if g.rack:
+            s.translate(g.tooth * amount)
+        else:
+            s.rotate(g.center, g.axis, amount)
+        return s
+
     for a, b, k in links(gs):
-        if k == 1.0 or a.name not in ratio or not (a.own and b.own):
+        if stacked(a, b) or a.name not in ratio or not (a.own and b.own):
             continue
         sa, sb = (DesignSheet.world_shape(_bodies(g.comp)[0]) for g in (a, b))
+        pitch = math.pi * a.m if a.rack else 360.0 / a.z
         worst = (0.0, 0.0)
         for s in range(samples):
-            da = 360.0 / a.z * s / samples
-            pa, pb = sa.copy(), sb.copy()
-            pa.rotate(a.center, a.axis, da)
-            pb.rotate(b.center, a.axis, da * k)  # k: Drehung von b je Drehung von a, um die Achse von a
-            v = pa.common(pb).Volume
+            da = pitch * s / samples
+            v = moved(sa, a, da).common(moved(sb, b, da * k)).Volume
             if v > worst[0]:
                 worst = (v, da)
         if worst[0] > 0.01:
@@ -634,21 +856,26 @@ def interference(doc, name, samples=8, gs=None):
     return hits
 
 
-def torque_text(nm, de=None):
+def torque_text(nm, de=None, rack=False):
     de = _de(de)
+    if rack:
+        return "%s N" % _num(nm, de)
     return "%s N·m" % _num(nm, de) if nm >= 0.01 else "%s N·mm" % _num(nm * 1000, de)
 
 
 def captions(doc, name, rpm, torque=0.0, efficiency=0.98, de=None):
-    """Kapsel je Rad beim Drehen: „↻ 15 U/min · 1,96 N·m“ (Drehmoment nur, wenn eins am Antrieb anliegt)"""
+    """Kapsel je Teil beim Laufen: „↻ 15 U/min · 1,96 N·m“, an der Zahnstange „→ 12 mm/s · 80 N“ (Moment nur, wenn
+    eins am Antrieb anliegt)"""
     de = _de(de)
-    return {n: speed_text(s, de) + (" · " + torque_text(t, de) if torque > 0 else "")
-            for n, (s, t, _) in loads(doc, name, rpm, torque, efficiency).items()}
+    gs = gears(doc)
+    by = {g.name: g for g in gs}
+    return {n: speed_text(s, de, by[n].rack) + (" · " + torque_text(t, de, by[n].rack) if torque > 0 else "")
+            for n, (s, t, _) in loads(doc, name, rpm, torque, efficiency, gs).items()}
 
 
 def play_text(doc, name, de=None):
-    """Spiel am Abtrieb (dem Rad mit den meisten Eingriffen davor, bei gleich vielen dem langsamsten), wenn der Antrieb
-    festgehalten wird"""
+    """Spiel am Abtrieb (dem Teil mit den meisten Eingriffen davor, bei gleich vielen dem langsamsten), wenn der
+    Antrieb festgehalten wird"""
     de = _de(de)
     gs = gears(doc)
     by = {g.name: g for g in gs}
@@ -658,18 +885,20 @@ def play_text(doc, name, de=None):
     if len(paths) < 2:
         return ""
     out = min((n for n in paths if n != name), key=lambda n: (-paths[n][1], abs(paths[n][0])))  # am weitesten weg
-    return ("Spiel am Abtrieb (%s): %s°" if de else "Play at the output (%s): %s°") % (by[out].label(),
-                                                                                       _num(paths[out][2], de))
+    unit = " mm" if by[out].rack else "°"
+    return ("Spiel am Abtrieb (%s): %s%s" if de else "Play at the output (%s): %s%s") % (by[out].label(),
+                                                                                         _num(paths[out][2], de), unit)
 
 
 def check_text(doc, name, de=None):
-    """vor dem Drehen: stoßen Zähne? (Text, [Räder]); leer, wenn alles frei läuft"""
+    """vor dem Laufen: stoßen Zähne? (Text, [Teile]); leer, wenn alles frei läuft"""
     de = _de(de)
     hits = interference(doc, name)
     if not hits:
         return "", []
     by = {g.name: g for g in gears(doc)}
     a, b, _, at = hits[0]
-    text = ("Zähne von %s und %s stoßen bei %s°" if de else "Teeth of %s and %s collide at %s°") % (
-        by[a].label(), by[b].label(), _num(at, de))
+    where = _num(at, de) + (" mm" if by[a].rack else "°")
+    text = ("Zähne von %s und %s stoßen bei %s" if de else "Teeth of %s and %s collide at %s") % (
+        by[a].label(), by[b].label(), where)
     return text, sorted({n for h in hits for n in h[:2]})

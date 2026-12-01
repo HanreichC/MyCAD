@@ -159,7 +159,11 @@ Worth knowing:
   on the middle of another it sits on the same axle and turns with it. Grab a gear at the rim to turn it and the whole
   train turns along; Turn with a speed shows the rpm and direction of every gear. A loop that turns against itself
   (three gears in a triangle) jams and says so. Every gear is a real part in its own component. Gears from Gear or a
-  Code Step couple the same way when they sit at the right distance.
+  Code Step couple the same way when they sit at the right distance. Type a ratio like 1:3.5 and the gears that hit it
+  lie there, snapped in (two stages past 1 : 6, or on a given centre distance with profile shift). Racks and ring
+  gears are bricks too: push a rack on its toothed side and its gear turns, a gear in a ring turns the same way. With a
+  torque at the drive every gear shows speed and torque; the panel names the play at the output, and before it turns
+  MyCAD checks the real bodies over one tooth for teeth that collide.
 
 - **Hinge:** prints in one piece, flat on the bed, and moves right away; the play comes from your Printer Test.
 

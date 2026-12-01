@@ -192,6 +192,34 @@ def refused():
           and len(G.gears(doc())) == S["count"], status())
 
 
+def rack():
+    return [g for g in G.gears(doc()) if g.kind == "rack"][0]
+
+
+def rack_added():
+    k = rack()
+    partner = [g for g in G.gears(doc()) if g.kind == "spur" and G.meshes(g, k)]
+    check("the Rack brick lays a rack under the last gear, tooth in gap",
+          len(partner) == 1 and abs(G.phase_error(partner[0], k)) < 1e-6, str([g.z for g in partner]))
+    S["partner"] = partner[0].name if partner else ""
+
+
+def slide_rack():
+    k = rack()
+    S["t"] = [g for g in G.gears(doc()) if g.name == S["partner"]][0].tooth
+    top = k.center + k.axis * k.h
+    start = top + k.tooth * (0.1 * k.length) + k.y * 0.2  # Zahnseite, weit weg vom Rad
+    drag(line(start, start + k.tooth * 10))
+
+
+def rack_slid():
+    g = [q for q in G.gears(doc()) if q.name == S["partner"]][0]
+    d = turned(S["t"], g.tooth)
+    want = math.degrees(10 / g.r)
+    check("pushing the rack along turns its gear", abs(d - want) < 3, "%.2f° (want %.2f°)" % (d, want))
+    check("and it stays in mesh", abs(G.phase_error(g, rack())) < 1e-6)
+
+
 run([("activate", activate),
      ("kit", lambda: Gui.runCommand("Design_GearKit")), W,
      ("20", lambda: press(chip(20))), W,
@@ -219,6 +247,12 @@ run([("activate", activate),
      ("laid", laid),
      ("bad ratio", ratio("fast")), W,
      ("refused", refused),
+     ("rack", lambda: press([b for b in visible(QtWidgets.QToolButton) if b.objectName() == "GearRack"][0])), W,
+     ("rack added", rack_added),
+     ("fit", top_view), W,
+     ("slide", slide_rack), W,
+     ("slid", rack_slid),
+     ("shot rack", lambda: shot("gear_rack")),
      ("close", lambda: Gui.Control.closeDialog()), W,
      ("errors", lambda: check("no errors", not errors(), str(errors()))),
      ])
