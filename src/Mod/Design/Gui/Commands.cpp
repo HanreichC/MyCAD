@@ -19,6 +19,7 @@
 #include <Base/Interpreter.h>
 #include <Gui/ActiveObjectList.h>
 #include <Gui/MainWindow.h>
+#include <Gui/WaitCursor.h>
 #include <Gui/MDIView.h>
 #include <Gui/Selection/Selection.h>
 #include <Gui/ViewProviderCoordinateSystem.h>
@@ -6653,7 +6654,8 @@ public:
     std::function<void(const std::string&)> touched;  ///< Rad angefasst: es wird der Antrieb
     std::function<bool(const QPointF&)> overPanel;  ///< Punkt der Szene über dem Panel: Rad zurücklegen
     std::function<void()> changed;
-    std::map<std::string, double> speeds;  ///< beim Drehen: U/min je Rad (sonst steht die Zähnezahl)
+    std::map<std::string, QString> captions;  ///< beim Drehen: Drehzahl (und Moment) je Rad, sonst die Zähnezahl
+    std::set<std::string> colliding;          ///< Räder, deren Zähne beim Drehen stoßen: roter Ring
 
     GearOverlay(Gui::View3DInventorViewer* viewer, App::Document* doc)
         : viewer(viewer)
@@ -6709,12 +6711,17 @@ public:
                 p->setPen(QPen(th.accent, zone == Turn ? 3 : 2));
                 p->drawPolygon(outline(g, zone == Turn ? g.ra * 0.86 : g.ra));
             }
+            if (colliding.contains(g.name)) {  // Text im Panel sagt, welche (Farbe nie allein)
+                p->setBrush(Qt::NoBrush);
+                p->setPen(QPen(th.red, 3));
+                p->drawPolygon(outline(g, g.ra));
+            }
         }
         // je Rad eine Kapsel in der Mitte; gestapelte liegen übereinander, die nächste rückt darunter
         std::vector<QRectF> taken;
         for (const KitGear& g : gears) {
-            const auto it = speeds.find(g.name);
-            const QString text = it == speeds.end() ? QString::number(g.teeth) : speedText(it->second);
+            const auto it = captions.find(g.name);
+            const QString text = it == captions.end() ? QString::number(g.teeth) : it->second;
             QRectF r = capsuleRect(p, screen(g.top), text);
             while (std::ranges::any_of(taken, [&r](const QRectF& t) { return t.intersects(r); })) {
                 r.translate(0, r.height() + 4);
@@ -6890,12 +6897,6 @@ private:
         const Base::Vector3d d = at - grabbed.top;
         return std::atan2(d * v, d * u);
     }
-    static QString speedText(double rpm)
-    {
-        return QStringLiteral("%1 %2 %3")
-            .arg(rpm >= 0 ? QStringLiteral("↻") : QStringLiteral("↺"), QLocale().toString(std::abs(rpm), 'g', 3),
-                 T("rpm"));
-    }
     /// Kapsel wie am Ziehpfeil; schlecht: rote Schrift und roter Rand, der Text sagt, was los ist (C-5)
     static QRectF capsuleRect(QPainter* p, const QPointF& at, const QString& text)
     {
@@ -6939,10 +6940,15 @@ public:
         w->setObjectName(QStringLiteral("GearKit"));
         panel = w;
         auto lay = new QVBoxLayout(w);
-        auto hint = new QLabel(T("Drag a gear into the view or click it. In the view, grab a gear in the middle to move "
-                                 "it and at the rim to turn it. Drag it back here to put it away."));
+        auto hint = new QLabel(T("Drag or click a gear. Grab it in the middle to move it, at the rim to turn it, and drag "
+                                 "it back here to put it away."));
         hint->setWordWrap(true);
         lay->addWidget(hint);
+        status = new QLabel;  // oben: die Rückmeldung bleibt sichtbar, auch wenn das Panel scrollt
+        status->setObjectName(QStringLiteral("GearStatus"));
+        status->setWordWrap(true);
+        Gui::Shell::setTextStyle(status, Gui::Shell::Text::Callout, 600);
+        lay->addWidget(status);
         lay->addWidget(Gui::Shell::sectionLabel(T("Module")));
         QStringList modules;
         for (double m : Modules) {
@@ -6993,9 +6999,28 @@ public:
         turn->setObjectName(QStringLiteral("GearTurn"));
         turn->setCheckable(true);
         turn->setAutoDefault(false);
+        // F6: Drehmoment am Antrieb (0 = keins) und Wirkungsgrad je Eingriff; an jedem Rad steht dann sein Moment
+        torque = new QDoubleSpinBox;
+        torque->setRange(0, 1000);
+        torque->setDecimals(2);
+        torque->setSingleStep(0.1);
+        torque->setSuffix(QStringLiteral(" N·m"));
+        torque->setAccessibleName(T("Torque at the gear you touched last"));
+        torque->setToolTip(T("Torque at the gear you touched last; 0 shows only the speeds"));
+        efficiency = new QDoubleSpinBox;
+        efficiency->setRange(50, 100);
+        efficiency->setDecimals(0);
+        efficiency->setValue(98);
+        efficiency->setSuffix(QStringLiteral(" %"));
+        efficiency->setAccessibleName(T("Efficiency per mesh"));
+        efficiency->setToolTip(T("Efficiency per mesh: spur gears about 98 %, printed ones less"));
         row->addWidget(rpm, 1);
         row->addWidget(turn);
         lay->addLayout(row);
+        auto loadRow = new QHBoxLayout;
+        loadRow->addWidget(torque, 1);
+        loadRow->addWidget(efficiency);
+        lay->addLayout(loadRow);
         // F2: Übersetzung eintippen, die Räder liegen eingerastet da (ein oder zwei Stufen); Achsabstand nur bei Bedarf
         lay->addWidget(Gui::Shell::sectionLabel(T("Ratio")));
         auto ratioRow = new QHBoxLayout;
@@ -7020,21 +7045,19 @@ public:
         lay->addLayout(ratioForm);
         QObject::connect(layButton, &QPushButton::clicked, w, [this] { layTrain(); });
         QObject::connect(ratio, &QLineEdit::returnPressed, w, [this] { layTrain(); });
-        status = new QLabel;
-        status->setObjectName(QStringLiteral("GearStatus"));
-        status->setWordWrap(true);
-        lay->addWidget(status);
         addTaskBox(w, false);
 
         timer = new QTimer(w);
         timer->setInterval(40);
         QObject::connect(timer, &QTimer::timeout, w, [this] { step(); });
         QObject::connect(turn, &QPushButton::toggled, w, [this](bool on) { animate(on); });
-        QObject::connect(rpm, qOverload<double>(&QDoubleSpinBox::valueChanged), w, [this] {
-            if (timer->isActive()) {
-                showSpeeds();
-            }
-        });
+        for (QDoubleSpinBox* box : {rpm, torque, efficiency}) {
+            QObject::connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), w, [this] {
+                if (timer->isActive()) {
+                    showSpeeds();
+                }
+            });
+        }
 
         auto gdoc = Gui::Application::Instance->getDocument(doc);
         auto view = gdoc ? dynamic_cast<Gui::View3DInventor*>(gdoc->getActiveView()) : nullptr;
@@ -7197,7 +7220,28 @@ private:
                 driver = gearsCall(doc, "_g = G.gears(_d)\n_r = _g[0].name if _g else ''");
             }
             if (driver.empty()) {
+                QSignalBlocker block(turn);
                 turn->setChecked(false);
+                return;
+            }
+            // F6: erst prüfen, ob Zähne beim Drehen stoßen (echte Körper, eine Teilung in feinen Schritten)
+            Gui::WaitCursor wait;
+            const QJsonArray hit =
+                QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(
+                    doc, "_r = json.dumps(G.check_text(_d, '" + driver + "'))"))).array();
+            if (overlay) {
+                overlay->colliding.clear();
+                for (const auto& n : hit.size() == 2 ? hit[1].toArray() : QJsonArray()) {
+                    overlay->colliding.insert(n.toString().toStdString());
+                }
+                overlay->update();
+            }
+            if (hit.size() == 2 && !hit[0].toString().isEmpty()) {
+                QSignalBlocker block(turn);
+                turn->setChecked(false);
+                showStatus();
+                status->setText(hit[0].toString());
+                status->setStyleSheet(QStringLiteral("color: %1;").arg(Gui::Shell::theme().red.name()));
                 return;
             }
             doc->openTransaction("Turn Gears");
@@ -7208,7 +7252,7 @@ private:
             timer->stop();
             doc->commitTransaction();
             if (overlay) {
-                overlay->speeds.clear();
+                overlay->captions.clear();
                 overlay->refresh();
             }
         }
@@ -7236,26 +7280,29 @@ private:
             return;
         }
         std::ostringstream call;
-        call << "_r = json.dumps(G.speeds(_d, '" << driver << "', " << rpm->value() << ")[0])";
+        call << std::setprecision(17) << "_r = json.dumps(G.captions(_d, '" << driver << "', " << rpm->value() << ", "
+             << torque->value() << ", " << efficiency->value() / 100 << "))";
         const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, call.str()))).object();
-        overlay->speeds.clear();
+        overlay->captions.clear();
         for (auto it = o.begin(); it != o.end(); ++it) {
-            overlay->speeds[it.key().toStdString()] = it.value().toDouble();
+            overlay->captions[it.key().toStdString()] = it.value().toString();
         }
         overlay->update();
     }
     void showStatus()
     {
         const std::string text = driver.empty() ? std::string() : gearsCall(doc, "_r = G.summary(_d, '" + driver + "')");
-        status->setText(QString::fromStdString(text));
         const bool jam = text.find("lemmt") != std::string::npos || text.find("jams") != std::string::npos;
+        // F6: Spiel am Abtrieb, wenn der Antrieb festgehalten wird
+        const std::string play = driver.empty() || jam ? std::string() : gearsCall(doc, "_r = G.play_text(_d, '" + driver + "')");
+        status->setText(QString::fromStdString(play.empty() ? text : text + "\n" + play));
         status->setStyleSheet(jam ? QStringLiteral("color: %1;").arg(Gui::Shell::theme().red.name()) : QString());
     }
 
     App::Document* doc;
     QPointer<QWidget> panel, viewport;
     Gui::QuantitySpinBox* height;
-    QDoubleSpinBox* rpm;
+    QDoubleSpinBox *rpm, *torque, *efficiency;
     QLineEdit* ratio;
     Gui::QuantitySpinBox* distance;
     QPushButton* turn;

@@ -73,7 +73,7 @@ def placed():
     a, b = gear(20), gear(40)
     check("the second snaps into the first, tooth in gap", G.meshes(a, b) and abs(G.phase_error(a, b)) < 1e-6,
           "%.3f" % G.distance(a, b))
-    check("the panel says what turns with it", status() == "1 gear turns with it · 2 : 1", status())
+    check("the panel says what turns with it", status().split("\n")[0] == "1 gear turns with it · 2 : 1", status())
 
 
 def turn_by_rim():
@@ -122,6 +122,7 @@ def animate_on():
     S["a"] = gear(20).tooth
     # krumme Drehzahl: bei 30 U/min dreht das 20er je Takt 14,4°, nach 25 Takten stünde der Zahn wieder gleich
     [w for w in visible(QtWidgets.QDoubleSpinBox) if w.accessibleName() == "Speed of the gear you touched last"][0].setValue(7)
+    [w for w in visible(QtWidgets.QDoubleSpinBox) if w.accessibleName() == "Torque at the gear you touched last"][0].setValue(0.5)
     press([b for b in visible(QtWidgets.QPushButton) if b.objectName() == "GearTurn"][0])
 
 
@@ -132,6 +133,7 @@ def animate_off():
 def animated():
     check("Turn runs the whole train", abs(turned(S["a"], gear(20).tooth)) > 5, "%.2f°" % turned(S["a"], gear(20).tooth))
     check("after turning it still meshes", abs(G.phase_error(gear(20), gear(40))) < 1e-6)
+    check("the panel shows the play at the output", "Play at the output (Gear 20): " in status(), status())
 
 
 def put_away():

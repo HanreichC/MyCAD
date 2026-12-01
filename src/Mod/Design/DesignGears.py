@@ -568,3 +568,108 @@ class _plain:
 
 def _one(doc, name):
     return [g for g in gears(doc) if g.name == name][0]
+
+
+# --- F6 Drehverhalten: Drehmoment, Spiel, stoßen die Zähne beim Drehen? -----------------------------------------------
+def _paths(gs, driver):
+    """je Rad der Kette: Verhältnis, Zahl der Eingriffe auf dem Weg vom Antrieb und das Spiel in Grad, das sich bis
+    dorthin ansammelt (Antrieb festgehalten). Spiel je Eingriff: Flankenspiel beider Räder am Teilkreis, als Winkel am
+    getriebenen Rad; weiter hinten wächst es mit der Übersetzung"""
+    edges = links(gs)
+    by = {g.name: g for g in gs}
+    out = {driver.name: (1.0, 0, 0.0)}
+    todo = [driver.name]
+    while todo:
+        n = todo.pop(0)
+        r, meshes, play = out[n]
+        for a, b, k in edges:
+            if n not in (a.name, b.name):
+                continue
+            other = b if n == a.name else a
+            if other.name in out:
+                continue
+            ro = r * (k if n == a.name else 1 / k)
+            if k == 1.0:  # gestapelt: gleiche Welle
+                out[other.name] = (ro, meshes, play)
+            else:
+                j = by[n].obj.Backlash.Value + other.obj.Backlash.Value
+                out[other.name] = (ro, meshes + 1, play * abs(ro / r) + math.degrees(j / (other.m * other.z / 2)))
+            todo.append(other.name)
+    return out
+
+
+def loads(doc, name, rpm, torque=0.0, efficiency=0.98, gs=None):
+    """{Name: (U/min, Drehmoment in N·m, Spiel in Grad)}: Drehmoment wächst, wie die Drehzahl fällt, je Eingriff
+    um den Wirkungsgrad gemindert. Ehrlich: kinematisch und statisch, ohne Trägheit und Reibung außer dem Wirkungsgrad"""
+    gs = gs or gears(doc)
+    driver = [g for g in gs if g.name == name][0]
+    return {n: (rpm * r, torque / abs(r) * efficiency ** meshes, play)
+            for n, (r, meshes, play) in _paths(gs, driver).items()}
+
+
+def interference(doc, name, samples=8, gs=None):
+    """Stoßen Zähne beim Drehen? Je Eingriff der Kette die echten Körper (mit allem, was später an ihnen geändert
+    wurde) über eine Teilung in samples Schritten mitdrehen und schneiden. [(Rad, Rad, mm³, Grad am ersten)];
+    leer = läuft frei. Nur Räder mit eigener Komponente (die anderen tragen fremde Körper mit)"""
+    import DesignSheet
+    gs = gs or gears(doc)
+    by = {g.name: g for g in gs}
+    ratio, jam = train(gs, by[name])
+    hits = []
+    for a, b, k in links(gs):
+        if k == 1.0 or a.name not in ratio or not (a.own and b.own):
+            continue
+        sa, sb = (DesignSheet.world_shape(_bodies(g.comp)[0]) for g in (a, b))
+        worst = (0.0, 0.0)
+        for s in range(samples):
+            da = 360.0 / a.z * s / samples
+            pa, pb = sa.copy(), sb.copy()
+            pa.rotate(a.center, a.axis, da)
+            pb.rotate(b.center, a.axis, da * k)  # k: Drehung von b je Drehung von a, um die Achse von a
+            v = pa.common(pb).Volume
+            if v > worst[0]:
+                worst = (v, da)
+        if worst[0] > 0.01:
+            hits.append((a.name, b.name, round(worst[0], 3), round(worst[1], 2)))
+    return hits
+
+
+def torque_text(nm, de=None):
+    de = _de(de)
+    return "%s N·m" % _num(nm, de) if nm >= 0.01 else "%s N·mm" % _num(nm * 1000, de)
+
+
+def captions(doc, name, rpm, torque=0.0, efficiency=0.98, de=None):
+    """Kapsel je Rad beim Drehen: „↻ 15 U/min · 1,96 N·m“ (Drehmoment nur, wenn eins am Antrieb anliegt)"""
+    de = _de(de)
+    return {n: speed_text(s, de) + (" · " + torque_text(t, de) if torque > 0 else "")
+            for n, (s, t, _) in loads(doc, name, rpm, torque, efficiency).items()}
+
+
+def play_text(doc, name, de=None):
+    """Spiel am Abtrieb (dem Rad mit den meisten Eingriffen davor, bei gleich vielen dem langsamsten), wenn der Antrieb
+    festgehalten wird"""
+    de = _de(de)
+    gs = gears(doc)
+    by = {g.name: g for g in gs}
+    if name not in by:  # das Rad ist weg (zurückgelegt, gelöscht)
+        return ""
+    paths = _paths(gs, by[name])
+    if len(paths) < 2:
+        return ""
+    out = min((n for n in paths if n != name), key=lambda n: (-paths[n][1], abs(paths[n][0])))  # am weitesten weg
+    return ("Spiel am Abtrieb (%s): %s°" if de else "Play at the output (%s): %s°") % (by[out].label(),
+                                                                                       _num(paths[out][2], de))
+
+
+def check_text(doc, name, de=None):
+    """vor dem Drehen: stoßen Zähne? (Text, [Räder]); leer, wenn alles frei läuft"""
+    de = _de(de)
+    hits = interference(doc, name)
+    if not hits:
+        return "", []
+    by = {g.name: g for g in gears(doc)}
+    a, b, _, at = hits[0]
+    text = ("Zähne von %s und %s stoßen bei %s°" if de else "Teeth of %s and %s collide at %s°") % (
+        by[a].label(), by[b].label(), _num(at, de))
+    return text, sorted({n for h in hits for n in h[:2]})

@@ -3762,7 +3762,7 @@
      "Choose the Module (the size of the teeth) and the Thickness. Then drag a gear from the panel into the view, or click it: a clicked gear snaps onto the gear you laid last.",
      "Grab a gear in the middle to move it. Near a gear with the same module it snaps in: right distance, a tooth in a gap. The capsule shows the ratio, for example “Snaps in · 1 : 2”.",
      "Drop a gear on the middle of another and it sits on top on the same axle and turns with it: that is how you build two stages.",
-     "Grab a gear at the rim to turn it; the whole train turns along. Or type a speed and click Turn: each gear shows its speed and direction.",
+     "Grab a gear at the rim to turn it; the whole train turns along. Or type a speed and click Turn: each gear shows its speed and direction, with a torque at the drive also its torque. Before it turns, MyCAD checks the real bodies over one tooth: if teeth collide, the two gears get a red ring and the panel says where.",
      "Or type a Ratio like 1:3.5 and click Lay Gears: MyCAD picks the tooth counts that hit it best (two stages past 1 : 6) and lays the gears snapped in next to the others. With a Centre distance it picks gears for that distance and makes up the rest with profile shift.",
      "Drag a gear back onto the panel to put it away. Close keeps everything."
     ],
@@ -3772,7 +3772,7 @@
      "Wähle das Modul (die Größe der Zähne) und die Dicke. Dann zieh ein Zahnrad aus dem Panel ins 3D-Fenster oder klick es an: Ein angeklicktes Rad rastet am zuletzt gelegten ein.",
      "Greif ein Rad in der Mitte, um es zu schieben. In der Nähe eines Rads mit gleichem Modul rastet es ein: richtiger Abstand, Zahn in Lücke. Die Kapsel zeigt die Übersetzung, etwa „Rastet ein · 1 : 2“.",
      "Leg ein Rad auf die Mitte eines anderen, dann sitzt es obendrauf auf derselben Achse und dreht fest mit: So baust du zwei Stufen.",
-     "Greif ein Rad am Rand, um es zu drehen; die ganze Kette dreht mit. Oder tippe eine Drehzahl ein und klick auf Drehen: Jedes Rad zeigt seine Drehzahl und Richtung.",
+     "Greif ein Rad am Rand, um es zu drehen; die ganze Kette dreht mit. Oder tippe eine Drehzahl ein und klick auf Drehen: Jedes Rad zeigt seine Drehzahl und Richtung, mit einem Drehmoment am Antrieb auch sein Moment. Vor dem Drehen prüft MyCAD die echten Körper über einen Zahn: Stoßen Zähne, bekommen die beiden Räder einen roten Ring und das Panel sagt, wo.",
      "Oder tippe eine Übersetzung wie 1:3,5 ein und klick auf Räder legen: MyCAD sucht die Zähnezahlen, die sie am besten treffen (über 1 : 6 zweistufig), und legt die Räder eingerastet neben die anderen. Mit Achsabstand wählt es Räder für diesen Abstand und gleicht den Rest mit Profilverschiebung aus.",
      "Zieh ein Rad zurück aufs Panel, um es wegzulegen. Schließen behält alles."
     ]
@@ -3806,6 +3806,10 @@
      [
       "Turn",
       "Speed of the gear you touched last, in rpm; positive turns clockwise seen from above."
+     ],
+     [
+      "Torque and efficiency",
+      "Torque at that gear in N·m (0 shows only speeds) and the efficiency per mesh (spur gears about 98 %). Torque grows as the speed falls, less the losses. Kinematic and static: no inertia, no friction beyond the efficiency."
      ]
     ],
     "de": [
@@ -3832,17 +3836,23 @@
      [
       "Drehen",
       "Drehzahl des Rads, das du zuletzt angefasst hast, in U/min; positiv dreht von oben gesehen im Uhrzeigersinn."
+     ],
+     [
+      "Drehmoment und Wirkungsgrad",
+      "Drehmoment an diesem Rad in N·m (bei 0 nur Drehzahlen) und der Wirkungsgrad je Eingriff (Stirnräder etwa 98 %). Das Moment wächst, wie die Drehzahl fällt, abzüglich der Verluste. Kinematisch und statisch: ohne Trägheit, ohne Reibung außer dem Wirkungsgrad."
      ]
     ]
    },
    "tips": {
     "en": [
      "Three gears that all mesh with each other jam, just like real ones. MyCAD says so in red instead of turning.",
+     "The panel shows the play at the output: how far the last gear can wiggle while the drive is held. It comes from the backlash of each mesh and grows with the ratio.",
      "Every gear is a real part in its own component with an axle hole: print it, put it on the workshop sheet, change it later in its Gear step.",
      "Gears made with Gear or a Code Step couple the same way when they sit at the right distance; you can turn them, but only kit gears can be moved."
     ],
     "de": [
      "Drei Räder, die alle ineinandergreifen, klemmen, genau wie echte. MyCAD sagt das in Rot, statt zu drehen.",
+     "Das Panel zeigt das Spiel am Abtrieb: wie weit das letzte Rad wackeln kann, wenn der Antrieb festgehalten wird. Es kommt vom Flankenspiel jedes Eingriffs und wächst mit der Übersetzung.",
      "Jedes Rad ist ein echtes Teil in einer eigenen Komponente mit Achsloch: druck es, nimm es aufs Werkstattblatt, ändere es später in seinem Zahnrad-Schritt.",
      "Räder aus Zahnrad oder einem Code-Schritt koppeln genauso, wenn sie im richtigen Abstand sitzen; drehen lassen sie sich, schieben nur die aus dem Baukasten."
     ]

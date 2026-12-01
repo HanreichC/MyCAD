@@ -172,6 +172,54 @@ class Kit(DesignTest):
         self.assertAlmostEqual(G.phase_error(ga, gb), 0, places=6)
 
 
+class Behaviour(DesignTest):
+    """F6: Drehmoment je Rad, Spiel am Abtrieb, stoßen die Zähne beim Drehen?"""
+
+    def test_torque_grows_as_speed_falls(self):
+        a, b = G.add(self.doc, 20, de=False), G.add(self.doc, 40, de=False)
+        c = G.add(self.doc, 20, de=False)
+        G.place(self.doc, c.Name, by_name(self.doc, b.Name).center)  # auf b: zweite Stufe beginnt
+        d = G.add(self.doc, 60, de=False)
+        G.place(self.doc, d.Name, by_name(self.doc, c.Name).center + V(40, 0, 0))
+        out = G.loads(self.doc, a.Name, 60, torque=1.0, efficiency=0.98)
+        self.assertAlmostEqual(out[b.Name][0], -30)
+        self.assertAlmostEqual(out[b.Name][1], 2 * 0.98)
+        self.assertAlmostEqual(out[c.Name][1], 2 * 0.98)  # gleiche Welle, kein Eingriff dazwischen
+        self.assertAlmostEqual(out[d.Name][0], 10)
+        self.assertAlmostEqual(out[d.Name][1], 6 * 0.98 ** 2)
+        cap = G.captions(self.doc, a.Name, 60, torque=1.0, de=True)
+        self.assertEqual(cap[d.Name], "↻ 10 U/min · 5,76 N·m")
+        self.assertEqual(G.captions(self.doc, a.Name, 60, de=False)[b.Name], "↺ 30 rpm")
+        self.assertEqual(G.torque_text(0.0042, de=False), "4.2 N·mm")
+
+    def test_play_adds_up_towards_the_output(self):
+        a, b = G.add(self.doc, 20, de=False), G.add(self.doc, 40, de=False)
+        for g in (a, b):
+            g.Backlash = 0.2
+        self.doc.recompute()
+        out = G.loads(self.doc, a.Name, 1)
+        self.assertAlmostEqual(out[b.Name][2], math.degrees(0.4 / 20), places=9)  # 0,4 mm am Teilkreis von b (r 20)
+        self.assertEqual(G.play_text(self.doc, a.Name, de=False), "Play at the output (Gear 40): 1.15°")
+
+    def test_teeth_that_collide_are_found(self):
+        a, b = G.add(self.doc, 20, module=2, de=False), G.add(self.doc, 31, module=2, de=False)
+        self.assertEqual(G.interference(self.doc, a.Name), [])  # richtig eingerastet: läuft frei
+        self.assertEqual(G.check_text(self.doc, a.Name), ("", []))
+        for g in (a, b):
+            g.Backlash = 0
+        self.doc.recompute()
+        gb = by_name(self.doc, b.Name)
+        p = gb.comp.Placement
+        p.Base = p.Base + V(-0.15, 0, 0)  # 0,15 mm zu nah, koppelt noch
+        gb.comp.Placement = p
+        self.assertTrue(G.meshes(by_name(self.doc, a.Name), by_name(self.doc, b.Name)))
+        hits = G.interference(self.doc, a.Name)
+        self.assertEqual([h[:2] for h in hits], [(a.Name, b.Name)])
+        text, names = G.check_text(self.doc, a.Name, de=False)
+        self.assertTrue(text.startswith("Teeth of Gear 20 and Gear 31 collide at "), text)
+        self.assertEqual(names, sorted([a.Name, b.Name]))
+
+
 class Assistant(DesignTest):
     """F2: Übersetzung eintippen, die Räder liegen eingerastet da"""
 

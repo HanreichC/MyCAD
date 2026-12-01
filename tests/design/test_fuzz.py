@@ -353,6 +353,16 @@ def output_problems(doc):
         for g in gs:
             if not G.summary(doc, g.name, de=False):
                 problems.append("gear %s has no summary" % g.name)
+        if gs:  # F6: Drehzahl, Moment, Spiel endlich; unveränderte Räder im Eingriff stoßen auch beim Drehen nicht
+            g = gs[0]
+            for n, values in G.loads(doc, g.name, 30, torque=1.0).items():
+                if not all(math.isfinite(v) for v in values):
+                    problems.append("gear %s loads: %r" % (n, values))
+            G.play_text(doc, g.name, de=False)
+            by = {q.name: q for q in gs}
+            for a, b, v, at in G.interference(doc, g.name):
+                if plain(by[a]) and plain(by[b]) and abs(G.phase_error(by[a], by[b])) < 1e-6:
+                    problems.append("gears %s and %s collide at %.1f° while turning (%.3f mm³)" % (a, b, at, v))
     except Exception as e:
         problems.append("gears failed: %s: %s" % (type(e).__name__, e))
     return problems

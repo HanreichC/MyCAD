@@ -872,16 +872,22 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
          "turn with it",
          "Zahnräder: wie Bausteine ins 3D-Fenster ziehen. Sie rasten ineinander ein, dreht man eins, drehen alle "
          "verbundenen mit"},
-        {"Drag a gear into the view or click it. In the view, grab a gear in the middle to move it and at the rim to turn "
-         "it. Drag it back here to put it away.",
-         "Zahnrad ins 3D-Fenster ziehen oder anklicken. Im Fenster: in der Mitte greifen schiebt es, am Rand greifen "
-         "dreht es. Zurück hierher gezogen, ist es wieder weg."},
+        {"Drag or click a gear. Grab it in the middle to move it, at the rim to turn it, and drag it back here to put it "
+         "away.",
+         "Zahnrad ziehen oder anklicken. In der Mitte greifen schiebt es, am Rand greifen dreht es, zurück hierher "
+         "gezogen ist es weg."},
         {"%1 teeth", "%1 Zähne"},
         {"Turn", "Drehen"},
         {"rpm", "U/min"},
         {"Speed of the gear you touched last", "Drehzahl des zuletzt angefassten Rads"},
         {"Jams: a loop turns against itself", "Klemmt: eine Schleife dreht gegen sich selbst"},
         {"The train jams: a loop turns against itself", "Die Kette klemmt: eine Schleife dreht gegen sich selbst"},
+        {"Torque at the gear you touched last", "Drehmoment am zuletzt angefassten Rad"},
+        {"Torque at the gear you touched last; 0 shows only the speeds",
+         "Drehmoment am zuletzt angefassten Rad; bei 0 stehen nur die Drehzahlen da"},
+        {"Efficiency per mesh", "Wirkungsgrad je Eingriff"},
+        {"Efficiency per mesh: spur gears about 98 %, printed ones less",
+         "Wirkungsgrad je Eingriff: Stirnräder etwa 98 %, gedruckte weniger"},
         {"Ratio", "Übersetzung"},
         {"Centre distance", "Achsabstand"},
         {"Lay Gears", "Räder legen"},
