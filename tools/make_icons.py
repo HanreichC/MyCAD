@@ -97,6 +97,9 @@ ICONS = {
     "Nav_Select": '<path d="M6 3l12 9-5.5 1L15 19l-2.5 1.2L10 14.5 6 18z"/>',
     "Design_Import": '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/><path d="M12 10.5v7M9 14.5l3 3 3-3"/>',
     "Design_Export": '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+    # Werkstattblatt: Blatt mit Ansicht (Rechteck mit Bohrung) und Schriftfeld unten rechts
+    "Design_WorkshopSheet": '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><rect x="6.5" y="7.5" width="7" height="5"/>'
+                            '<circle cx="10" cy="10" r="1.2"/><path d="M13 15.5h5M15.5 15.5v4"/>',
     "Std_Undo": '<path d="M9 7l-4 4 4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>',
     "Std_Redo": '<path d="M15 7l4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h2"/>',
     "Std_ViewFitAll": '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',

@@ -5185,6 +5185,11 @@ namespace
 /// "x y z Größe" eines Elements (Kante: Länge, Fläche: Inhalt)
 std::string elementHint(const TopoDS_Shape& s)
 {
+    // Leer, wenn es das Element nicht gibt: die Entstehungsgeschichte kann ein Element nennen, das im jetzigen Zustand
+    // fehlt (getSubShape still → leere Form); ShapeType() darauf stürzte ab (Fuzz-Seed 46, 01.12.2026)
+    if (s.IsNull()) {
+        return {};
+    }
     GProp_GProps p;
     if (s.ShapeType() == TopAbs_FACE) {
         BRepGProp::SurfaceProperties(s, p);
@@ -5222,9 +5227,11 @@ std::string closestElement(const Part::TopoShape& shape, const std::string& name
     constexpr double same = 1e-3;  // der Hinweis steht mit 6 Stellen in der Datei
     int matches = 0;
     for (const std::string& candidate : candidates) {
-        std::istringstream h(elementHint(shape.getSubShape(candidate.c_str())));
+        std::istringstream h(elementHint(shape.getSubShape(candidate.c_str(), true)));
         double cx = 0, cy = 0, cz = 0, cs = 0;
-        h >> cx >> cy >> cz >> cs;
+        if (!(h >> cx >> cy >> cz >> cs)) {
+            continue;  // gibt es nicht (verwandtes Element aus der Geschichte, das hier fehlt)
+        }
         const double score = std::hypot(cx - x, cy - y, cz - z) + std::abs(cs - size) / std::max(1.0, size) * 10;
         matches += score < same ? 1 : 0;
         if (score < bestScore) {

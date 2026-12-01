@@ -253,6 +253,9 @@ Worth knowing:
 
 - **Threads for printing:** the play is added automatically, with a warning when the pitch is too fine.
 - **Export** as 3MF (colors, per face too, names), STL, STEP (with colors), DXF (sketches); resolution coarse/normal/fine.
+- **Workshop Sheet** (FILE): one sheet per body as PDF or DXF, three views with hidden edges, an isometric view, the
+  main dimensions, a table of every hole with its position, thread, counterbore and fit (from the Hole, Screw Here,
+  Thread and Fit steps), and a title block with name, material, mass, date and version. A4 or A3, standard scale.
 
   ![Export](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Export.gif)
 

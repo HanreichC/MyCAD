@@ -269,13 +269,17 @@ The start page lists your recent designs and everything in your project folder, 
 
 ![Export](src/Gui/Shell/help/images/Design_Export.gif)
 
+**Workshop Sheet.** Whoever drills, mills or lasers your part needs a drawing, not a model. One click under **FILE** makes it: front, top and side view with hidden edges, an isometric view, the main dimensions, and a table of every hole with its position from the corner, its thread (*M5 thread × 8 deep*), counterbore and fit (*Ø20 H7* with the play). The title block takes the name, material, mass, date and your last saved version. MyCAD picks A4 or A3 and the largest standard scale that fits, and writes a PDF to print or a DXF for CAD and laser. Change the model, make the sheet again.
+
 <br>
 
 ## Coming next.
 
 MyCAD is young and grows fast. This is what comes next, roughly in this order (details in the [roadmap](docs/PLAN.md)):
 
-- **Workshop sheet.** One click makes a PDF with views, a table of holes, threads and fits, and the main dimensions, ready for whoever machines the part.
+- **Know what it costs while you design.** Print time and grams for every step, a check that your part stands and holds, and a gallery of variants side by side.
+- **Measure the print, MyCAD learns.** Type in or send from your caliper what came off the printer, and every hole after that fits better.
+- **Gridfinity from a photo**, mechanisms drawn as stick figures, flexures, design rules in your note, stamps, laser and CNC checks.
 - **Flathub**, so MyCAD installs on any Linux.
 
 <br>
@@ -297,7 +301,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **Assembly** | 7 joint types with limits, animate with collisions, chains, closed loops solved with OndselSolver, mass and center of mass |
 | **Search** | Ctrl+K for commands, bodies and sketches, typo-tolerant, English and German; sentences (*4 holes M3 in the corners*) and questions (*Why is this red?*) |
 | **Scribbles** | Pen tablet with pressure, 7 shapes, fill, text, select and move with a color and delete bar, sheets in 3D, convert to sketch, handwriting tidy-up, offline handwriting recognition (find, CAD notation, written dimensions), Only the Sheet mode |
-| **Export** | STL · 3MF (with colors, per face too) · STEP (with colors) · DXF (sketches) |
+| **Export** | STL · 3MF (with colors, per face too) · STEP (with colors) · DXF (sketches) · Workshop Sheet as PDF or DXF (views, main dimensions, hole table, title block) |
 | **Import** | STEP · STL, 3MF, OBJ (flat faces and holes recognized) · DXF · SVG · photos (traced into a sketch) |
 | **File format** | `.mycad` (ZIP with preview image, same content as FreeCAD's FCStd); `.FCStd` files open too |
 | **Navigation** | 12 styles, keys as mouse buttons, orbit around the point under the cursor |

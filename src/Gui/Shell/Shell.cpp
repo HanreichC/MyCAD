@@ -1141,7 +1141,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
 {
     static const std::map<QString, std::vector<const char*>> all = {
         {QStringLiteral("FILE"),
-         {"Std_New", "Std_Open", "MyCAD_SaveVersion", "Design_Versions", "Design_Import", "Design_Export", "Design_Print"}},
+         {"Std_New", "Std_Open", "MyCAD_SaveVersion", "Design_Versions", "Design_Import", "Design_Export", "Design_WorkshopSheet", "Design_Print"}},
         {QStringLiteral("CREATE"),
          {"Design_CreateSketch", "Design_Extrude", "Design_Revolve", "Design_Sweep", "Design_Loft", "Design_Rib", "Design_Web",
           "Design_Emboss", "Design_Box", "Design_Cylinder", "Design_Sphere", "Design_Torus", "Design_Coil", "Design_StandardPart", "Design_Gear", "Design_Hinge", "Design_SnapHook", "Design_SnapRecess", "Design_Hole",
@@ -4490,6 +4490,8 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
         {"Design_Parameters", {"parameter", "variable", "formel", "formula", "change parameters"}},
         {"Design_CreateSketch", {"skizze", "zeichnen", "draw", "sketch"}},
         {"Design_Export", {"stl", "3mf", "step", "dxf", "speichern als", "save as"}},
+        {"Design_WorkshopSheet", {"zeichnung", "technische zeichnung", "drawing", "pdf", "werkstatt", "fertigung", "bohrungstabelle",
+                                  "hole table", "blueprint", "techdraw", "datenblatt", "bemassung"}},
         {"Design_Import", {"einfuegen", "step", "dxf", "svg", "insert"}},
         {"Design_Note", {"notiz", "post-it", "rechnen", "taschenrechner", "calculator"}},
         {"Design_Scribble", {"stift", "pen", "idee", "zeichnen", "skizzieren", "handschrift"}},
@@ -6395,7 +6397,7 @@ void Gui::Shell::install()
                  "#@PRINT", "Design_PrintView",
                  "#@UTILITIES", "MyCAD_Search"});
     state.fullBar =
-        toolbar({"#FILE", "Std_New", "Std_Open", "MyCAD_SaveVersion|Design_Versions", "Design_Import", "Design_Export", "Design_Print",
+        toolbar({"#FILE", "Std_New", "Std_Open", "MyCAD_SaveVersion|Design_Versions", "Design_Import", "Design_Export|Design_WorkshopSheet", "Design_Print",
                  "Std_Undo", "Std_Redo",
                  "#CREATE", "Design_CreateSketch", "Design_Extrude", "Design_Revolve",
                  "Design_Sweep|Design_Loft|Design_Rib|Design_Web|Design_Emboss",

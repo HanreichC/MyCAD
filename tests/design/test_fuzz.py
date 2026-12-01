@@ -7,6 +7,7 @@ gezielter Tests niemand denkt (der Abhängigkeitskreis aus "Monitor Light" entst
 
     FUZZ_SEEDS=200 FUZZ_STEPS=25 PATTERN=test_fuzz.py tests/design/run.sh      → länger suchen
     FUZZ_SEED=17 PATTERN=test_fuzz.py tests/design/run.sh                      → einen Fund nachstellen
+    FUZZ_TRACE=1 …                                                             → jeden Schritt sofort ausgeben (Absturz)
     FUZZ_FILES=/pfad/a.mycad:/pfad/b.mycad PATTERN=test_fuzz.py …              → von echten Dateien aus (Kopie)
 """
 import random
@@ -18,6 +19,8 @@ from design import *
 SEEDS = [int(os.environ["FUZZ_SEED"])] if os.environ.get("FUZZ_SEED") else range(int(os.environ.get("FUZZ_SEEDS", 12)))
 STEPS = int(os.environ.get("FUZZ_STEPS", 14))
 FILES = [f for f in os.environ.get("FUZZ_FILES", "").split(":") if f]
+# Funde, die einmal abstürzten oder falsch rechneten: laufen immer mit (Seed, Schritte)
+REGRESSIONS = [(46, 25)]  # 01.12.2026: Press Pull nach Schnitten, elementHint auf ein fehlendes Element (SIGSEGV)
 
 
 def bodies(doc):
@@ -148,6 +151,29 @@ class Workflow:
         self.doc.recompute()
         return "edit %s distance %.1f" % (f.Name, f.Distance.Value)
 
+    def hole(self):
+        """Bohrung von oben in einen Körper (Norm oder frei, durch oder mit Tiefe, auch mit Senkung)"""
+        b = self.pick(bodies(self.doc))
+        if not b:
+            return None
+        bb = b.Shape.BoundBox
+        x, y = self.rng.uniform(bb.XMin, bb.XMax), self.rng.uniform(bb.YMin, bb.YMax)
+        sk = sketch(self.doc, [Part.Point(V(x, y, 0))], App.Placement(V(0, 0, bb.ZMax), App.Rotation()))
+        f = feature(self.doc, "Design::Hole", Design.componentOf(b), Sketch=sk)
+        if self.rng.random() < 0.6:
+            f.Standard = "ISO metric"
+            f.Size = self.rng.choice(["M3x0.5", "M4x0.7", "M5x0.8"])
+            f.Kind = self.rng.choice(["Clearance hole", "Tapped hole"])
+            f.HoleType = self.rng.choice(["Simple", "Counterbore", "Countersink"])
+        else:
+            f.Diameter = self.rng.uniform(1, 8)
+        f.ThroughAll = self.rng.random() < 0.5
+        f.Depth = self.rng.uniform(1, 12)
+        Design.attachToBodies(f, [b])
+        self.doc.recompute()
+        return "hole %s in %s at (%.1f, %.1f) %s %s" % (f.Name, b.Name, x, y, f.Size if f.Standard != "Custom" else
+                                                        "Ø%.1f" % f.Diameter.Value, "through" if f.ThroughAll else "")
+
     def save_reload(self):
         before = volumes(self.doc)
         self.doc = save_and_reload(self.doc)
@@ -158,7 +184,7 @@ class Workflow:
         return "save and reload"
 
     STEPS = [(box, 3), (sketch_on_face, 4), (extrude_last, 5), (press_pull, 2), (fillet, 1), (delete, 1), (rollback, 1),
-             (move, 1), (edit_distance, 2), (save_reload, 1)]
+             (move, 1), (edit_distance, 2), (save_reload, 1), (hole, 2)]
 
     def step(self):
         fns, weights = zip(*self.STEPS)
@@ -171,6 +197,26 @@ class Workflow:
             text = "%s refused: %s" % (fn.__name__, str(e).splitlines()[0][:80] if str(e) else type(e).__name__)
         if text:
             self.log.append(text)
+            if os.environ.get("FUZZ_TRACE"):  # stürzt der Prozess ab, steht hier, was bis dahin geschah
+                print("  step: " + text, flush=True)
+
+
+def output_problems(doc):
+    """Phase 15: was aus jedem Design herauskommen muss, egal wie es entstand. Werkstattblatt (12.5): jedes Blatt
+    entsteht, jede Bohrung hat einen Text, das PDF ist geschrieben. Texte, leer = gut"""
+    import DesignSheet
+    problems = []
+    try:
+        pages = DesignSheet.pages(doc, de=False)
+        for p in pages:
+            for row in p.meta["holes"]:
+                if not row[3] or "None" in row[3] or "nan" in row[3]:
+                    problems.append("workshop sheet: bad hole text %r" % (row,))
+        if pages:
+            DesignSheet.write_pdf(os.path.join(tempfile.mkdtemp(), "fuzz.pdf"), pages)
+    except Exception as e:
+        problems.append("workshop sheet failed: %s: %s" % (type(e).__name__, e))
+    return problems
 
 
 class Fuzz(DesignTest):
@@ -185,6 +231,10 @@ class Fuzz(DesignTest):
             if problems:
                 self.fail("FUZZ_SEED=%d%s, after step %d:\n  %s\nproblems:\n  %s" % (
                     seed, " FUZZ_FILES=" + start if start else "", i + 1, "\n  ".join(wf.log), "\n  ".join(problems)))
+        problems = output_problems(wf.doc)
+        if problems:
+            self.fail("FUZZ_SEED=%d%s, outputs at the end:\n  %s\nproblems:\n  %s" % (
+                seed, " FUZZ_FILES=" + start if start else "", "\n  ".join(wf.log), "\n  ".join(problems)))
 
     def test_random_workflows(self):
         for seed in SEEDS:
@@ -193,6 +243,19 @@ class Fuzz(DesignTest):
                     App.closeDocument(d)
                 self.doc = new_doc("Fuzz%d" % seed)
                 self.run_seed(seed)
+
+    def test_regressions(self):
+        global STEPS
+        for seed, steps in REGRESSIONS:
+            with self.subTest(seed=seed):
+                for d in list(App.listDocuments()):
+                    App.closeDocument(d)
+                self.doc = new_doc("Fuzz%d" % seed)
+                old, STEPS = STEPS, steps
+                try:
+                    self.run_seed(seed)
+                finally:
+                    STEPS = old
 
     def test_random_workflows_on_real_files(self):
         if not FILES:

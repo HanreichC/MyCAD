@@ -2329,6 +2329,74 @@
    ]
   },
   {
+   "id": "Design_WorkshopSheet",
+   "group": "file",
+   "icon": "Design_WorkshopSheet",
+   "commands": [],
+   "title": {
+    "en": "Workshop Sheet",
+    "de": "Werkstattblatt"
+   },
+   "keywords": {
+    "en": [
+     "workshop sheet",
+     "drawing",
+     "technical drawing",
+     "pdf",
+     "blueprint",
+     "hole table",
+     "dimensions",
+     "machining",
+     "title block"
+    ],
+    "de": [
+     "Werkstattblatt",
+     "Zeichnung",
+     "technische Zeichnung",
+     "PDF",
+     "Bohrungstabelle",
+     "Maße",
+     "Fertigung",
+     "Schriftfeld"
+    ]
+   },
+   "summary": {
+    "en": "One click makes a drawing for whoever machines, drills or lasers your part: three views with hidden edges, an isometric view, the main dimensions, a table of every hole with its position, thread, counterbore and fit, and a title block. As a PDF or a DXF.",
+    "de": "Ein Klick macht eine Zeichnung für alle, die dein Teil fräsen, bohren oder lasern: drei Ansichten mit verdeckten Kanten, eine Isometrie, die Hauptmaße, eine Tabelle aller Bohrungen mit Lage, Gewinde, Senkung und Passung, und ein Schriftfeld. Als PDF oder DXF."
+   },
+   "steps": {
+    "en": [
+     "Optional: select the bodies that need a sheet. Without a selection every visible body gets its own sheet; standard parts and the screws of Screw Here get none, they are bought.",
+     "In the toolbar at the top, click FILE ▾ and choose Workshop Sheet.",
+     "Pick PDF to print or DXF for CAD and laser, enter a name and click Save. The PDF opens right away."
+    ],
+    "de": [
+     "Optional: Wähle die Körper, die ein Blatt brauchen. Ohne Auswahl bekommt jeder sichtbare Körper ein eigenes Blatt; Normteile und die Schrauben von Schraube hier bekommen keins, sie werden gekauft.",
+     "Klicke in der Werkzeugleiste oben auf DATEI ▾ und wähle Werkstattblatt.",
+     "Wähle PDF zum Drucken oder DXF für CAD und Laser, gib einen Namen ein und klicke Speichern. Das PDF öffnet sich gleich."
+    ]
+   },
+   "see": [
+    "Design_Export",
+    "Design_Hole",
+    "Design_Fit"
+   ],
+   "tips": {
+    "en": [
+     "The holes know what they are: the Hole, Screw Here, Thread and Fit steps name the thread (M5 thread × 8 deep), the counterbore and the fit class (Ø20 H7 with its play). Positions are measured from the lower left corner of the view in which the hole is round.",
+     "MyCAD picks A4 or A3 and the largest standard scale that fits (5:1, 2:1, 1:1, 1:2 …). Views follow first-angle projection as usual in Europe: top view below the front view, left view to its right.",
+     "To change the drawing, change the model and make the sheet again. The title block takes the design name, material, mass, today's date and the name of the last saved version (Ctrl+S).",
+     "More holes than fit next to the views continue on a second sheet. The DXF writes one file per sheet, with layers for visible and hidden edges, center lines, dimensions and text."
+    ],
+    "de": [
+     "Die Bohrungen wissen, was sie sind: Die Schritte Bohrung, Schraube hier, Gewinde und Passung nennen das Gewinde (M5 Gewinde × 8 tief), die Senkung und die Passungsklasse (Ø20 H7 mit seinem Spiel). Die Lage ist ab der Ecke unten links der Ansicht gemessen, in der die Bohrung rund ist.",
+     "MyCAD wählt A4 oder A3 und den größten Normmaßstab, der passt (5:1, 2:1, 1:1, 1:2 …). Die Ansichten folgen der Projektionsmethode 1, wie in Europa üblich: Draufsicht unter der Vorderansicht, Seitenansicht von links rechts daneben.",
+     "Um die Zeichnung zu ändern, änderst du das Modell und machst das Blatt neu. Das Schriftfeld nimmt den Namen des Designs, den Werkstoff, die Masse, das heutige Datum und den Namen der zuletzt gesicherten Version (Strg+S).",
+     "Mehr Bohrungen, als neben die Ansichten passen, gehen auf einem zweiten Blatt weiter. Das DXF schreibt je Blatt eine Datei, mit Layern für sichtbare und verdeckte Kanten, Mittellinien, Maße und Text."
+    ]
+   }
+  },
+  {
    "id": "Design_CreateSketch",
    "group": "create",
    "icon": "Design_CreateSketch",

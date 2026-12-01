@@ -6232,6 +6232,69 @@ void showPartsList(App::Document* doc)
     dlg.exec();
 }
 
+/// 12.5 Werkstattblatt: ein Blatt je Körper (die gewählten, sonst alle sichtbaren ohne Normteile) als PDF oder DXF
+/// (DesignSheet); das PDF öffnet danach im Standardbetrachter (im Flatpak über das Portal)
+void showWorkshopSheet(App::Document* doc)
+{
+    const std::string pyDoc = "App.getDocument('" + std::string(doc->getName()) + "')";
+    std::string objs = "None";
+    if (const auto chosen = selectedBodies(); !chosen.empty()) {
+        objs = "[";
+        for (auto b : chosen) {
+            objs += pyDoc + ".getObject('" + b->getNameInDocument() + "'),";
+        }
+        objs += "]";
+    }
+    try {
+        Base::PyGILStateLocker lock;
+        const std::string count = Base::Interpreter().runStringWithKey(
+            ("import FreeCAD as App, DesignSheet\n_r = str(len(DesignSheet.drawing_bodies(" + pyDoc + ", " + objs + ")))").c_str(), "_r");
+        if (count == "0") {
+            toolHint(T("Workshop Sheet"), T("There is no body for a workshop sheet. Standard parts are bought, so they get none."));
+            return;
+        }
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Workshop Sheet"), QString::fromUtf8(e.what()));
+        return;
+    }
+    const QString file0 = QString::fromUtf8(doc->FileName.getValue());
+    const QDir dir = file0.isEmpty() ? QDir::home() : QFileInfo(file0).absoluteDir();
+    const QStringList filters = {T("PDF to print (*.pdf)"), T("DXF for CAD and laser (*.dxf)")};
+    QString filter = filters.first();
+    QString file = QFileDialog::getSaveFileName(Gui::getMainWindow(), T("Workshop Sheet"),
+                                                dir.filePath(QString::fromUtf8(doc->Label.getValue()) + QStringLiteral(".pdf")),
+                                                filters.join(QStringLiteral(";;")), &filter);
+    if (file.isEmpty()) {
+        return;
+    }
+    QString suffix = QFileInfo(file).suffix().toLower();
+    if (suffix != QLatin1String("pdf") && suffix != QLatin1String("dxf")) {
+        suffix = filter == filters.last() ? QStringLiteral("dxf") : QStringLiteral("pdf");
+        file += QLatin1Char('.') + suffix;
+    }
+    QString path = file;
+    path.replace(QLatin1Char('\\'), QStringLiteral("\\\\")).replace(QLatin1Char('\''), QStringLiteral("\\'"));
+    try {
+        std::string written;
+        {
+            Gui::Shell::BusyScope busy(T("Drawing the workshop sheet …"));
+            Base::PyGILStateLocker lock;
+            written = Base::Interpreter().runStringWithKey(
+                ("import FreeCAD as App, DesignSheet\n_r = str(len(DesignSheet.write(" + pyDoc + ", '" + path.toStdString()
+                 + "', " + objs + ")))").c_str(), "_r");
+        }
+        if (suffix == QLatin1String("pdf")) {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(file));
+        }
+        notify(written == "1" ? T("Workshop sheet saved to %1").arg(file)
+                              : T("%1 workshop sheets saved next to %2").arg(QString::fromStdString(written), file));
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Workshop Sheet"), QString::fromUtf8(e.what()));
+    }
+}
+
 /// 12.4: Testteil fürs Druckerprofil (DesignCalibrate) in einem neuen Design, mit einer Notiz, was zu tun ist. Geht
 /// auch ohne offenes Design (von der Startseite und aus den Einstellungen)
 class PrinterTestCommand: public DesignCommand
@@ -6448,6 +6511,10 @@ void CreateDesignCommands()
     mgr.addCommand(new DesignCommand("Design_SnapHook", "Snap Hook",
                                      "Snap Hook: a flexing beam with a catch; MyCAD checks that it bends without breaking",
                                      "Part_Box", "", [](App::Document* doc) { startPrimitive(doc, 17); }));
+    mgr.addCommand(new DesignCommand("Design_WorkshopSheet", "Workshop Sheet",
+                                     "Workshop Sheet: a PDF or DXF drawing with the views, main dimensions, a table of the "
+                                     "holes, threads and fits, and a title block, for whoever makes the part",
+                                     "Design_WorkshopSheet", "", showWorkshopSheet));
     mgr.addCommand(new DesignCommand("Design_PartsList", "Parts List",
                                      "Parts List: every standard part in the design with its quantity, to copy into a table",
                                      "Part_Box", "", showPartsList));
