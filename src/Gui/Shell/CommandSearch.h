@@ -152,7 +152,8 @@ struct Intent
         Box,          ///< 12.9 "Quader 40 x 30 x 10": dims = Länge, Breite, Höhe
         Cylinder,     ///< 12.9 "Zylinder Ø20 x 30": dims = Durchmesser, Höhe
         Shell,        ///< 12.9 "Wand 2 mm": aushöhlen, value = Wanddicke
-        Move          ///< 12.9 "10 mm nach oben": dims = Verschiebung x, y, z
+        Move,         ///< 12.9 "10 mm nach oben": dims = Verschiebung x, y, z
+        TipOver       ///< A3 "Kippt es?": steht das Design, um wie viel Grad lässt es sich neigen
     };
     Kind kind = Kind::None;
     std::string size;     ///< ISO-Gewinde, z. B. "M3"; leer bei Durchmesser
@@ -469,6 +470,13 @@ inline Intent intent(const std::string& query)
         && has({"rot", "red", "fehler", "error", "falsch", "wrong", "kaputt", "broken", "warn", "gelb", "yellow", "rechnet",
                 "fail", "geht"})) {
         question.kind = Intent::Kind::WhyRed;
+        return question;
+    }
+    // A3: "Kippt es?", "Steht das stabil?", "Does it tip over?", "Is it stable?"
+    if (has({"kippt", "kipp", "umfallen", "faellt", "tip", "topple", "stabil", "stable", "steht", "stand"})
+        && (has({"es", "das", "it", "this", "er", "sie", "um", "over"}) || ws.size() == 1)
+        && !has({"skizze", "sketch"})) {
+        question.kind = Intent::Kind::TipOver;
         return question;
     }
     if (has({"was", "what", "wer", "who", "welche", "which"})

@@ -268,6 +268,14 @@ def output_problems(doc):
                 problems.append("print estimate of step %s: %r" % (o.Name, d))
     except Exception as e:
         problems.append("print estimate failed: %s: %s" % (type(e).__name__, e))
+    try:  # A3 Kippt es?: endliche Werte, Richtung ein Einheitsvektor
+        import DesignNotes
+        s = DesignNotes.stability(doc)
+        if s and not (math.isfinite(s["angle"]) and math.isfinite(s["height"])
+                      and (s["toward"] == (0.0, 0.0) or abs(math.hypot(*s["toward"]) - 1) < 1e-6)):
+            problems.append("stability: %r" % (s,))
+    except Exception as e:
+        problems.append("stability failed: %s: %s" % (type(e).__name__, e))
     return problems
 
 

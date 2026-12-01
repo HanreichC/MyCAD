@@ -101,6 +101,11 @@ int main()
                           "which steps use this"}) {
         assert(intent(s).kind == Intent::Kind::DependsOn);
     }
+    // A3 Kippt es?
+    for (const char* s : {"Kippt es?", "kippt das um", "steht es stabil?", "Does it tip over?", "is it stable", "will it topple"}) {
+        assert(intent(s).kind == Intent::Kind::TipOver);
+    }
+    assert(intent("Kipphebel 20 mm").kind != Intent::Kind::TipOver);
     assert(intent("rot").kind == Intent::Kind::None);  // Farbe allein ist keine Frage
     assert(intent("rotate").kind == Intent::Kind::None);
     assert(intent("Kanten 2 mm abrunden").kind == Intent::Kind::Fillet);

@@ -4128,7 +4128,12 @@ void syncNoteParameters(App::DocumentObject* obj, QPlainTextEdit* edit)
 {
     auto text = obj ? static_cast<App::PropertyString*>(obj->getPropertyByName("Text")) : nullptr;
     auto defines = obj ? obj->getPropertyByName("Defines") : nullptr;
-    if (!text || !defines || (!std::strchr(text->getValue(), '=') && static_cast<App::PropertyStringList*>(defines)->getSize() == 0)) {
+    // Phase 15: Zeilen "Regel: …" und "Ziel: …" (DesignNotes) werten sich auch ohne "=" aus
+    static const QRegularExpression ruleOrGoal(QStringLiteral("^\\s*(Regel|Rule|Ziel|Goal)\\s*:"),
+                                                QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption);
+    const bool rules = text && ruleOrGoal.match(QString::fromUtf8(text->getValue())).hasMatch();
+    if (!text || !defines
+        || (!std::strchr(text->getValue(), '=') && static_cast<App::PropertyStringList*>(defines)->getSize() == 0 && !rules)) {
         return;  // keine Zeile mit "=" und nichts angelegt: nichts abzugleichen
     }
     static const char* hints[] = {"Already defined in", "This name is used twice", "Choose another name",
@@ -4140,6 +4145,10 @@ void syncNoteParameters(App::DocumentObject* obj, QPlainTextEdit* edit)
     }
     text->setValue(value.toStdString());
     runDesign(obj->getDocument(), "Change Parameters", "Design.syncNoteParameters(" + pyObject(obj) + ")");
+    if (rules) {  // Regeln prüfen, Ziele lösen (ändert die Parameterzeile): eine Transaktion, Strg+Z nimmt sie zurück
+        BusyScope busy(T("Checking the rules and goals of the note …"));
+        runDesign(obj->getDocument(), "Goal", "__import__('DesignNotes').update(" + pyObject(obj) + ".Document) and None");
+    }
     value = QString::fromUtf8(text->getValue());
     for (const char* hint : hints) {
         value.replace(QString::fromUtf8(hint), T(hint));
@@ -4728,6 +4737,28 @@ void refreshSearch()
                         [code] {
                             Base::PyGILStateLocker lock;
                             Base::Interpreter().runString(("import DesignGui; " + code).c_str());
+                        },
+                        1000});
+    }
+    // A3 Kippt es?: Antwort als Hinweis aus Schwerpunkt und Standfläche (DesignNotes.tip_text)
+    if (CommandSearch::intent(query).kind == CommandSearch::Intent::Kind::TipOver) {
+        hits.push_back({"intent", T("Check whether it stands or tips over"), T("Enter"), commandIcon(QStringLiteral("Design_Measure"), QIcon()),
+                        [] {
+                            App::Document* doc = App::GetApplication().getActiveDocument();
+                            if (!doc) {
+                                return;
+                            }
+                            QString text;
+                            try {
+                                Base::PyGILStateLocker lock;
+                                text = QString::fromStdString(Base::Interpreter().runStringWithKey(
+                                    ("import FreeCAD as App, DesignNotes\n_r = DesignNotes.tip_text(App.getDocument('"
+                                     + std::string(doc->getName()) + "'))").c_str(), "_r"));
+                            }
+                            catch (const Base::Exception& e) {
+                                text = QString::fromUtf8(e.what());
+                            }
+                            shellHint(T("Does it tip over?"), text);
                         },
                         1000});
     }
@@ -6615,6 +6646,23 @@ void Gui::Shell::install()
                     Base::PyGILStateLocker lock;
                     text = QString::fromStdString(Base::Interpreter().runStringWithKey(
                         ("import FreeCAD as App, DesignCost\n_r = DesignCost.summary(App.getDocument('" + std::string(adoc->getName()) + "'))").c_str(), "_r"));
+                    // B10: Regeln der Notizen nach jeder Änderung prüfen (Ziele nur auf Enter: sie ändern das Modell);
+                    // eine neu verletzte Regel meldet sich einmal
+                    const std::string broken = Base::Interpreter().runStringWithKey(
+                        ("import FreeCAD as App, DesignNotes\n_d = App.getDocument('" + std::string(adoc->getName())
+                         + "')\n_r = '\\n'.join('%s\\t%s' % (l, p) for n, l, p in DesignNotes.update(_d, goals=False)) "
+                           "if DesignNotes.has_lines(_d) else ''").c_str(), "_r");
+                    // je Zeile "Regel<Tab>Problem"; gemeldet wird eine Regel, die vorher nicht verletzt war
+                    const QStringList before = cost->property("broken").toStringList();
+                    QStringList rulesNow;
+                    for (const QString& line : QString::fromStdString(broken).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                        const QString rule = line.section(QLatin1Char('\t'), 0, 0);
+                        rulesNow << rule;
+                        if (!before.contains(rule)) {
+                            shellHint(T("Rule"), rule + QStringLiteral(" ⚠ ") + line.section(QLatin1Char('\t'), 1));
+                        }
+                    }
+                    cost->setProperty("broken", rulesNow);
                 }
                 catch (const Base::Exception&) {
                 }

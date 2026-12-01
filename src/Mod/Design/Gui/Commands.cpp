@@ -6144,6 +6144,22 @@ void DesignGui::explainProblems()
             marked.push_back(obj);
         }
     }
+    // B10: verletzte Regeln der Notizen (DesignNotes) gehören dazu, ohne Auswahl
+    if (chosen.empty()) {
+        try {
+            Base::PyGILStateLocker lock;
+            const std::string broken = Base::Interpreter().runStringWithKey(
+                ("import FreeCAD as App, DesignNotes\n_d = App.getDocument('" + std::string(doc->getName())
+                 + "')\n_r = '\\n'.join('%s ⚠ %s' % (l, p) for n, l, p in DesignNotes.update(_d, goals=False))").c_str(), "_r");
+            for (const QString& line : QString::fromStdString(broken).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                if (lines.size() < 4) {
+                    lines << T("Rule") + QStringLiteral(": ") + line;
+                }
+            }
+        }
+        catch (const Base::Exception&) {
+        }
+    }
     if (lines.isEmpty()) {
         // nichts rechnet falsch: rot ist dann der Überhang der Druckansicht
         lines << (DesignGui::printView() ? T("Red stripes in the Print View are overhangs that need supports. Suggest "

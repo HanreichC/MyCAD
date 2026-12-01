@@ -7061,6 +7061,142 @@
    ]
   },
   {
+   "id": "note_rules",
+   "group": "utilities",
+   "icon": "Design_Note",
+   "commands": [],
+   "title": {
+    "en": "Rules and Goals in a Note",
+    "de": "Regeln und Ziele in der Notiz"
+   },
+   "keywords": {
+    "en": [
+     "rule",
+     "check",
+     "goal",
+     "target",
+     "goal seek",
+     "tip over",
+     "stable",
+     "design rules",
+     "constraint"
+    ],
+    "de": [
+     "Regel",
+     "prüfen",
+     "Ziel",
+     "Zielwert",
+     "kippt",
+     "stabil",
+     "Prüfregel",
+     "Vorgabe"
+    ]
+   },
+   "summary": {
+    "en": "A note can check your design and solve for a size. Rules are checked after every change; a goal finds the value of a parameter that makes the part as heavy, tall or quick to print as you want.",
+    "de": "Eine Notiz kann dein Design prüfen und nach einem Maß auflösen. Regeln werden nach jeder Änderung geprüft; ein Ziel findet den Wert eines Parameters, mit dem das Teil so schwer, so hoch oder so schnell gedruckt ist, wie du willst."
+   },
+   "steps": {
+    "en": [
+     "Write a rule into a note and press Enter, for example: Rule: Wall >= 1.6 mm. In German: Regel: Wand ≥ 1,6 mm.",
+     "Behind it MyCAD writes → ok, or ⚠ with what does not fit. When a change breaks a rule, a hint says so once, and Why is this red? in Ctrl+K lists it.",
+     "For a goal, the parameter needs its own line (Wall = 2 mm). Then write: Goal: Mass = 80 g by Wall and press Enter. MyCAD tries values until the mass fits and writes the result into the Wall line."
+    ],
+    "de": [
+     "Schreib eine Regel in eine Notiz und drück Enter, zum Beispiel: Regel: Wand ≥ 1,6 mm. Auf Englisch: Rule: Wall >= 1.6 mm.",
+     "Dahinter schreibt MyCAD → ok oder ⚠ mit dem, was nicht passt. Verletzt eine Änderung eine Regel, sagt ein Hinweis das einmal, und Warum ist das rot? in Strg+K nennt sie.",
+     "Für ein Ziel braucht der Parameter seine eigene Zeile (Wand = 2 mm). Dann schreib: Ziel: Masse = 80 g mit Wand und drück Enter. MyCAD probiert Werte, bis die Masse stimmt, und schreibt das Ergebnis in die Zeile von Wand."
+    ]
+   },
+   "see": [
+    "Design_Note",
+    "Design_Parameters",
+    "print_estimate"
+   ],
+   "options": {
+    "en": [
+     [
+      "Wall >= 1.6 mm",
+      "thinnest wall (Print View check)"
+     ],
+     [
+      "Overhang <= 50°",
+      "steepest overhang"
+     ],
+     [
+      "only M3, M4",
+      "threads of holes, screws and threads"
+     ],
+     [
+      "fits in 180 x 180 x 100",
+      "outer size, in any order"
+     ],
+     [
+      "Mass <= 120 g",
+      "from the material of the bodies"
+     ],
+     [
+      "Filament <= 50 g, Print time <= 2 h",
+      "from the print estimate"
+     ],
+     [
+      "Hole >= 3 mm",
+      "smallest hole"
+     ],
+     [
+      "stands up to 15°",
+      "does not tip over before 15°"
+     ]
+    ],
+    "de": [
+     [
+      "Wand ≥ 1,6 mm",
+      "dünnste Wand (Prüfung der Druckansicht)"
+     ],
+     [
+      "Überhang ≤ 50°",
+      "steilster Überhang"
+     ],
+     [
+      "nur M3, M4",
+      "Gewinde von Bohrungen, Schrauben und Gewinden"
+     ],
+     [
+      "passt in 180 × 180 × 100",
+      "Außenmaß, in beliebiger Reihenfolge"
+     ],
+     [
+      "Masse ≤ 120 g",
+      "aus dem Werkstoff der Körper"
+     ],
+     [
+      "Filament ≤ 50 g, Druckzeit ≤ 2 h",
+      "aus der Druckschätzung"
+     ],
+     [
+      "Bohrung ≥ 3 mm",
+      "kleinste Bohrung"
+     ],
+     [
+      "steht bis 15°",
+      "kippt nicht vor 15°"
+     ]
+    ]
+   },
+   "tips": {
+    "en": [
+     "Goals know Mass, Filament, Print time, Volume, Height, Width, Depth and Tip angle. If no value reaches the target, the line says which came closest.",
+     "Ask Does it tip over? in Ctrl+K: MyCAD says whether the part stands and how far it can lean, and in which direction it would fall first.",
+     "Ctrl+Z takes a solved goal back."
+    ],
+    "de": [
+     "Ziele kennen Masse, Filament, Druckzeit, Volumen, Höhe, Breite, Tiefe und Kippwinkel. Erreicht kein Wert das Ziel, sagt die Zeile, welcher am nächsten kam.",
+     "Frag Kippt es? in Strg+K: MyCAD sagt, ob das Teil steht, wie weit es sich neigen lässt und in welche Richtung es zuerst fallen würde.",
+     "Strg+Z nimmt ein gelöstes Ziel zurück."
+    ]
+   }
+  },
+  {
    "id": "Design_Note",
    "group": "utilities",
    "icon": "Design_Note",

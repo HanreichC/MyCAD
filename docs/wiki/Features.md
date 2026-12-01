@@ -204,6 +204,14 @@ Worth knowing:
 - **Configurations in the note:** `Size: S | M | L`, values one per size (`Width = 40 mm | 60 mm | 80 mm`); the sizes
   are buttons on the note and switch the part with one click.
 - **Notes calculate:** `120 / 4 =` gives `30`, with units (`10 mm + 1 in = 35.40 mm`) and parameter names.
+- **Rules in the note:** `Rule: Wall >= 1.6 mm`, `fits in 180 x 180 x 100`, `only M3, M4`, `Mass <= 120 g`,
+  `Filament <= 50 g`, `Print time <= 2 h`, `Hole >= 3 mm`, `Overhang <= 50°`, `stands up to 15°` (German too:
+  `Regel: Wand ≥ 1,6 mm`). Checked after every change, `→ ok` or `⚠` with what doesn't fit; *Why is this red?* lists them.
+- **Goals in the note:** `Goal: Mass = 80 g by Wall` (`Ziel: Masse = 80 g mit Wand`) finds the value of a parameter
+  so mass, filament, print time, volume, height, width, depth or tip angle hit the target, and writes it into the
+  parameter line.
+- **Does it tip over?** in Ctrl+K: stands or not, and how far it can lean, from the center of mass and what it
+  stands on.
 
   ![Note](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Note.gif)
 

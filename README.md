@@ -127,6 +127,8 @@ It can do the math too. End a line with `=` and the answer appears right after i
 
 And it is your parameter list. Write `Wall = 2 mm` and press Enter: that's a parameter now, ready for any dimension field. Formulas show their value (`Width = Wall * 20 → 40.00 mm`). Change the size on the model and the line in the note changes with it. Delete a line that a dimension still uses, and the parameter stays, with a note saying who needs it. Nothing gets lost quietly. Need the part in several sizes? Write `Size: S | M | L` and give values one per size (`Width = 40 mm | 60 mm | 80 mm`): the sizes show up as buttons on the note, one click switches the part.
 
+And it checks and solves. A line `Rule: Wall >= 1.6 mm` (or *fits in 180 x 180 x 100*, *only M3, M4*, *Mass <= 120 g*, *Filament <= 50 g*, *Print time <= 2 h*, *Hole >= 3 mm*, *Overhang <= 50°*, *stands up to 15°*) is checked after every change and gets `→ ok` or `⚠` with what doesn't fit; a newly broken rule says so once, and *Why is this red?* lists it. A line `Goal: Mass = 80 g by Wall` finds the value of Wall that makes the part weigh 80 g and writes it into the Wall line. Height, width, depth, volume, filament, print time and tip angle work too. And Ctrl+K *Does it tip over?* tells you whether the part stands and how far it can lean before it falls.
+
 Closed a note? It's still under **Notes** in the browser, double-click to open it again. Notes are saved in the design file, so they're still there next time you open it.
 
 ![Note](src/Gui/Shell/help/images/Design_Note.gif)
@@ -283,7 +285,7 @@ The start page lists your recent designs and everything in your project folder, 
 
 MyCAD is young and grows fast. This is what comes next, roughly in this order (details in the [roadmap](docs/PLAN.md)):
 
-- **Know what it costs while you design.** A check that your part stands and holds, and a gallery of variants side by side.
+- **Know what it costs while you design.** A check that your part holds, and a gallery of variants side by side.
 - Mechanisms drawn as stick figures, flexures, design rules in your note, stamps, laser and CNC checks.
 - **Flathub**, so MyCAD installs on any Linux.
 
