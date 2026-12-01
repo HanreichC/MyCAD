@@ -107,6 +107,16 @@ class Annotations(DesignTest):
         p = [r[3] for p_ in S.pages(self.doc, [pin], False) for r in p_.meta["holes"]]
         self.assertEqual(p, ["Ø20 g6 (play +7 … +41 µm)"])
 
+    def test_fit_on_a_hole_step_is_named(self):
+        b = box(self.doc, 40, 20, 10, at=(-20, -10))[1]
+        hole(self.doc, b, [(-10, 0), (10, 0)], 10, Diameter=4, ThroughAll=True)
+        face = [i for i, f in enumerate(b.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomCylinder"
+                and f.Surface.Center.x < 0][0]
+        fitting(self.doc, [(b, "Face%d" % face)], Fit="3D print normal", Clearance=0.2)
+        self.assertNoErrors()
+        got = sorted(r[3] for r in rows(self.doc))
+        self.assertEqual(got, ["Ø4 through", "Ø4 through (print play normal, 0.2 mm)"])
+
     def test_external_thread_is_listed(self):
         pin = shaft(self.doc, 4, 20)
         dress(self.doc, "Design::Thread", pin, [round_face(pin)])

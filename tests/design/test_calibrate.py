@@ -48,5 +48,100 @@ class TestPiece(DesignTest):
             C.apply(hole=4)  # zurück auf die Vorgaben 0,1 / 0,2 / 0,3
 
 
+
+class Measure(DesignTest):
+    """C12 Nachmessen: gemessene Durchmesser → Ausgleichsgerade je Art → Druck-Schritte zeichnen ausgeglichen"""
+
+    def tearDown(self):
+        C.forget()
+        super().tearDown()
+
+    def test_numbers_as_people_and_calipers_type_them(self):
+        for text, value in (("5,31", 5.31), ("5.31", 5.31), (" 5.31 mm", 5.31), ("Ø20,02", 20.02), ("12", 12.0)):
+            self.assertAlmostEqual(C.parse_number(text), value, msg=text)
+        for text in ("", "abc", "-3", "0", "nan", "inf"):
+            self.assertIsNone(C.parse_number(text), text)
+
+    def test_line_through_the_measurements(self):
+        self.assertEqual(C.fit_line([]), (1.0, 0.0))
+        k, c = C.fit_line([(5, 4.8), (5, 4.82)])  # ein Durchmesser: nur verschieben
+        self.assertEqual(k, 1.0)
+        self.assertAlmostEqual(c, -0.19)
+        k, c = C.fit_line([(5, 4.85), (10, 9.8), (20, 19.7)])  # größere Löcher verlieren mehr
+        self.assertAlmostEqual(k, 0.99, places=6)
+        self.assertAlmostEqual(c, -0.1, places=6)
+        k, _ = C.fit_line([(5, 5), (7, 9)])  # Unsinn: Steigung bleibt in 0,9 … 1,1
+        self.assertEqual(k, 1.1)
+
+    def test_learn_and_draw_holes_larger(self):
+        result = C.learn([(True, 5.0, 4.8), (True, 20.0, 19.8), (False, 8.0, 8.1)])
+        self.assertEqual((result["holes"], result["shafts"], result["rejected"]), (2, 1, []))
+        self.assertAlmostEqual(C.compensation(5, True), 0.2, places=6)
+        self.assertAlmostEqual(C.compensation(8, False), -0.1, places=6)
+        self.assertAlmostEqual(Design.printCompensation(5, True), 0.2, places=6)  # C++ liest dasselbe
+        self.assertAlmostEqual(Design.printCompensation(8, False), -0.1, places=6)
+        C.learn([(True, 10.0, 9.8)])  # dazu, nicht statt
+        self.assertEqual(len(C.measurements()), 4)
+        C.forget()
+        self.assertEqual((C.measurements(), C.compensation(5, True), Design.printCompensation(5, True)), ([], 0.0, 0.0))
+
+    def test_typos_are_skipped(self):
+        result = C.learn([(True, 5.5, 55.0), (True, 5.5, None), (True, 5.5, 5.3)])
+        self.assertEqual(len(result["rejected"]), 2)
+        self.assertEqual(result["holes"], 1)
+        self.assertAlmostEqual(C.compensation(5.5, True), 0.2, places=6)
+
+    def test_print_fit_hole_grows_by_the_learned_amount_at_once(self):
+        from test_purpose import bored_block, fitting, radii, round_face
+        hole = bored_block(self.doc, 10, 10)
+        f = fitting(self.doc, [(hole, round_face(hole))], Fit="3D print normal", Clearance=0.2)
+        self.assertAlmostEqual(2 * radii(hole)[0], 20.4, places=4)
+        C.learn([(True, 5.0, 4.8), (True, 20.0, 19.8)])  # rechnet offene Designs gleich neu
+        self.assertNoErrors()
+        self.assertAlmostEqual(2 * radii(hole)[0], 20.6, places=4)
+        C.forget()
+        self.assertAlmostEqual(2 * radii(hole)[0], 20.4, places=4)
+        self.assertEqual(f.Play, "+0.40 mm")  # das Spiel der Paarung bleibt, der Ausgleich gleicht nur den Drucker aus
+
+    def test_iso_fit_is_not_compensated(self):
+        from test_purpose import bored_block, fitting, radii, round_face
+        C.learn([(True, 5.0, 4.8), (True, 20.0, 19.8)])
+        hole = bored_block(self.doc, 10, 10)
+        fitting(self.doc, [(hole, round_face(hole))], Fit="H7/h6")
+        self.assertAlmostEqual(2 * radii(hole)[0], 20.0105, places=3)  # gefräst, nicht gedruckt
+
+    def test_heat_set_insert_hole(self):
+        from test_purpose import plates, radii
+        C.learn([(True, 4.0, 3.85)])
+        up, low = plates(self.doc)
+        f = Design.fastenerAt(up, V(0, 0, 15), V(0, 0, -1))
+        f.Size = "M3"
+        f.Bottom = "Heat-set insert"
+        self.doc.recompute()
+        self.assertNoErrors()
+        self.assertAlmostEqual(radii(low)[0], 2.075, places=4)  # Ø4 + 0,15
+
+    def test_printed_thread_gets_the_hole_and_shaft_correction(self):
+        from test_purpose import radii, round_face, shaft
+        b = shaft(self.doc, 4, 20)
+        dress(self.doc, "Design::Thread", b, [round_face(b)], ForPrinting=True)
+        before = radii(b)[0]
+        C.learn([(False, 8.0, 8.1)])  # Wellen kommen 0,1 dicker heraus: Gewinde 0,05 je Seite schlanker
+        self.assertNoErrors()
+        self.assertAlmostEqual(before - radii(b)[0], 0.05, places=3)
+
+    def test_same_ids_as_the_workshop_sheet(self):
+        import DesignSheet as S
+        from test_hole import hole
+        b = box(self.doc, 40, 20, 10, at=(-20, -10))[1]
+        hole(self.doc, b, [(-10, 0), (0, 0)], 10, Diameter=4, ThroughAll=True)
+        hole(self.doc, b, [(10, 0)], 10, Diameter=6, ThroughAll=True)
+        rows = S.measurable(self.doc, de=False)
+        self.assertEqual(sorted((r["id"], r["diameter"], r["inner"]) for r in rows),
+                         [("A1", 4.0, True), ("A2", 4.0, True), ("B1", 6.0, True)])
+        sheet = {r[0]: r[3] for r in S.pages(self.doc, de=False)[0].meta["holes"]}
+        self.assertEqual({r["id"]: r["text"] for r in rows}, sheet)
+
+
 if __name__ == "__main__":
     unittest.main()

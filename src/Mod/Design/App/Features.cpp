@@ -1052,8 +1052,8 @@ bool isShaftFace(const TopoDS_Face& face)
 }
 
 /// Flächen versetzen wie Fusions Offset Face (positiv: aus dem Körper heraus), die Nachbarn passen sich an
-bool offsetFaces(const TopoDS_Shape& shape, const std::vector<std::pair<TopoDS_Face, double>>& faces,
-                 Part::TopoShape& out)
+bool offsetFacesOnce(const TopoDS_Shape& shape, const std::vector<std::pair<TopoDS_Face, double>>& faces,
+                     Part::TopoShape& out)
 {
     BRepOffset_MakeOffset offset;
     offset.Initialize(shape, 0.0, 1e-6, BRepOffset_Skin, Standard_False, Standard_False, GeomAbs_Intersection);
@@ -1071,6 +1071,37 @@ bool offsetFaces(const TopoDS_Shape& shape, const std::vector<std::pair<TopoDS_F
     }
     out = Part::TopoShape(offset.Shape());
     return out.isValid() && out.countSubShapes(TopAbs_SOLID) > 0;
+}
+
+/// Flächen versetzen (BRepOffset). Scheitert OCCT an der Form, wie sie aus einem Boolean kommt, einmal mit derselben
+/// Form über BREP neu eingelesen versuchen: genau das passiert beim Speichern und Laden. Vorher war eine Passung in der
+/// Sitzung rot und nach dem Laden angewendet, das Teil änderte beim Öffnen sein Volumen (Fuzz-Seed 69, 01.12.2026)
+bool offsetFaces(const TopoDS_Shape& shape, const std::vector<std::pair<TopoDS_Face, double>>& faces,
+                 Part::TopoShape& out)
+{
+    if (offsetFacesOnce(shape, faces, out)) {
+        return true;
+    }
+    std::stringstream brep;
+    BRepTools::Write(shape, brep);
+    TopoDS_Shape fresh;
+    BRep_Builder builder;
+    BRepTools::Read(fresh, brep, builder);
+    TopTools_IndexedMapOfShape before, after;
+    TopExp::MapShapes(shape, TopAbs_FACE, before);
+    TopExp::MapShapes(fresh, TopAbs_FACE, after);
+    if (fresh.IsNull() || before.Extent() != after.Extent()) {
+        return false;
+    }
+    std::vector<std::pair<TopoDS_Face, double>> mapped;
+    for (const auto& [face, d] : faces) {
+        const int i = before.FindIndex(face);
+        if (i == 0) {
+            return false;
+        }
+        mapped.emplace_back(TopoDS::Face(after(i)), d);
+    }
+    return offsetFacesOnce(fresh, mapped, out);
 }
 
 /// Bohrung ab ax (liegt lead über der Fläche) mit Senkung: type 1 Zylinder-, 2 Kegelsenkung (Radius head)
@@ -2325,6 +2356,17 @@ bool Design::physicalMaterialChosen(const App::DocumentObject* body)
 {
     auto flag = freecad_cast<App::PropertyBool*>(body->getPropertyByName("PhysicalMaterialChosen"));
     return flag && flag->getValue();
+}
+
+double Design::printCompensation(double diameter, bool hole)
+{
+    const auto params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
+    const double k = params->GetFloat(hole ? "PrintHoleK" : "PrintShaftK", 1.0);
+    const double c = params->GetFloat(hole ? "PrintHoleC" : "PrintShaftC", 0.0);
+    if (k < 0.5 || k > 1.5) {  // Unsinn in den Einstellungen nicht in die Geometrie tragen
+        return 0;
+    }
+    return (diameter - c) / k - diameter;
 }
 
 double Design::mass(const Part::Feature* body)
@@ -6853,7 +6895,8 @@ App::DocumentObjectExecReturn* Fitting::compute()
                     continue;  // Druck: die Bohrung bekommt das Spiel, die Welle bleibt
                 }
                 // Zielradius: Mittelmaß des Toleranzfelds (µm am Durchmesser) bzw. um das Spiel größer/kleiner
-                const double target = print ? r + (isShaft ? -c : c)
+                // Druck: dazu der gemessene Ausgleich des Druckers (C12), damit es so herauskommt wie gezeichnet
+                const double target = print ? r + (isShaft ? -c : c) + printCompensation(2 * r, !isShaft) / 2
                                             : nominal / 2 + (isShaft ? shaft.mean() : hole.mean()) / 2000;
                 // Offset zeigt aus dem Material: bei der Welle nach außen, bei der Bohrung zur Achse
                 d = isShaft ? target - r : r - target;
@@ -7030,6 +7073,7 @@ App::DocumentObjectExecReturn* Fastener::compute()
         return new App::DocumentObjectExecReturn("There is no heat-set insert for " + size
                                                  + "; use a tapped hole or a nut trap");
     }
+    insertD += bottom == 1 ? printCompensation(insertD, true) : 0;  // C12: das Loch soll gedruckt so groß sein
     const auto [nutWidth, nutHeight] = nutSize(size);
     const double grip = t2 - recess;
     const double needed = bottom == 0 ? grip + 1.5 * nominal  // ponytail: 1,5 × d hält in Kunststoff und Alu
@@ -8460,7 +8504,10 @@ App::DocumentObjectExecReturn* Thread::compute()
             "choose a finer pitch (e.g. ISO metric fine)");
     }
     // 3D-Druck: Spiel der normalen Druck-Passung, höchstens ein Viertel der Steigung (sonst bleibt kein Gang übrig)
-    const double clearance = ForPrinting.getValue() ? std::min(printClearance(1) * 0.75, 0.25 * p) : Clearance.getValue();
+    // dazu der gemessene Ausgleich (C12): Innengewinde wie eine Bohrung, Außengewinde wie eine Welle
+    const double measured = external ? -printCompensation(2 * r, false) / 2 : printCompensation(2 * r, true) / 2;
+    const double clearance = ForPrinting.getValue() ? std::min(printClearance(1) * 0.75 + measured, 0.25 * p)
+                                                    : Clearance.getValue();
     if (checkPitch && ForPrinting.getValue() && p < 1 - 1e-9) {
         Warning.setValue("A pitch below 1 mm prints poorly with a 0.4 mm nozzle; use M8 or larger, or a custom pitch of 1.5 mm");
     }

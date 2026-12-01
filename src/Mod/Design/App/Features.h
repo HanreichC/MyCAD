@@ -104,6 +104,10 @@ DesignExport bool setPhysicalMaterial(Part::Feature* body, const std::string& uu
 DesignExport bool physicalMaterialChosen(const App::DocumentObject* body);
 /// Masse in kg aus Volumen und Dichte des Werkstoffs; 0, wenn der Werkstoff keine Dichte hat
 DesignExport double mass(const Part::Feature* body);
+/// C12 Nachmessen: um wie viel ein Durchmesser größer (bei Bohrungen meist) bzw. kleiner zu zeichnen ist, damit er so
+/// aus dem Drucker kommt. Aus der Ausgleichsgeraden gedruckt = k · gezeichnet + c im Druckerprofil (Einstellungen
+/// PrintHoleK/C, PrintShaftK/C; ohne Messungen 1 und 0 → 0)
+DesignExport double printCompensation(double diameter, bool hole);
 ///@}
 
 /// Körper der Komponente moving (mit Unterkomponenten), die einen Körper außerhalb durchdringen: Paare (innen, außen).

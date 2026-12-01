@@ -1477,7 +1477,27 @@ A("Design_PrinterTest", "inspect", "Design_PrinterTest", ("Printer Test", "Druck
          "Eng ist 0,1 mm weniger Spiel als normal, locker 0,1 mm mehr. In den Feldern kannst du alle drei fein einstellen."),
         ("Settings › 3D Printing › Make Test Piece opens the same design.",
          "Einstellungen › 3D-Druck › Testteil anlegen öffnet dasselbe Design.")],
-  see=["Design_Fit", "Design_Thread", "Design_PrintView", "Design_Print"])
+  see=["Design_Fit", "Design_Thread", "Design_PrintView", "Design_Print", "Design_MeasurePrint"])
+
+A("Design_MeasurePrint", "inspect", "Design_MeasurePrint", ("Measure the Print", "Nachmessen"),
+  (["measure the print", "caliper", "hole too small", "shrinkage", "compensation", "calibrate holes", "printer profile", "tolerance"],
+   ["Nachmessen", "Messschieber", "Loch zu klein", "Schrumpf", "Ausgleich", "Bohrungen kalibrieren", "Druckerprofil", "Toleranz"]),
+  ("Most printers make holes a little too small and shafts a little too big. Measure what came off the printer, type it in, and MyCAD learns by how much. From then on print fits, printable threads and holes for heat-set inserts are drawn so that they come out true.",
+   "Die meisten Drucker machen Bohrungen etwas zu klein und Wellen etwas zu dick. Miss, was aus dem Drucker kam, trag es ein, und MyCAD lernt, um wie viel. Ab dann werden Druck-Passungen, druckbare Gewinde und Löcher für Einschmelzmuttern so gezeichnet, dass sie gedruckt stimmen."),
+  [("Print a part with a few holes of different sizes, for example after Workshop Sheet: it has the same IDs.",
+    "Druck ein Teil mit ein paar Bohrungen verschiedener Größe, zum Beispiel nach dem Werkstattblatt: Es hat dieselben Kennungen."),
+   tool("PRINT", ("Measure the Print", "Nachmessen")),
+   ("Measure each hole or shaft with a caliper and type the value into Measured Ø. Comma or point both work. Enter jumps to the next row, so a USB caliper can send one value after the other.",
+    "Miss jede Bohrung oder Welle mit dem Messschieber und tippe den Wert in Gemessen Ø. Komma und Punkt gehen beide. Enter springt in die nächste Zeile, so kann ein USB-Messschieber einen Wert nach dem anderen senden."),
+   ("Click Learn. The line under the table says what MyCAD learned, for example that a Ø5 hole is now drawn 0.20 mm larger. Open designs update right away.",
+    "Klicke auf Lernen. Die Zeile unter der Tabelle sagt, was MyCAD gelernt hat, zum Beispiel, dass eine Bohrung Ø5 jetzt 0,20 mm größer gezeichnet wird. Offene Designs ändern sich sofort.")],
+  tips=[("Measure holes of different sizes: then MyCAD also learns that large holes lose more than small ones. With one size it shifts all holes by the same amount.",
+         "Miss Bohrungen verschiedener Größe: Dann lernt MyCAD auch, dass große Bohrungen mehr verlieren als kleine. Mit einer Größe verschiebt es alle Bohrungen gleich."),
+        ("Each new measurement adds to the earlier ones. A value more than 1 mm off is skipped (a typo or the wrong hole). Forget All Measurements starts over.",
+         "Jede neue Messung kommt zu den früheren dazu. Ein Wert, der mehr als 1 mm daneben liegt, wird übergangen (vertippt oder das falsche Loch). Alle Messungen vergessen fängt neu an."),
+        ("ISO fits (H7/g6 …) stay as they are: those parts are machined, not printed.",
+         "ISO-Passungen (H7/g6 …) bleiben, wie sie sind: Diese Teile werden gefertigt, nicht gedruckt.")],
+  see=["Design_PrinterTest", "Design_Fit", "Design_WorkshopSheet"])
 
 A("Design_CheckReferences", "inspect", "Design_CheckReferences", ("Check References", "Bezüge prüfen"),
   (["check references", "lost reference", "broken", "warning", "which edge", "model changed", "repair"],

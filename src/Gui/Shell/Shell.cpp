@@ -1155,7 +1155,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
         {QStringLiteral("INSPECT"), {"Design_Measure", "Design_Section", "Design_CheckReferences", "Std_ViewFitAll"}},
         // alles für den Druck an einer Stelle (heute verteilt auf Prüfen, Datei und Strg+K)
         {QStringLiteral("PRINT"),
-         {"Design_PrintView", "Design_PrintSuggest", "Design_PrintDown", "Design_PrintSplit", "Design_Fit", "Design_PrinterTest", "Design_Export", "Design_Print"}},
+         {"Design_PrintView", "Design_PrintSuggest", "Design_PrintDown", "Design_PrintSplit", "Design_Fit", "Design_PrinterTest", "Design_MeasurePrint", "Design_Export", "Design_Print"}},
         {QStringLiteral("UTILITIES"),
          {"MyCAD_Search", "Design_Parameters", "Design_PartsList", "Design_Appearance", "Design_Scribble", "Design_RedPen", "Design_Note"}},
     };
@@ -4490,6 +4490,8 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
         {"Design_Parameters", {"parameter", "variable", "formel", "formula", "change parameters"}},
         {"Design_CreateSketch", {"skizze", "zeichnen", "draw", "sketch"}},
         {"Design_Export", {"stl", "3mf", "step", "dxf", "speichern als", "save as"}},
+        {"Design_MeasurePrint", {"nachmessen", "messschieber", "caliper", "kalibrieren", "calibrate", "lochschrumpf",
+                                 "schrumpf", "shrink", "toleranz", "drucker", "loch zu klein", "hole too small"}},
         {"Design_WorkshopSheet", {"zeichnung", "technische zeichnung", "drawing", "pdf", "werkstatt", "fertigung", "bohrungstabelle",
                                   "hole table", "blueprint", "techdraw", "datenblatt", "bemassung"}},
         {"Design_Import", {"einfuegen", "step", "dxf", "svg", "insert"}},

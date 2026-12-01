@@ -253,6 +253,9 @@ Worth knowing:
 
 - **Threads for printing:** the play is added automatically, with a warning when the pitch is too fine.
 - **Export** as 3MF (colors, per face too, names), STL, STEP (with colors), DXF (sketches); resolution coarse/normal/fine.
+- **Measure the Print** (PRINT): type or send from a USB caliper the diameters you measure on the printed part (same
+  IDs as the workshop sheet). MyCAD fits a line through holes and shafts and draws print fits, printable threads and
+  heat-set insert holes so they come out true; ISO fits stay as they are.
 - **Workshop Sheet** (FILE): one sheet per body as PDF or DXF, three views with hidden edges, an isometric view, the
   main dimensions, a table of every hole with its position, thread, counterbore and fit (from the Hole, Screw Here,
   Thread and Fit steps), and a title block with name, material, mass, date and version. A4 or A3, standard scale.

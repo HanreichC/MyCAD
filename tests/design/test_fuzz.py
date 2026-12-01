@@ -20,7 +20,10 @@ SEEDS = [int(os.environ["FUZZ_SEED"])] if os.environ.get("FUZZ_SEED") else range
 STEPS = int(os.environ.get("FUZZ_STEPS", 14))
 FILES = [f for f in os.environ.get("FUZZ_FILES", "").split(":") if f]
 # Funde, die einmal abstürzten oder falsch rechneten: laufen immer mit (Seed, Schritte)
-REGRESSIONS = [(46, 25)]  # 01.12.2026: Press Pull nach Schnitten, elementHint auf ein fehlendes Element (SIGSEGV)
+# Funde laufen mit der Schritt-Tabelle, mit der sie gefunden wurden (Workflow.TABLES): eine neue Schrittart ändert die
+# Zufallsfolge, derselbe Seed wäre sonst ein anderer Ablauf. (Seed, Schritte, Tabelle)
+REGRESSIONS = [(46, 25, 1),  # 01.12.2026: Press Pull nach Schnitten, elementHint auf ein fehlendes Element (SIGSEGV)
+               (69, 9, 2)]   # 01.12.2026: Passung in der Sitzung rot, nach dem Laden angewendet (offsetFaces)
 
 
 def bodies(doc):
@@ -174,6 +177,32 @@ class Workflow:
         return "hole %s in %s at (%.1f, %.1f) %s %s" % (f.Name, b.Name, x, y, f.Size if f.Standard != "Custom" else
                                                         "Ø%.1f" % f.Diameter.Value, "through" if f.ThroughAll else "")
 
+    def fit(self):
+        """Passung (Druck oder ISO) auf eine runde Fläche, Bohrung oder Welle"""
+        b = self.pick(bodies(self.doc))
+        if not b:
+            return None
+        faces = ["Face%d" % i for i, f in enumerate(b.Shape.Faces, 1) if f.Surface.TypeId == "Part::GeomCylinder"]
+        face = self.pick(faces)
+        if not face:
+            return None
+        f = feature(self.doc, "Design::Fitting", Design.componentOf(b), Edges=[face])
+        f.Fit = self.rng.choice(["3D print tight", "3D print normal", "3D print loose", "H7/g6", "H7/h6"])
+        Design.attachToBodies(f, [b])
+        self.doc.recompute()
+        return "fit %s %s.%s %s" % (f.Name, b.Name, face, f.Fit)
+
+    def learn_printer(self):
+        """C12: der Drucker lernt einen Ausgleich (oder vergisst ihn); Druck-Schritte rechnen neu"""
+        import DesignCalibrate
+        if self.rng.random() < 0.3:
+            DesignCalibrate.forget()
+            return "printer forgets its measurements"
+        off = self.rng.uniform(-0.3, 0.3)
+        DesignCalibrate.learn([(True, d, d + off + self.rng.uniform(-0.02, 0.02)) for d in (3, 5, 8, 12)]
+                              + [(False, 8, 8 - off / 2)], replace=True)
+        return "printer learns holes %+.2f" % off
+
     def save_reload(self):
         before = volumes(self.doc)
         self.doc = save_and_reload(self.doc)
@@ -183,11 +212,16 @@ class Workflow:
             raise AssertionError("save and reload changed bodies: %s -> %s" % (before, after))
         return "save and reload"
 
+    # Tabellen nie ändern, nur eine neue anhängen (REGRESSIONS hängen daran); STEPS ist die neueste
+    TABLES = {1: [(box, 3), (sketch_on_face, 4), (extrude_last, 5), (press_pull, 2), (fillet, 1), (delete, 1),
+                  (rollback, 1), (move, 1), (edit_distance, 2), (save_reload, 1)]}
     STEPS = [(box, 3), (sketch_on_face, 4), (extrude_last, 5), (press_pull, 2), (fillet, 1), (delete, 1), (rollback, 1),
-             (move, 1), (edit_distance, 2), (save_reload, 1), (hole, 2)]
+             (move, 1), (edit_distance, 2), (save_reload, 1), (hole, 2),
+             (fit, 1), (learn_printer, 1)]
+    TABLES[2] = STEPS  # 01.12.2026: Bohrung, Passung, Drucker lernt (Phase 15)
 
     def step(self):
-        fns, weights = zip(*self.STEPS)
+        fns, weights = zip(*getattr(self, "table", self.STEPS))
         fn = self.rng.choices(fns, weights)[0]
         try:
             text = fn(self)
@@ -216,13 +250,26 @@ def output_problems(doc):
             DesignSheet.write_pdf(os.path.join(tempfile.mkdtemp(), "fuzz.pdf"), pages)
     except Exception as e:
         problems.append("workshop sheet failed: %s: %s" % (type(e).__name__, e))
+    try:  # C12 Nachmessen: dieselben Kennungen wie das Blatt, jeder Durchmesser positiv
+        for m in DesignSheet.measurable(doc, de=False):
+            if not m["diameter"] > 0 or not m["id"]:
+                problems.append("measure the print: bad row %r" % (m,))
+    except Exception as e:
+        problems.append("measure the print failed: %s: %s" % (type(e).__name__, e))
     return problems
 
 
 class Fuzz(DesignTest):
-    def run_seed(self, seed, start=None):
+    def tearDown(self):
+        import DesignCalibrate
+        DesignCalibrate.forget()  # der gelernte Ausgleich gilt sonst in allen folgenden Tests
+        super().tearDown()
+
+    def run_seed(self, seed, start=None, table=None):
         print("fuzz seed %d%s" % (seed, " on " + start if start else ""), flush=True)  # bricht der Prozess ab: welcher
         wf = Workflow(self.doc if start is None else App.openDocument(start), random.Random(seed))
+        if table:
+            wf.table = Workflow.TABLES[table]
         if start is None:
             wf.box()
         for i in range(STEPS):
@@ -246,14 +293,14 @@ class Fuzz(DesignTest):
 
     def test_regressions(self):
         global STEPS
-        for seed, steps in REGRESSIONS:
+        for seed, steps, table in REGRESSIONS:
             with self.subTest(seed=seed):
                 for d in list(App.listDocuments()):
                     App.closeDocument(d)
                 self.doc = new_doc("Fuzz%d" % seed)
                 old, STEPS = STEPS, steps
                 try:
-                    self.run_seed(seed)
+                    self.run_seed(seed, table=table)
                 finally:
                     STEPS = old
 

@@ -34,6 +34,118 @@ def apply(**answers):
     return found
 
 
+# --- C12 Nachmessen: gedruckte Durchmesser messen, das Profil lernt den Ausgleich -----------------------------------
+LIMIT = 1.0  # mehr als 1 mm daneben ist ein Tippfehler (55 statt 5,5) oder das falsche Loch, keine Druckabweichung
+KINDS = {True: ("PrintHoleK", "PrintHoleC"), False: ("PrintShaftK", "PrintShaftC")}
+
+
+def parse_number(text):
+    """"5,31", "5.31", " 5.31 mm" → 5.31; None, wenn es keine Zahl ist (Messschieber tippen Punkt, Menschen Komma)"""
+    t = str(text).strip().lower().replace("mm", "").replace("ø", "").replace(",", ".").strip()
+    try:
+        v = float(t)
+    except ValueError:
+        return None
+    return v if v > 0 and v == v and v != float("inf") else None
+
+
+def fit_line(pairs):
+    """Ausgleichsgerade gedruckt = k · gezeichnet + c über [(gezeichnet, gedruckt)]. Ein Durchmesser allein (oder alle
+    gleich): nur die Verschiebung (k = 1). k bleibt in 0,9 … 1,1, sonst ist die Messung zu klein gestreut"""
+    n = len(pairs)
+    if not n:
+        return 1.0, 0.0
+    mx = sum(p for p, _ in pairs) / n
+    my = sum(m for _, m in pairs) / n
+    sxx = sum((p - mx) ** 2 for p, _ in pairs)
+    if sxx < 1.0:  # Durchmesser liegen weniger als ~1 mm auseinander: Steigung nicht bestimmbar
+        return 1.0, my - mx
+    k = sum((p - mx) * (m - my) for p, m in pairs) / sxx
+    k = min(1.1, max(0.9, k))
+    return k, my - k * mx
+
+
+def measurements():
+    """Gespeicherte Messungen [(Bohrung?, gezeichnet, gedruckt)] aus den Einstellungen (PrintMeasurements)"""
+    import FreeCAD as App
+    text = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetString("PrintMeasurements", "")
+    out = []
+    for item in text.split("|"):
+        parts = item.split(";")
+        if len(parts) == 3:
+            try:
+                out.append((parts[0] == "h", float(parts[1]), float(parts[2])))
+            except ValueError:
+                pass
+    return out
+
+
+def check(drawn, printed):
+    """Fehlertext für eine Messung oder "" (gültig)"""
+    if printed is None:
+        return "not a number"
+    if abs(printed - drawn) > LIMIT:
+        return "more than %g mm off" % LIMIT
+    return ""
+
+
+def learn(new, replace=False):
+    """Messungen [(Bohrung?, gezeichnet, gedruckt)] dazunehmen (replace: nur diese), Geraden je Art neu rechnen und
+    speichern, offene Designs mit Druck-Schritten neu rechnen. Ungültige (check) bleiben draußen.
+    Rückgabe: {"holes": n, "shafts": n, "rejected": [(…, Grund)]}"""
+    import FreeCAD as App
+    grp = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD")
+    keep, rejected = [], []
+    for m in new:
+        why = check(m[1], m[2])
+        (rejected.append((m, why)) if why else keep.append(m))
+    allm = keep if replace else measurements() + keep
+    grp.SetString("PrintMeasurements", "|".join("%s;%.4f;%.4f" % ("h" if h else "s", d, p) for h, d, p in allm))
+    for hole, (kk, cc) in KINDS.items():
+        k, c = fit_line([(d, p) for h, d, p in allm if h == hole])
+        grp.SetFloat(kk, k)
+        grp.SetFloat(cc, c)
+    refresh()
+    return {"holes": sum(1 for m in allm if m[0]), "shafts": sum(1 for m in allm if not m[0]), "rejected": rejected}
+
+
+def forget():
+    """Alle Messungen verwerfen: kein Ausgleich mehr"""
+    import FreeCAD as App
+    grp = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD")
+    grp.SetString("PrintMeasurements", "")
+    for kk, cc in KINDS.values():
+        grp.SetFloat(kk, 1.0)
+        grp.SetFloat(cc, 0.0)
+    refresh()
+
+
+def compensation(diameter, hole):
+    """Um wie viel gezeichnet größer (negativ: kleiner), damit es gedruckt diameter misst (wie Design.printCompensation)"""
+    import FreeCAD as App
+    grp = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD")
+    kk, cc = KINDS[bool(hole)]
+    k, c = grp.GetFloat(kk, 1.0), grp.GetFloat(cc, 0.0)
+    return 0.0 if not 0.5 <= k <= 1.5 else (diameter - c) / k - diameter
+
+
+def refresh():
+    """Schritte, die den Ausgleich lesen (Druck-Passung, Druck-Gewinde, Einschmelzmutter), in allen offenen Designs neu
+    rechnen: das Profil gilt sofort, nicht erst bei der nächsten Änderung"""
+    import FreeCAD as App
+    for doc in App.listDocuments().values():
+        touched = False
+        for o in doc.Objects:
+            print_fit = o.TypeId == "Design::Fitting" and str(o.Fit).startswith("3D print")
+            print_thread = o.TypeId == "Design::Thread" and o.ForPrinting
+            insert = o.TypeId == "Design::Fastener" and o.Bottom == "Heat-set insert"
+            if print_fit or print_thread or insert:
+                o.touch()
+                touched = True
+        if touched:
+            doc.recompute()
+
+
 def _engrave(solid, texts, font, size, top):
     """Ziffern 0,6 mm tief in die Oberseite (z = top) schneiden: [(Text, x, y)]; ohne Schrift nur Kerben am ersten"""
     import FreeCAD as App

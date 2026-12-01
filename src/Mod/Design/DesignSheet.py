@@ -329,27 +329,30 @@ def describe(b, shape, w):
             extra = ", %s Ø%s × %s" % (w("cbore"), w.num(hole.HeadDiameter.Value), w.num(hole.HeadDepth.Value))
         elif hole.HoleType == "Countersink":
             extra = ", %s %s° Ø%s" % (w("csink"), w.num(hole.CountersinkAngle.Value, 0), w.num(hole.HeadDiameter.Value))
-        return text + extra
-    if "fastener" in b:
+        text += extra
+    elif "fastener" in b:
         f, top = b["fastener"]
         if top:
-            return "Ø%s %s, %s %s %s%s" % (w.num(d), w("through"), w("for"), f.Screw, f.Size, extra)
-        if f.Bottom == "Tapped hole":
-            return "%s %s %s" % (f.Size, w("thread"), depth)
-        if f.Bottom == "Heat-set insert":
-            return "Ø%s %s, %s %s" % (w.num(d), depth, w("insert"), f.Size)
-        return "Ø%s %s, %s %s" % (w.num(d), depth, w("nut"), f.Size)
-    if "thread" in b:
+            text = "Ø%s %s, %s %s %s%s" % (w.num(d), w("through"), w("for"), f.Screw, f.Size, extra)
+        elif f.Bottom == "Tapped hole":
+            text = "%s %s %s" % (f.Size, w("thread"), depth)
+        elif f.Bottom == "Heat-set insert":
+            text = "Ø%s %s, %s %s" % (w.num(d), depth, w("insert"), f.Size)
+        else:
+            text = "Ø%s %s, %s %s" % (w.num(d), depth, w("nut"), f.Size)
+    elif "thread" in b:
         t = b["thread"]
         size = t.AutoSize or t.ThreadSize
         name = _thread_name(size, t.Standard) if t.Standard != "Custom" else "P %s" % w.num(t.Pitch.Value)
         lh = " LH" if t.LeftHanded else ""
-        return "%s%s %s" % (name, lh, w("inner") if b["inner"] else "%s, L %s" % (w("outer"), w.num(length)))
-    text = "Ø%s %s%s" % (w.num(d), depth, extra) if b["inner"] else "%s Ø%s" % (w("shaft"), w.num(d))
+        text = "%s%s %s" % (name, lh, w("inner") if b["inner"] else "%s, L %s" % (w("outer"), w.num(length)))
+    else:
+        text = "Ø%s %s%s" % (w.num(d), depth, extra) if b["inner"] else "%s Ø%s" % (w("shaft"), w.num(d))
+    # Passung gilt für jede Bohrung und Welle, egal welcher Schritt sie gemacht hat
     if "fit" in b:
         fit = b["fit"]
         nominal = fit.UsedNominal.Value or d
-        if "/" in fit.Fit:
+        if "/" in fit.Fit:  # ISO: das Toleranzfeld bestimmt den Durchmesser
             cls = fit.Fit.split("/")[0 if b["inner"] else 1]
             text = ("Ø%s %s" % (w.num(nominal), cls)) + (" " + (depth + extra) if b["inner"] else "")
             if fit.Play:
@@ -475,16 +478,12 @@ def sheet(doc, body, w, info=None):
     # Bohrungen: in der Ansicht, in der sie rund erscheinen, mit Mittellinienkreuz und Kennung
     found = annotate(doc, body, bores(shape), w)
     rows = {"front": [], "top": [], "left": [], None: []}
-    letters = {}
-    for b in found:
+    for b, ident in zip(found, identify(found)):
         where = None
         for name in ("top", "front", "left"):
             if views[name]["frame"][0].cross(b["axis"]).Length < 1e-6:
                 where = name
                 break
-        letter = letters.setdefault(b["text"], chr(ord("A") + len(letters)) if len(letters) < 26 else "Z")
-        count = sum(1 for r in rows.values() for x in r if x[0].startswith(letter)) + 1
-        ident = "%s%d" % (letter, count)
         r = max(seg[0] for seg in b["segs"])
         if where is not None:
             fr = views[where]["frame"]
@@ -566,6 +565,30 @@ def sheet(doc, body, w, info=None):
     for p in pages:
         p.meta = {"scale": s, "paper": paper, "holes": [r for v in rows.values() for r in v]}
     return pages
+
+
+def identify(found):
+    """Kennungen A1, A2 … je gleichem Text (gleiche Bohrung = gleicher Buchstabe), in der Reihenfolge von found"""
+    letters, counts, out = {}, {}, []
+    for b in found:
+        letter = letters.setdefault(b["text"], chr(ord("A") + len(letters)) if len(letters) < 26 else "Z")
+        counts[letter] = counts.get(letter, 0) + 1
+        out.append("%s%d" % (letter, counts[letter]))
+    return out
+
+
+def measurable(doc, de=None):
+    """C12 Nachmessen: je Körper des Werkstattblatts seine runden Maße mit derselben Kennung wie auf dem Blatt.
+    [{"body", "id", "inner", "diameter", "text"}]; diameter ist der gezeichnete (kleinste) Durchmesser"""
+    w = Words(german() if de is None else de)
+    out = []
+    for body in drawing_bodies(doc):
+        found = annotate(doc, body, bores(world_shape(body)), w)
+        for b, ident in zip(found, identify(found)):
+            seg = min(b["segs"]) if b["inner"] else max(b["segs"])
+            out.append({"body": body.Name, "label": body.Label, "id": ident, "inner": b["inner"],
+                        "diameter": round(2 * seg[0], 4), "text": b["text"]})
+    return out
 
 
 def _wrap(text, n):

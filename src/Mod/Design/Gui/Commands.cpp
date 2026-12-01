@@ -6295,6 +6295,161 @@ void showWorkshopSheet(App::Document* doc)
     }
 }
 
+/// C12 Nachmessen: runde Maße der gedruckten Teile (Kennungen wie auf dem Werkstattblatt) mit dem Messschieber messen
+/// und eintragen; MyCAD lernt daraus, um wie viel Bohrungen und Wellen anders herauskommen (DesignCalibrate.learn), und
+/// zeichnet Druck-Passungen, Druck-Gewinde und Einschmelzmuttern ab dann so, dass sie gedruckt stimmen. USB-Messschieber
+/// tippen wie eine Tastatur: Enter springt in die nächste Zeile
+namespace
+{
+QString compensationText()
+{
+    Base::PyGILStateLocker lock;
+    const std::string r = Base::Interpreter().runStringWithKey(
+        "import DesignCalibrate as C\n"
+        "_m = C.measurements()\n"
+        "_r = '%d|%d|%.3f|%.3f' % (sum(1 for m in _m if m[0]), sum(1 for m in _m if not m[0]), "
+        "C.compensation(5, True), C.compensation(8, False))", "_r");
+    const QStringList v = QString::fromStdString(r).split(QLatin1Char('|'));
+    if (v.size() != 4 || (v[0] == QLatin1String("0") && v[1] == QLatin1String("0"))) {
+        return T("No measurements yet: holes and shafts are drawn as they are.");
+    }
+    const auto mm = [](const QString& s) {
+        const double d = s.toDouble();
+        return (d >= 0 ? QStringLiteral("+") : QString()) + QLocale().toString(d, 'f', 2) + QStringLiteral(" mm");
+    };
+    return T("Learned from %1 holes and %2 shafts. A Ø5 hole is drawn %3, a Ø8 shaft %4, so they print true.")
+        .arg(v[0], v[1], mm(v[2]), mm(v[3]));
+}
+}  // namespace
+
+void showMeasurePrint(App::Document* doc)
+{
+    std::string json;
+    try {
+        Base::PyGILStateLocker lock;
+        json = Base::Interpreter().runStringWithKey(
+            ("import json, FreeCAD as App, DesignSheet\n_r = json.dumps(DesignSheet.measurable(App.getDocument('"
+             + std::string(doc->getName()) + "')))").c_str(), "_r");
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Measure the Print"), QString::fromUtf8(e.what()));
+        return;
+    }
+    const QJsonArray rows = QJsonDocument::fromJson(QByteArray::fromStdString(json)).array();
+    if (rows.isEmpty()) {
+        toolHint(T("Measure the Print"), T("There is nothing round to measure: no holes, fits or threads on the visible bodies."));
+        return;
+    }
+    QDialog dlg(Gui::getMainWindow());
+    dlg.setWindowTitle(T("Measure the Print"));
+    dlg.setMinimumWidth(620);
+    auto lay = new QVBoxLayout(&dlg);
+    auto intro = new QLabel(T("Measure the printed part with a caliper and type what you measure, or send it from a USB "
+                              "caliper. Enter jumps to the next row. The IDs are the same as on the workshop sheet."));
+    intro->setWordWrap(true);
+    lay->addWidget(intro);
+    auto table = new QTableWidget(int(rows.size()), 5);
+    table->setObjectName(QStringLiteral("MeasureTable"));
+    table->setHorizontalHeaderLabels({T("ID"), T("Body"), T("Feature"), T("Drawn Ø"), T("Measured Ø")});
+    table->verticalHeader()->hide();
+    table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table->setAccessibleName(T("Measure the Print"));
+    for (int i = 0; i < rows.size(); ++i) {
+        const QJsonObject r = rows[i].toObject();
+        const auto fixed = [](const QString& text) {
+            auto item = new QTableWidgetItem(text);
+            item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+            return item;
+        };
+        table->setItem(i, 0, fixed(r[QStringLiteral("id")].toString()));
+        table->setItem(i, 1, fixed(r[QStringLiteral("label")].toString()));
+        table->setItem(i, 2, fixed(r[QStringLiteral("text")].toString()));
+        table->setItem(i, 3, fixed(QLocale().toString(r[QStringLiteral("diameter")].toDouble(), 'f', 2)));
+        table->setItem(i, 4, new QTableWidgetItem());
+    }
+    table->resizeColumnsToContents();
+    // Enter im Feld übernimmt und öffnet das Feld der nächsten Zeile: ein Messschieber nach dem anderen Wert
+    QObject::connect(table, &QTableWidget::itemChanged, table, [table](QTableWidgetItem* item) {
+        if (item->column() == 4 && !item->text().trimmed().isEmpty() && item->row() + 1 < table->rowCount()) {
+            QTimer::singleShot(0, table, [table, row = item->row() + 1] {
+                table->setCurrentCell(row, 4);
+                table->editItem(table->item(row, 4));
+            });
+        }
+    });
+    // die Zeile zeigt ihren Körper im Modell
+    const std::string docName = doc->getName();
+    QObject::connect(table, &QTableWidget::currentCellChanged, table, [rows, docName](int row, int, int, int) {
+        if (row >= 0 && row < rows.size()) {
+            Gui::Selection().clearSelection();
+            Gui::Selection().addSelection(docName.c_str(), rows[row].toObject()[QStringLiteral("body")].toString().toUtf8().constData());
+        }
+    });
+    lay->addWidget(table);
+    auto state = new QLabel(compensationText());
+    state->setObjectName(QStringLiteral("MeasureState"));
+    state->setWordWrap(true);
+    lay->addWidget(state);
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    auto learn = buttons->addButton(T("Learn"), QDialogButtonBox::AcceptRole);
+    learn->setDefault(false);
+    learn->setAutoDefault(false);  // Enter gehört dem Messfeld, nicht dem Knopf
+    auto forget = buttons->addButton(T("Forget All Measurements"), QDialogButtonBox::ResetRole);
+    forget->setAutoDefault(false);
+    QObject::connect(forget, &QPushButton::clicked, &dlg, [state] {
+        Base::PyGILStateLocker lock;
+        Base::Interpreter().runString("import DesignCalibrate\nDesignCalibrate.forget()");
+        state->setText(compensationText());
+    });
+    QObject::connect(learn, &QPushButton::clicked, &dlg, [&dlg, table, rows, state] {
+        std::string list = "[";
+        QStringList bad;
+        for (int i = 0; i < table->rowCount(); ++i) {
+            const QString text = table->item(i, 4)->text().trimmed();
+            if (text.isEmpty()) {
+                continue;
+            }
+            QString esc = text;
+            esc.replace(QLatin1Char('\\'), QString()).replace(QLatin1Char('\''), QString());
+            const QJsonObject r = rows[i].toObject();
+            list += "(" + std::string(r[QStringLiteral("inner")].toBool() ? "True" : "False") + ", "
+                + QString::number(r[QStringLiteral("diameter")].toDouble(), 'f', 4).toStdString()
+                + ", C.parse_number('" + esc.toStdString() + "')),";
+        }
+        list += "]";
+        if (list == "[]") {
+            state->setText(T("Type at least one measured diameter."));
+            return;
+        }
+        try {
+            Base::PyGILStateLocker lock;
+            const std::string skipped = Base::Interpreter().runStringWithKey(
+                ("import DesignCalibrate as C\n_x = C.learn(" + list + ")\n"
+                 "_r = str(len(_x['rejected']))").c_str(), "_r");
+            QString text = compensationText();
+            if (skipped != "0") {
+                text += QLatin1Char(' ') + T("%1 values were skipped: not a number, or more than 1 mm off (wrong hole or a typo?).")
+                                              .arg(QString::fromStdString(skipped));
+            }
+            state->setText(text);
+            notify(text);
+            if (skipped == "0") {
+                dlg.accept();
+            }
+        }
+        catch (const Base::Exception& e) {
+            state->setText(QString::fromUtf8(e.what()));
+        }
+    });
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(buttons);
+    QTimer::singleShot(0, table, [table] {
+        table->setCurrentCell(0, 4);
+        table->editItem(table->item(0, 4));
+    });
+    dlg.exec();
+}
+
 /// 12.4: Testteil fürs Druckerprofil (DesignCalibrate) in einem neuen Design, mit einer Notiz, was zu tun ist. Geht
 /// auch ohne offenes Design (von der Startseite und aus den Einstellungen)
 class PrinterTestCommand: public DesignCommand
@@ -6515,6 +6670,10 @@ void CreateDesignCommands()
                                      "Workshop Sheet: a PDF or DXF drawing with the views, main dimensions, a table of the "
                                      "holes, threads and fits, and a title block, for whoever makes the part",
                                      "Design_WorkshopSheet", "", showWorkshopSheet));
+    mgr.addCommand(new DesignCommand("Design_MeasurePrint", "Measure the Print",
+                                     "Measure the Print: type the diameters you measure on the printed part, and MyCAD "
+                                     "learns how your printer makes holes and shafts, so the next fits come out true",
+                                     "Design_MeasurePrint", "", showMeasurePrint));
     mgr.addCommand(new DesignCommand("Design_PartsList", "Parts List",
                                      "Parts List: every standard part in the design with its quantity, to copy into a table",
                                      "Part_Box", "", showPartsList));

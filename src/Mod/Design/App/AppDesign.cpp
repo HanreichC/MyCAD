@@ -44,6 +44,8 @@ public:
                            "setTimelineGroup([objs], name): group consecutive entries ('' ungroups); False if not consecutive");
         add_varargs_method("timelineGroup", &Module::timelineGroup, "timelineGroup(obj): name of its group or ''");
         add_varargs_method("mass", &Module::mass, "mass(body): mass in kg from volume and the density of ShapeMaterial");
+        add_varargs_method("printCompensation", &Module::printCompensation,
+                           "printCompensation(diameter, hole): how much larger to draw it so it prints true (printer profile)");
         add_varargs_method("physicalMaterialFor", &Module::physicalMaterialFor,
                            "physicalMaterialFor(appearance, group): UUID of the matching material card or ''");
         add_varargs_method("setPhysicalMaterial", &Module::setPhysicalMaterial,
@@ -205,6 +207,10 @@ private:
     Py::Object mass(const Py::Tuple& args)
     {
         return Py::Float(Design::mass(obj<Part::Feature>(args[0])));
+    }
+    Py::Object printCompensation(const Py::Tuple& args)
+    {
+        return Py::Float(Design::printCompensation(double(Py::Float(args[0])), bool(Py::Boolean(args[1]))));
     }
     Py::Object physicalMaterialFor(const Py::Tuple& args)
     {
