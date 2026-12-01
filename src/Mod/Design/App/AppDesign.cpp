@@ -44,6 +44,8 @@ public:
                            "setTimelineGroup([objs], name): group consecutive entries ('' ungroups); False if not consecutive");
         add_varargs_method("timelineGroup", &Module::timelineGroup, "timelineGroup(obj): name of its group or ''");
         add_varargs_method("mass", &Module::mass, "mass(body): mass in kg from volume and the density of ShapeMaterial");
+        add_varargs_method("gearFrame", &Module::gearFrame,
+                           "gearFrame(primitive): world placement of a gear, origin at the bottom centre, Z the axis, X the first tooth");
         add_varargs_method("printCompensation", &Module::printCompensation,
                            "printCompensation(diameter, hole): how much larger to draw it so it prints true (printer profile)");
         add_varargs_method("physicalMaterialFor", &Module::physicalMaterialFor,
@@ -207,6 +209,10 @@ private:
     Py::Object mass(const Py::Tuple& args)
     {
         return Py::Float(Design::mass(obj<Part::Feature>(args[0])));
+    }
+    Py::Object gearFrame(const Py::Tuple& args)
+    {
+        return Py::asObject(new Base::PlacementPy(Design::gearFrame(obj<Primitive>(args[0]))));
     }
     Py::Object printCompensation(const Py::Tuple& args)
     {

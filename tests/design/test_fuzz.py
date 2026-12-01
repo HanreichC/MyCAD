@@ -203,6 +203,62 @@ class Workflow:
                               + [(False, 8, 8 - off / 2)], replace=True)
         return "printer learns holes %+.2f" % off
 
+    def gear(self):
+        """F1: Rad aus dem Baukasten, eingerastet ans zuletzt gelegte oder irgendwohin"""
+        import DesignGears as G
+        z, m = self.rng.choice(G.TEETH), self.rng.choice([1.0, 1.0, 1.5])
+        at = None if self.rng.random() < 0.6 else V(self.rng.uniform(-60, 60), self.rng.uniform(-60, 60), 0)
+        f = G.add(self.doc, z, module=m, at=at, de=False)
+        return "gear %s z%d m%g at %s" % (f.Name, z, m, at)
+
+    def gear_drag(self):
+        """F1: Rad schieben, meist an ein anderes heran (einrasten) oder auf dessen Mitte (stapeln)"""
+        import DesignGears as G
+        gs = G.gears(self.doc)
+        g = self.pick([q for q in gs if q.own])
+        if not g:
+            return None
+        other = self.pick(gs)
+        if self.rng.random() < 0.7:
+            d = self.rng.choice([self.rng.uniform(0, 2), G.center_distance(g, other) + self.rng.uniform(-2.5, 2.5)])
+            a = self.rng.uniform(0, 2 * math.pi)
+            p = other.center + V(math.cos(a), math.sin(a), 0) * d
+        else:
+            p = V(self.rng.uniform(-60, 60), self.rng.uniform(-60, 60), 0)
+        r = G.place(self.doc, g.name, p)
+        if r["snap"]:
+            by = {q.name: q for q in G.gears(self.doc)}
+            me, s = by[g.name], by[r["snap"]]
+            if not G.meshes(me, s) or abs(G.phase_error(s, me)) > 1e-6 or s.name in r["clash"]:
+                raise AssertionError("gear %s snapped to %s without tooth in gap (%.4f) or bumps it: %s"
+                                     % (g.name, s.name, G.phase_error(s, me), r))
+        self.doc.recompute()
+        return "drag gear %s to (%.1f, %.1f): %s" % (g.name, p.x, p.y, r)
+
+    def gear_turn(self):
+        """F1: Rad drehen; die Kette dreht mit und bleibt im Eingriff, eine klemmende Kette bewegt sich gar nicht"""
+        import DesignGears as G
+        gs = G.gears(self.doc)
+        g = self.pick(gs)
+        if not g:
+            return None
+        before = {(a.name, b.name): G.phase_error(a, b) for a, b, r in G.links(gs) if r < 0}
+        teeth = {q.name: q.tooth for q in gs}
+        deg = self.rng.uniform(-400, 400)
+        turned = G.turn(self.doc, g.name, deg)
+        _, jam = G.train(G.gears(self.doc), g)
+        by = {q.name: q for q in G.gears(self.doc)}
+        if turned == jam:
+            raise AssertionError("turn %s said %s, the train jams: %s" % (g.name, turned, jam))
+        if not turned and any(not by[n].tooth.isEqual(t, 1e-9) for n, t in teeth.items()):
+            raise AssertionError("a jammed train moved")
+        for (a, b), e in before.items():
+            d = (G.phase_error(by[a], by[b]) - e + 0.5) % 1.0 - 0.5
+            if abs(d) > 1e-6:
+                raise AssertionError("turning %s by %.1f° changed the mesh of %s and %s by %.6f" % (g.name, deg, a, b, d))
+        self.doc.recompute()
+        return "turn gear %s %.1f°%s" % (g.name, deg, "" if turned else " (jams)")
+
     def save_reload(self):
         before = volumes(self.doc)
         self.doc = save_and_reload(self.doc)
@@ -218,7 +274,9 @@ class Workflow:
     STEPS = [(box, 3), (sketch_on_face, 4), (extrude_last, 5), (press_pull, 2), (fillet, 1), (delete, 1), (rollback, 1),
              (move, 1), (edit_distance, 2), (save_reload, 1), (hole, 2),
              (fit, 1), (learn_printer, 1)]
-    TABLES[2] = STEPS  # 01.12.2026: Bohrung, Passung, Drucker lernt (Phase 15)
+    TABLES[2] = list(STEPS)  # 01.12.2026: Bohrung, Passung, Drucker lernt (Phase 15)
+    STEPS += [(gear, 2), (gear_drag, 2), (gear_turn, 2)]
+    TABLES[3] = STEPS  # 01.12.2026: Zahnrad-Baukasten (F1)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))
@@ -276,6 +334,27 @@ def output_problems(doc):
             problems.append("stability: %r" % (s,))
     except Exception as e:
         problems.append("stability failed: %s: %s" % (type(e).__name__, e))
+    try:  # F1 Zahnräder: Räder im Eingriff mit Zahn in Lücke überlappen nie (solange niemand ihren Körper änderte)
+        import json
+        import DesignGears as G
+        import DesignSheet
+        gs = G.gears(doc)
+
+        def plain(g):
+            bodies = G._bodies(g.comp) if g.own else []
+            return len(bodies) == 1 and abs(bodies[0].Shape.Volume - g.obj.Shape.Volume) < 1e-6
+
+        for a, b, r in G.links(gs):
+            if r < 0 and abs(G.phase_error(a, b)) < 1e-6 and plain(a) and plain(b):
+                v = DesignSheet.world_shape(G._bodies(a.comp)[0]).common(DesignSheet.world_shape(G._bodies(b.comp)[0])).Volume
+                if v > 0.05:
+                    problems.append("gears %s (z%d) and %s (z%d) mesh but overlap by %.3f mm³" % (a.name, a.z, b.name, b.z, v))
+        json.dumps(G.listing(doc))
+        for g in gs:
+            if not G.summary(doc, g.name, de=False):
+                problems.append("gear %s has no summary" % g.name)
+    except Exception as e:
+        problems.append("gears failed: %s: %s" % (type(e).__name__, e))
     return problems
 
 

@@ -7921,6 +7921,17 @@ bool Primitive::makeTool(Part::TopoShape& tool, std::string& error) const
     return true;
 }
 
+Base::Placement Design::gearFrame(const Primitive* gear)
+{
+    gp_Ax3 ax;
+    planeAxes(gear->Plane, ax);
+    gp_Trsf place, offset, turn;
+    place.SetDisplacement(gp_Ax3(gp::XOY()), ax);
+    offset.SetTranslation(gp_Vec(gear->PositionX.getValue(), gear->PositionY.getValue(), 0));
+    turn.SetRotation(gp::OZ(), gear->Rotation.getValue() * M_PI / 180);
+    return componentOf(gear)->globalPlacement() * Base::Placement(Part::TopoShape::convert(place * offset * turn));
+}
+
 App::DocumentObjectExecReturn* Primitive::compute()
 {
     Part::TopoShape tool;

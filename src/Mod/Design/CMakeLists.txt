@@ -3,7 +3,7 @@
 disable_occt8_deprecation_warnings()
 
 add_subdirectory(App)
-set(Design_Scripts Init.py DesignExport.py DesignVersions.py DesignCalibrate.py DesignMesh.py DesignTemplates.py DesignCode.py DesignSheet.py DesignCost.py DesignGridfinity.py DesignNotes.py)
+set(Design_Scripts Init.py DesignExport.py DesignVersions.py DesignCalibrate.py DesignMesh.py DesignTemplates.py DesignCode.py DesignSheet.py DesignCost.py DesignGridfinity.py DesignNotes.py DesignGears.py)
 if(BUILD_GUI)
     list(APPEND Design_Scripts InitGui.py)
     add_subdirectory(Gui)

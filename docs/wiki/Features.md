@@ -80,7 +80,7 @@ or search for it with Ctrl+K).
 ## Solids
 
 **Create:** Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil ·
-**Standard Part** · **Gear** · **Hinge** · **Snap Hook** · **Snap Recess** · Hole · **Screw Here** · Thread · Pattern ·
+**Standard Part** · **Gear** · **Gears** · **Hinge** · **Snap Hook** · **Snap Recess** · Hole · **Screw Here** · Thread · Pattern ·
 Mirror · **Photo to Sketch** · **Code Step**
 
 **Modify:** Press Pull · **Fit** · **Remove Face** · Replace Face · Split Face · Fillet · Chamfer · Shell · Draft ·
@@ -153,6 +153,13 @@ Worth knowing:
   your printer profile, profile shift for small gears.
 
   ![Gear](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Gear.gif)
+
+- **Gears:** a gear kit like building bricks. Drag gears from the panel into the view (or click them), grab one in the
+  middle to push it around: near a gear with the same module it snaps in, tooth in gap, and shows the ratio. Dropped
+  on the middle of another it sits on the same axle and turns with it. Grab a gear at the rim to turn it and the whole
+  train turns along; Turn with a speed shows the rpm and direction of every gear. A loop that turns against itself
+  (three gears in a triangle) jams and says so. Every gear is a real part in its own component. Gears from Gear or a
+  Code Step couple the same way when they sit at the right distance.
 
 - **Hinge:** prints in one piece, flat on the bed, and moves right away; the play comes from your Printer Test.
 

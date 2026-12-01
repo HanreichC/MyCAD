@@ -97,3 +97,4 @@ test_measure_print_ui.py
 test_print_estimate_ui.py
 test_gridfinity_ui.py
 test_note_rules_ui.py
+test_gear_kit_ui.py

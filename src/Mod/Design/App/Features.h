@@ -108,6 +108,9 @@ DesignExport double mass(const Part::Feature* body);
 /// aus dem Drucker kommt. Aus der Ausgleichsgeraden gedruckt = k · gezeichnet + c im Druckerprofil (Einstellungen
 /// PrintHoleK/C, PrintShaftK/C; ohne Messungen 1 und 0 → 0)
 DesignExport double printCompensation(double diameter, bool hole);
+class Primitive;
+/// F1: Lage eines Zahnrads in Weltkoordinaten: Ursprung in der Mitte der Unterseite, Z = Achse, X = Mitte des ersten Zahns
+DesignExport Base::Placement gearFrame(const Primitive* gear);
 ///@}
 
 /// Körper der Komponente moving (mit Unterkomponenten), die einen Körper außerhalb durchdringen: Paare (innen, außen).

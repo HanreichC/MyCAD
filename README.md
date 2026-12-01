@@ -45,7 +45,7 @@ Got a pen tablet? Draw straight into the sketch. Hold the pen still at the end a
 
 Every closed region in a sketch is its own profile. Draw two circles inside each other, click the ring between them, and **Extrude** turns it into a tube, the same way it works in Fusion.
 
-**Create:** Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Hinge · Snap Hook · Snap Recess · Hole · Screw Here · Thread · Pattern · Mirror · Photo to Sketch · Code Step
+**Create:** Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Gears · Hinge · Snap Hook · Snap Recess · Hole · Screw Here · Thread · Pattern · Mirror · Photo to Sketch · Code Step
 
 **Modify:** Press Pull · Fit · Remove Face · Replace Face · Split Face · Fillet · Chamfer · Shell · Draft · Combine · Split Body · Move · Align · Scale
 
@@ -269,7 +269,7 @@ The start page lists your recent designs and everything in your project folder, 
 
 **Remix an STL.** Insert an STL, 3MF or OBJ from Printables or Thingiverse and it becomes a body you can work with, not a cloud of triangles. Flat areas become one face each, round holes become real holes with a centre and a diameter, so you can measure them, sketch on a face, add a fit or a screw, cut and combine. A plate with 24 holes and 100 000 triangles turns into a clean body in under a second. Bosses, fillets and free-form shapes stay made of triangles.
 
-**Hardware included.** Standard Part adds screws (ISO 4762, 10642, 7380), nuts, washers, heat-set inserts, ball bearings like the 608, magnets and 2020 aluminum profiles as real bodies with their standard sizes. Check that everything fits, then open the **Parts List**: it counts what you need and copies it as a table, ready for your order. **Gear** makes spur gears with real involute teeth: same module, the right distance, and two gears mesh, with the play your printer needs and profile shift for small gears. **Hinge** prints in one piece and moves right off the bed, with the play from your Printer Test. **Snap Hook** checks how far the beam bends and suggests a length that does not break, and **Snap Recess** cuts the matching window into the part it clicks into.
+**Hardware included.** Standard Part adds screws (ISO 4762, 10642, 7380), nuts, washers, heat-set inserts, ball bearings like the 608, magnets and 2020 aluminum profiles as real bodies with their standard sizes. Check that everything fits, then open the **Parts List**: it counts what you need and copies it as a table, ready for your order. **Gear** makes spur gears with real involute teeth: same module, the right distance, and two gears mesh, with the play your printer needs and profile shift for small gears. **Gears** works like building bricks: drag gears into the view, push them around with the mouse and they snap into each other; drop one on the middle of another and it sits on the same axle. Turn one and the whole train turns along, the right way round and at the right speed, with the speed of every gear shown. Three gears in a triangle jam, as real ones do. **Hinge** prints in one piece and moves right off the bed, with the play from your Printer Test. **Snap Hook** checks how far the beam bends and suggests a length that does not break, and **Snap Recess** cuts the matching window into the part it clicks into.
 
 ![Standard parts](src/Gui/Shell/help/images/Design_StandardPart.gif)
 
@@ -285,8 +285,9 @@ The start page lists your recent designs and everything in your project folder, 
 
 MyCAD is young and grows fast. This is what comes next, roughly in this order (details in the [roadmap](docs/PLAN.md)):
 
-- **Know what it costs while you design.** A check that your part holds, and a gallery of variants side by side.
-- Mechanisms drawn as stick figures, flexures, design rules in your note, stamps, laser and CNC checks.
+- **A check that your part holds**, and a gallery of variants side by side.
+- More gears: a ratio assistant, racks, ring gears, belts, planetary gearboxes and whether a tooth holds.
+- Mechanisms drawn as stick figures, flexures, stamps, laser and CNC checks.
 - **Flathub**, so MyCAD installs on any Linux.
 
 <br>
@@ -299,7 +300,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **Interface** | Liquid Glass with a GPU glass shader, light and dark mode, English or German |
 | **Model** | Parametric, with a global timeline (reorder, groups, roll back, hover shows the body, select a body to fade the rest), components and joints |
 | **Sketch** | 12 drawing tools, 7 modify tools, 9 constraints, one dimension tool |
-| **Solids** | 24 create, 14 modify and 6 construction tools; standard holes, printable threads, Fit (ISO 286 and 3D print), Screw Here, Remove Face, standard parts (screws, nuts, washers, heat-set inserts, bearings, magnets, 2020 profiles) with a parts list, involute spur gears, print-in-place hinges, snap hooks with a strain check |
+| **Solids** | 24 create, 14 modify and 6 construction tools; standard holes, printable threads, Fit (ISO 286 and 3D print), Screw Here, Remove Face, standard parts (screws, nuts, washers, heat-set inserts, bearings, magnets, 2020 profiles) with a parts list, involute spur gears and a gear kit (drag, snap in, stack, turn the whole train), print-in-place hinges, snap hooks with a strain check |
 | **Dimensions** | Double-click a face to change the dimensions that make it; errors explain themselves and offer a value that works |
 | **Notes** | Saved in the design, lines ending in `=` are calculated, `Name = value` lines are parameters (both ways) |
 | **Red Pen** | Handwritten corrections on the model become features: R, C, ±, M, Ø, H7, 3×, dimensions, remove face |

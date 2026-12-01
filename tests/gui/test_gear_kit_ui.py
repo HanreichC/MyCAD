@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""F1 Zahnrad-Baukasten über die Oberfläche, wie ein Mensch mit der Maus: zwei Steine anklicken (das zweite rastet am
+ersten ein), ein Rad am Rand drehen (das andere dreht gegenläufig mit), eins in der Mitte greifen und ziehen (rastet
+neu ein, Rückgängig holt es zurück), ein drittes auf ein Rad stapeln, Drehen mit U/min, eins zurück ins Panel ziehen,
+einen Stein aus dem Panel ins 3D-Fenster fallen lassen"""
+import math
+
+from harness import *
+import DesignGears as G
+
+S = {}
+W = ("wait", lambda: None)
+MOVE, PRESS, RELEASE = QtCore.QEvent.MouseMove, QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease
+
+
+def gear(z):
+    return [g for g in G.gears(doc()) if g.z == z][0]
+
+
+def chip(z):
+    return [b for b in visible(QtWidgets.QToolButton) if b.objectName() == "Gear%d" % z][0]
+
+
+def press(w):
+    """wie ein Mensch: ist das Panel länger als das Fenster, erst dorthin scrollen, dann klicken"""
+    p = w.parentWidget()
+    while p is not None and not isinstance(p, QtWidgets.QScrollArea):
+        p = p.parentWidget()
+    if p is not None:
+        p.ensureWidgetVisible(w)
+        QtWidgets.QApplication.processEvents()
+    click(w)
+
+
+def status():
+    return [w for w in visible(QtWidgets.QLabel) if w.objectName() == "GearStatus"][0].text()
+
+
+def mouse(kind, p, buttons):
+    vp = view().viewport()
+    button = QtCore.Qt.NoButton if kind == MOVE else QtCore.Qt.LeftButton
+    QtWidgets.QApplication.sendEvent(vp, QtGui.QMouseEvent(kind, QtCore.QPointF(p), QtCore.QPointF(vp.mapToGlobal(p)),
+                                                           button, buttons, QtCore.Qt.NoModifier))
+
+
+def drag(points):
+    """Maus hin, drücken, über die Punkte ziehen, loslassen (Punkte im Viewport)"""
+    mouse(MOVE, points[0], QtCore.Qt.NoButton)
+    mouse(PRESS, points[0], QtCore.Qt.LeftButton)
+    for p in points[1:]:
+        mouse(MOVE, p, QtCore.Qt.LeftButton)
+    mouse(RELEASE, points[-1], QtCore.Qt.NoButton)
+
+
+def line(a, b, n=10):
+    return [screen_of(a + (b - a) * (k / n)) for k in range(n + 1)]
+
+
+def turned(before, after):
+    return math.degrees(G._angle(before, after, App.Vector(0, 0, 1)))
+
+
+def top_view():
+    v = Gui.ActiveDocument.ActiveView
+    v.viewTop()
+    v.fitAll()
+
+
+def placed():
+    gs = G.gears(doc())
+    check("two clicks lay two gears, each its own component", len(gs) == 2 and all(g.own for g in gs),
+          str([(g.z, g.own) for g in gs]))
+    a, b = gear(20), gear(40)
+    check("the second snaps into the first, tooth in gap", G.meshes(a, b) and abs(G.phase_error(a, b)) < 1e-6,
+          "%.3f" % G.distance(a, b))
+    check("the panel says what turns with it", status() == "1 gear turns with it · 2 : 1", status())
+
+
+def turn_by_rim():
+    S["a"], S["b"] = gear(20).tooth, gear(40).tooth
+    c, r = App.Vector(0, 0, 6), 9.9  # Rand des 20er (Kopfkreis 11)
+    drag([screen_of(c + App.Vector(r * math.cos(math.radians(d)), r * math.sin(math.radians(d)), 0))
+          for d in range(90, 151, 10)])
+
+
+def turned_both():
+    da, db = turned(S["a"], gear(20).tooth), turned(S["b"], gear(40).tooth)
+    check("grabbing the rim turns the gear", abs(da - 60) < 3, "%.2f°" % da)
+    check("the other turns the other way at half the speed", abs(db + da / 2) < 1e-6, "%.2f° vs %.2f°" % (db, da))
+    check("still tooth in gap", abs(G.phase_error(gear(20), gear(40))) < 1e-6)
+
+
+def move_by_middle():
+    S["before"] = gear(40).center
+    drag(line(App.Vector(30, 0, 6), App.Vector(3, 31, 6)))
+
+
+def moved():
+    a, b = gear(20), gear(40)
+    check("dragged to the top it snaps in again", abs(G.distance(a, b) - 30) < 1e-6 and b.center.y > 25,
+          "%s" % b.center)
+    check("tooth in gap after the move", abs(G.phase_error(a, b)) < 1e-6)
+
+
+def undone():
+    check("undo brings it back", gear(40).center.isEqual(S["before"], 1e-6), "%s" % gear(40).center)
+
+
+def stack():
+    b, c = gear(40), gear(16)
+    drag(line(App.Vector(c.center.x, c.center.y, 6), App.Vector(b.center.x, b.center.y, 6)))
+
+
+def stacked():
+    b, c = gear(40), gear(16)
+    check("a gear dropped on the middle of another sits on top", G.stacked(b, c) and abs(c.center.z - 6) < 1e-6,
+          "%s" % c.center)
+    check("the panel counts it", status().startswith("2 gears turn with it"), status())
+
+
+def animate_on():
+    S["a"] = gear(20).tooth
+    # krumme Drehzahl: bei 30 U/min dreht das 20er je Takt 14,4°, nach 25 Takten stünde der Zahn wieder gleich
+    [w for w in visible(QtWidgets.QDoubleSpinBox) if w.accessibleName() == "Speed of the gear you touched last"][0].setValue(7)
+    press([b for b in visible(QtWidgets.QPushButton) if b.objectName() == "GearTurn"][0])
+
+
+def animate_off():
+    press([b for b in visible(QtWidgets.QPushButton) if b.objectName() == "GearTurn"][0])
+
+
+def animated():
+    check("Turn runs the whole train", abs(turned(S["a"], gear(20).tooth)) > 5, "%.2f°" % turned(S["a"], gear(20).tooth))
+    check("after turning it still meshes", abs(G.phase_error(gear(20), gear(40))) < 1e-6)
+
+
+def put_away():
+    c = gear(16)
+    panel = [w for w in visible(QtWidgets.QWidget) if w.objectName() == "GearKit"][0]
+    p = harness_pos(panel)
+    start = screen_of(App.Vector(c.center.x, c.center.y, 12))
+    drag([start + (p - start) * (k / 10) for k in range(11)])
+
+
+def harness_pos(w):
+    import harness
+    p = harness._pos(w)
+    return QtCore.QPoint(int(p.x()), int(p.y()))
+
+
+def away():
+    check("dragged back onto the panel it is gone", sorted(g.z for g in G.gears(doc())) == [20, 40],
+          str(sorted(g.z for g in G.gears(doc()))))
+
+
+def drop():
+    vp = view().viewport()
+    mime = QtCore.QMimeData()
+    mime.setData("application/x-mycad-gear", QtCore.QByteArray(b"24"))
+    p = screen_of(App.Vector(-35, -20, 0))
+    for kind in (QtCore.QEvent.DragEnter, QtCore.QEvent.Drop):
+        QtWidgets.QApplication.sendEvent(vp, QtGui.QDropEvent(QtCore.QPointF(p), QtCore.Qt.CopyAction, mime,
+                                                              QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, kind))
+
+
+def dropped():
+    g = [g for g in G.gears(doc()) if g.z == 24]
+    check("a gear dropped from the panel lies where it fell", len(g) == 1 and (g[0].center - App.Vector(-35, -20, 0)).Length < 1.5,
+          str([q.center for q in g]))
+
+
+def ratio(text):
+    def go():
+        S["count"] = len(G.gears(doc()))
+        f = [e for e in visible(QtWidgets.QLineEdit) if e.objectName() == "GearRatio"][0]
+        f.setFocus()
+        f.setText(text)
+        press([b for b in visible(QtWidgets.QPushButton) if b.objectName() == "GearLay"][0])
+    return go
+
+
+def laid():
+    new = sorted(g.z for g in G.gears(doc()))
+    check("typing 1:4 lays two more gears", len(new) == S["count"] + 2 and 12 in new and 48 in new, str(new))
+    check("the panel says what it found", status().endswith("1 : 4 with 12/48"), status())
+
+
+def refused():
+    check("a ratio it cannot read says how to type it", status() == "Type a ratio like 1:3"
+          and len(G.gears(doc())) == S["count"], status())
+
+
+run([("activate", activate),
+     ("kit", lambda: Gui.runCommand("Design_GearKit")), W,
+     ("20", lambda: press(chip(20))), W,
+     ("40", lambda: press(chip(40))), W,
+     ("placed", placed),
+     ("top", top_view), W,
+     ("turn", turn_by_rim), W,
+     ("turned", turned_both),
+     ("move", move_by_middle), W,
+     ("moved", moved),
+     ("undo", lambda: Gui.runCommand("Std_Undo")), W,
+     ("undone", undone),
+     ("redo", lambda: Gui.runCommand("Std_Redo")), W,
+     ("16", lambda: press(chip(16))), W,
+     ("stack", stack), W,
+     ("stacked", stacked),
+     ("animate", animate_on), W, ("shot", lambda: shot("gear_kit")), W,
+     ("stop", animate_off), W,
+     ("animated", animated),
+     ("put away", put_away), W,
+     ("away", away),
+     ("drop", drop), W,
+     ("dropped", dropped),
+     ("ratio", ratio("1:4")), W,
+     ("laid", laid),
+     ("bad ratio", ratio("fast")), W,
+     ("refused", refused),
+     ("close", lambda: Gui.Control.closeDialog()), W,
+     ("errors", lambda: check("no errors", not errors(), str(errors()))),
+     ])

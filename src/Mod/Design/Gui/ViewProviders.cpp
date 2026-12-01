@@ -5,6 +5,8 @@
 #include <App/Application.h>
 #include <App/Document.h>
 #include <Base/Tools.h>
+#include <Base/Console.h>
+#include <Base/Interpreter.h>
 #include <App/DocumentObjectGroup.h>
 #include <App/Part.h>
 #include <Gui/Application.h>
@@ -3274,7 +3276,20 @@ private:
         // Live-Vorschau: Fehler zeigt das Panel selbst, keine Meldung unter dem ViewCube für jeden Zwischenstand
         Base::ObjectStatusLocker<App::Document::Status, App::Document> quiet(App::Document::IgnoreErrorOnRecompute,
                                                                              joint->getDocument());
+        // F1: dreht das Gelenk ein Zahnrad, nimmt es seine Kette mit (DesignGears.follow)
+        const auto gears = [this](const char* code) {
+            try {
+                Base::PyGILStateLocker lock;
+                Base::Interpreter().runString((std::string("import DesignGears as G, FreeCAD as App\n_d = App.getDocument('")
+                                               + joint->getDocument()->getName() + "')\n" + code).c_str());
+            }
+            catch (const Base::Exception& e) {
+                Base::Console().log("Gears: %s\n", e.what());
+            }
+        };
+        gears("_mycad_teeth = G.teeth(_d)");
         joint->getDocument()->recompute();
+        gears("G.follow(_d, _mycad_teeth)");
         QString text = joint->isError() ? T(joint->getStatusString()) : QString();
         if (collide->isChecked() && !joint->isError()) {
             if (auto moving = freecad_cast<App::Part*>(joint->Moving.getValue())) {

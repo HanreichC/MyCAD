@@ -18,6 +18,16 @@ def polygon(n, r=8.5):
     return '<path d="M' + "L".join("%.2f %.2f" % p for p in pts) + 'z"/>'
 
 
+def gear(cx, cy, r, n, turn=0.0, depth=1.7):
+    """Zahnrad mit n Zähnen um (cx, cy): Kopf r, Fuß r − depth, um turn Grad gedreht"""
+    pts = []
+    for k in range(n * 4):
+        a = math.radians(turn) + 2 * math.pi * k / (n * 4)
+        rr = r if k % 4 in (1, 2) else r - depth
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    return '<path d="M' + "L".join("%.2f %.2f" % p for p in pts) + 'z"/>'
+
+
 ICONS = {
     # Datei / Bearbeiten
     "Std_New": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 11v6M9 14h6"/>',
@@ -105,6 +115,8 @@ ICONS = {
     # Gridfinity aus Foto: Behälter von oben mit Raster und einer Tasche
     "Design_GridfinityPhoto": '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M12 5.5v13"/>'
                               '<path d="M6.5 12c0-1.5 1-2.5 2-2.5s2 1 2 2.5-1 2.5-2 2.5-2-1-2-2.5zM14 9.5h3.5v5H14z"/>',
+    # Zahnräder (Baukasten): großes und kleines Rad im Eingriff
+    "Design_GearKit": gear(9, 9.5, 6.5, 8, 22.5) + gear(17.2, 16.6, 4.4, 6, 0),
     "Std_Undo": '<path d="M9 7l-4 4 4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/>',
     "Std_Redo": '<path d="M15 7l4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h2"/>',
     "Std_ViewFitAll": '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',

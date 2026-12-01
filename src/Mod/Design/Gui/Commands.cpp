@@ -82,6 +82,15 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <Inventor/SoPickedPoint.h>
+#include <Inventor/SoRenderManager.h>
+#include <Inventor/nodes/SoCamera.h>
+#include <QDoubleSpinBox>
+#include <QGraphicsItem>
+#include <QGraphicsProxyWidget>
+#include <QGraphicsScene>
+#include <QGraphicsSceneHoverEvent>
+#include <QGraphicsSceneMouseEvent>
+#include <QHBoxLayout>
 #include <App/Application.h>
 #include <App/GeoFeature.h>
 #include <Mod/Part/App/PartFeature.h>
@@ -6517,6 +6526,754 @@ private:
     }
 };
 
+// ---------------------------------------------------------------------------------------------
+// F1 Zahnrad-Baukasten: Räder wie Legosteine (Rechnen in DesignGears.py, hier nur Panel und Ziehen im 3D-Fenster)
+
+namespace
+{
+constexpr const char* GearMime = "application/x-mycad-gear";
+
+/// DesignGears aufrufen: code sieht _d (das Dokument), G, App und json und setzt _r (Text)
+std::string gearsCall(App::Document* doc, const std::string& code)
+{
+    try {
+        Base::PyGILStateLocker lock;
+        return Base::Interpreter().runStringWithKey(("import json, FreeCAD as App, DesignGears as G\n_d = App.getDocument('"
+                                                     + std::string(doc->getName()) + "')\n_r = ''\n" + code).c_str(),
+                                                    "_r");
+    }
+    catch (const Base::Exception& e) {
+        Base::Console().log("Gears: %s\n", e.what());
+        return {};
+    }
+}
+
+std::string pyVector(const Base::Vector3d& v)
+{
+    std::ostringstream s;
+    s << std::setprecision(17) << "App.Vector(" << v.x << ", " << v.y << ", " << v.z << ")";
+    return s.str();
+}
+
+struct KitGear
+{
+    std::string name;
+    int teeth = 0;
+    Base::Vector3d top, axis;  ///< Mitte der Oberseite, Achse
+    double ra = 0;             ///< Kopfkreis
+    bool own = false;          ///< eigene Komponente: lässt sich schieben
+};
+
+std::vector<KitGear> kitGears(App::Document* doc)
+{
+    std::vector<KitGear> out;
+    const QJsonArray list =
+        QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, "_r = json.dumps(G.listing(_d))"))).array();
+    for (const auto& item : list) {
+        const QJsonObject o = item.toObject();
+        const auto vec = [&o](const char* key) {
+            const QJsonArray a = o[QLatin1String(key)].toArray();
+            return Base::Vector3d(a[0].toDouble(), a[1].toDouble(), a[2].toDouble());
+        };
+        out.push_back({o[QLatin1String("name")].toString().toStdString(), o[QLatin1String("z")].toInt(), vec("top"),
+                       vec("axis"), o[QLatin1String("ra")].toDouble(), o[QLatin1String("own")].toBool()});
+    }
+    return out;
+}
+
+/// Stein im Panel: Zahnrad, so groß wie seine Zähnezahl (12 klein … 60 groß), mit Achsloch
+QIcon gearIcon(int teeth, const QColor& color, qreal ratio)
+{
+    constexpr int size = 36;
+    QPixmap pm(QSize(size, size) * ratio);
+    pm.setDevicePixelRatio(ratio);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    const double r = 7 + 10 * (teeth - 12) / 48.0, depth = std::max(1.4, r * 0.12), c = size / 2.0;
+    QPolygonF outline;
+    for (int k = 0; k < teeth * 4; ++k) {
+        const double a = 2 * M_PI * k / (teeth * 4), rr = k % 4 == 1 || k % 4 == 2 ? r : r - depth;
+        outline << QPointF(c + rr * std::cos(a), c + rr * std::sin(a));
+    }
+    QPainterPath body, hole;
+    body.addPolygon(outline);
+    body.closeSubpath();
+    hole.addEllipse(QPointF(c, c), r * 0.22, r * 0.22);
+    p.setPen(Qt::NoPen);
+    p.setBrush(color);
+    p.drawPath(body.subtracted(hole));
+    return QIcon(pm);
+}
+
+/// Stein ziehen: Zähnezahl als Ziehdaten, Ablegen im 3D-Fenster legt das Rad dorthin
+class GearChipDrag: public QObject
+{
+public:
+    GearChipDrag(QAbstractButton* button, int teeth)
+        : QObject(button)
+        , teeth(teeth)
+    {
+        button->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject* obj, QEvent* event) override
+    {
+        auto button = static_cast<QAbstractButton*>(obj);
+        if (event->type() == QEvent::MouseButtonPress) {
+            start = static_cast<QMouseEvent*>(event)->position().toPoint();
+        }
+        else if (event->type() == QEvent::MouseMove && (static_cast<QMouseEvent*>(event)->buttons() & Qt::LeftButton)
+                 && (static_cast<QMouseEvent*>(event)->position().toPoint() - start).manhattanLength()
+                     >= QApplication::startDragDistance()) {
+            auto mime = new QMimeData;
+            mime->setData(QLatin1String(GearMime), QByteArray::number(teeth));
+            auto drag = new QDrag(button);
+            drag->setMimeData(mime);
+            drag->setPixmap(button->icon().pixmap(QSize(36, 36), button->devicePixelRatioF()));
+            drag->setHotSpot(QPoint(18, 18));
+            button->setDown(false);
+            drag->exec(Qt::CopyAction);
+            return true;
+        }
+        return false;
+    }
+
+private:
+    int teeth;
+    QPoint start;
+};
+
+/// Im 3D-Fenster, solange der Baukasten offen ist: Rad in der Mitte greifen schiebt es (rastet ein, stapelt), am Rand
+/// greifen dreht es samt Kette. Fängt nur Klicks auf Rädern, sonst navigiert die Ansicht wie immer
+class GearOverlay: public QGraphicsItem
+{
+public:
+    std::function<void(const std::string&)> touched;  ///< Rad angefasst: es wird der Antrieb
+    std::function<bool(const QPointF&)> overPanel;  ///< Punkt der Szene über dem Panel: Rad zurücklegen
+    std::function<void()> changed;
+    std::map<std::string, double> speeds;  ///< beim Drehen: U/min je Rad (sonst steht die Zähnezahl)
+
+    GearOverlay(Gui::View3DInventorViewer* viewer, App::Document* doc)
+        : viewer(viewer)
+        , doc(doc)
+    {
+        setZValue(5);  // unter den Glass-Panels
+        setAcceptHoverEvents(true);
+        viewer->scene()->addItem(this);
+        refresh();
+    }
+    void refresh()
+    {
+        prepareGeometryChange();
+        gears = kitGears(doc);
+        if (hovered >= int(gears.size())) {
+            hovered = -1;
+        }
+        update();
+    }
+    bool busy() const
+    {
+        return active >= 0;
+    }
+    QRectF boundingRect() const override
+    {
+        return scene() ? scene()->sceneRect() : QRectF();
+    }
+    QPainterPath shape() const override
+    {
+        QPainterPath path;
+        path.setFillRule(Qt::WindingFill);
+        if (viewer) {
+            for (const auto& g : gears) {
+                path.addPolygon(outline(g, g.ra));
+            }
+        }
+        return path;
+    }
+    void paint(QPainter* p, const QStyleOptionGraphicsItem*, QWidget*) override
+    {
+        if (!viewer) {
+            return;
+        }
+        const Gui::Shell::Theme& th = Gui::Shell::theme();
+        p->setRenderHint(QPainter::Antialiasing);
+        QFont font = Gui::Shell::textFont(Gui::Shell::Text::Caption, 600);
+        font.setFeature(QFont::Tag("tnum"), 1);
+        p->setFont(font);
+        for (int i = 0; i < int(gears.size()); ++i) {
+            const KitGear& g = gears[i];
+            if (i == (active >= 0 ? active : hovered)) {  // Ring am Rand: drehen; Umriss: schieben
+                p->setBrush(Qt::NoBrush);
+                p->setPen(QPen(th.accent, zone == Turn ? 3 : 2));
+                p->drawPolygon(outline(g, zone == Turn ? g.ra * 0.86 : g.ra));
+            }
+        }
+        // je Rad eine Kapsel in der Mitte; gestapelte liegen übereinander, die nächste rückt darunter
+        std::vector<QRectF> taken;
+        for (const KitGear& g : gears) {
+            const auto it = speeds.find(g.name);
+            const QString text = it == speeds.end() ? QString::number(g.teeth) : speedText(it->second);
+            QRectF r = capsuleRect(p, screen(g.top), text);
+            while (std::ranges::any_of(taken, [&r](const QRectF& t) { return t.intersects(r); })) {
+                r.translate(0, r.height() + 4);
+            }
+            taken.push_back(r);
+            capsule(p, r, text, false);
+        }
+        if (!label.isEmpty()) {
+            capsule(p, capsuleRect(p, labelAt + QPointF(0, -36), label), label, bad);
+        }
+    }
+
+protected:
+    void hoverMoveEvent(QGraphicsSceneHoverEvent* event) override
+    {
+        Base::Vector3d at;
+        hovered = hit(event->scenePos(), at);
+        if (hovered >= 0) {
+            zone = zoneAt(gears[hovered], at);
+            setCursor(zone == Move ? Qt::SizeAllCursor : Qt::OpenHandCursor);
+        }
+        update();
+    }
+    void hoverLeaveEvent(QGraphicsSceneHoverEvent*) override
+    {
+        hovered = -1;
+        update();
+    }
+    void mousePressEvent(QGraphicsSceneMouseEvent* event) override
+    {
+        Base::Vector3d at;
+        const int i = event->button() == Qt::LeftButton ? hit(event->scenePos(), at) : -1;
+        if (i < 0) {
+            event->ignore();  // Navigation wie immer
+            return;
+        }
+        active = i;
+        grabbed = gears[i];
+        zone = zoneAt(grabbed, at);
+        offset = grabbed.top - at;
+        lastAngle = angleAt(at);
+        doc->openTransaction(zone == Move ? "Move Gear" : "Turn Gear");
+        if (touched) {
+            touched(grabbed.name);
+        }
+        if (zone == Turn) {
+            setCursor(Qt::ClosedHandCursor);
+        }
+        event->accept();
+    }
+    void mouseMoveEvent(QGraphicsSceneMouseEvent* event) override
+    {
+        if (active < 0 || !viewer) {
+            return;
+        }
+        Base::Vector3d at;
+        if (!onPlane(event->scenePos(), grabbed, at)) {
+            return;
+        }
+        if (zone == Move) {
+            const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(
+                doc, "_t = G.place_text(G.place(_d, '" + grabbed.name + "', " + pyVector(at + offset)
+                         + "))\n_r = json.dumps(list(_t))"))).array();
+            label = r.size() == 2 ? r[0].toString() : QString();
+            bad = r.size() == 2 && r[1].toBool();
+        }
+        else {
+            const double a = angleAt(at);
+            double delta = (a - lastAngle) * 180 / M_PI;
+            delta -= 360 * std::round(delta / 360);  // über ±180° springt atan2
+            lastAngle = a;
+            std::ostringstream s;
+            s << std::setprecision(17) << delta;
+            const bool turned = gearsCall(doc, "_r = str(G.turn(_d, '" + grabbed.name + "', " + s.str() + "))") == "True";
+            label = turned ? QString() : T("Jams: a loop turns against itself");
+            bad = !turned;
+        }
+        labelAt = event->scenePos();
+        refresh();
+    }
+    void mouseReleaseEvent(QGraphicsSceneMouseEvent* event) override
+    {
+        if (active < 0) {
+            return;
+        }
+        if (zone == Move && overPanel && overPanel(event->scenePos())) {
+            gearsCall(doc, "G.remove(_d, '" + grabbed.name + "')");  // zurück in den Kasten
+        }
+        doc->recompute();
+        doc->commitTransaction();
+        active = -1;
+        label.clear();
+        bad = false;
+        unsetCursor();
+        refresh();
+        if (changed) {
+            changed();
+        }
+    }
+
+private:
+    enum Zone
+    {
+        Move,
+        Turn
+    };
+    /// Richtungen in der Ebene des Rads: u, v senkrecht zur Achse
+    static void basis(const KitGear& g, Base::Vector3d& u, Base::Vector3d& v)
+    {
+        u = std::abs(g.axis.x) < 0.9 ? Base::Vector3d(1, 0, 0) : Base::Vector3d(0, 1, 0);
+        u = (u - g.axis * (u * g.axis)).Normalize();
+        v = g.axis % u;
+    }
+    QPointF screen(const Base::Vector3d& p) const
+    {
+        return viewer->toQPoint(viewer->getPointOnViewport(SbVec3f(float(p.x), float(p.y), float(p.z))));
+    }
+    QPolygonF outline(const KitGear& g, double radius) const
+    {
+        Base::Vector3d u, v;
+        basis(g, u, v);
+        QPolygonF poly;
+        for (int k = 0; k < 48; ++k) {
+            const double a = 2 * M_PI * k / 48;
+            poly << screen(g.top + u * (radius * std::cos(a)) + v * (radius * std::sin(a)));
+        }
+        return poly;
+    }
+    /// Mausstrahl trifft die Ebene der Oberseite von g
+    bool onPlane(const QPointF& pos, const KitGear& g, Base::Vector3d& at) const
+    {
+        try {
+            const SbVec3f p = viewer->getPointOnXYPlaneOfPlacement(viewer->fromQPoint(pos.toPoint()),
+                                                                   Base::Placement(g.top, Base::Rotation(Base::Vector3d(0, 0, 1), g.axis)));
+            at = Base::Vector3d(p[0], p[1], p[2]);
+            return true;
+        }
+        catch (const Base::Exception&) {
+            return false;  // Blick genau entlang der Ebene
+        }
+    }
+    /// Rad unter der Maus (bei mehreren das vorderste) und der Punkt auf seiner Oberseite
+    int hit(const QPointF& pos, Base::Vector3d& at) const
+    {
+        if (!viewer) {
+            return -1;
+        }
+        const SbVec3f cam = viewer->getSoRenderManager()->getCamera()->position.getValue();
+        int best = -1;
+        double nearest = 1e300;
+        for (int i = 0; i < int(gears.size()); ++i) {
+            Base::Vector3d p;
+            if (onPlane(pos, gears[i], p) && (p - gears[i].top).Length() <= gears[i].ra) {
+                const double d = (p - Base::Vector3d(cam[0], cam[1], cam[2])).Length();
+                if (d < nearest) {
+                    nearest = d;
+                    best = i;
+                    at = p;
+                }
+            }
+        }
+        return best;
+    }
+    /// am Rand drehen, in der Mitte schieben; Räder ohne eigene Komponente lassen sich nur drehen
+    static Zone zoneAt(const KitGear& g, const Base::Vector3d& at)
+    {
+        return !g.own || (at - g.top).Length() > 0.72 * g.ra ? Turn : Move;
+    }
+    double angleAt(const Base::Vector3d& at) const
+    {
+        Base::Vector3d u, v;
+        basis(grabbed, u, v);
+        const Base::Vector3d d = at - grabbed.top;
+        return std::atan2(d * v, d * u);
+    }
+    static QString speedText(double rpm)
+    {
+        return QStringLiteral("%1 %2 %3")
+            .arg(rpm >= 0 ? QStringLiteral("↻") : QStringLiteral("↺"), QLocale().toString(std::abs(rpm), 'g', 3),
+                 T("rpm"));
+    }
+    /// Kapsel wie am Ziehpfeil; schlecht: rote Schrift und roter Rand, der Text sagt, was los ist (C-5)
+    static QRectF capsuleRect(QPainter* p, const QPointF& at, const QString& text)
+    {
+        const double w = QFontMetricsF(p->font()).horizontalAdvance(text) + 18;
+        return {at - QPointF(w / 2, 11), QSizeF(w, 22)};
+    }
+    static void capsule(QPainter* p, const QRectF& r, const QString& text, bool bad)
+    {
+        const Gui::Shell::Theme& th = Gui::Shell::theme();
+        p->setPen(QPen(bad ? th.red : th.glassPopupBorder, 1));
+        p->setBrush(th.glassOpaqueTop);
+        p->drawRoundedRect(r, 11, 11);
+        p->setPen(bad ? th.red : th.labelPrimary);
+        p->drawText(r, Qt::AlignCenter, text);
+    }
+
+    QPointer<Gui::View3DInventorViewer> viewer;
+    App::Document* doc;
+    std::vector<KitGear> gears;
+    int hovered = -1, active = -1;
+    Zone zone = Move;
+    KitGear grabbed;
+    Base::Vector3d offset;
+    double lastAngle = 0;
+    QString label;
+    QPointF labelAt;
+    bool bad = false;
+};
+
+/// Panel des Baukastens: Modul, Dicke, Steine (klicken legt das Rad eingerastet ans letzte, ziehen legt es unter die
+/// Maus), Drehen mit U/min. Jede Handlung ist ein eigener Schritt zum Rückgängigmachen; Schließen behält alles
+class TaskGearKit: public Gui::TaskView::TaskDialog
+{
+public:
+    explicit TaskGearKit(App::Document* doc)
+        : doc(doc)
+    {
+        const bool de = Gui::Shell::language() == QLatin1String("German");
+        auto w = new QWidget;
+        w->setWindowTitle(T("Gears"));
+        w->setObjectName(QStringLiteral("GearKit"));
+        panel = w;
+        auto lay = new QVBoxLayout(w);
+        auto hint = new QLabel(T("Drag a gear into the view or click it. In the view, grab a gear in the middle to move "
+                                 "it and at the rim to turn it. Drag it back here to put it away."));
+        hint->setWordWrap(true);
+        lay->addWidget(hint);
+        lay->addWidget(Gui::Shell::sectionLabel(T("Module")));
+        QStringList modules;
+        for (double m : Modules) {
+            modules << (de ? QString::number(m).replace(QLatin1Char('.'), QLatin1Char(',')) : QString::number(m));
+        }
+        lay->addWidget(Gui::Shell::segmented(modules, 1, [this](int i) { module = Modules[i]; }));
+        auto form = new QFormLayout;
+        height = new Gui::QuantitySpinBox;
+        height->setUnit(Base::Unit::Length);
+        height->setRange(1, 100);
+        height->setValue(Base::Quantity(6, Base::Unit::Length));
+        height->setAccessibleName(T("Thickness"));
+        form->addRow(T("Thickness"), height);
+        lay->addLayout(form);
+        lay->addWidget(Gui::Shell::sectionLabel(T("Gears")));
+        auto chips = new QGridLayout;
+        chips->setSpacing(6);
+        const QColor color = Gui::Shell::theme().labelPrimary;
+        int n = 0;
+        for (int teeth : Teeth) {
+            auto chip = new QToolButton;
+            chip->setObjectName(QStringLiteral("Gear%1").arg(teeth));
+            chip->setText(QString::number(teeth));
+            chip->setToolTip(T("%1 teeth").arg(teeth));
+            chip->setAccessibleName(T("%1 teeth").arg(teeth));
+            chip->setIcon(gearIcon(teeth, color, w->devicePixelRatioF()));
+            chip->setIconSize(QSize(36, 36));
+            chip->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+            chip->setFixedSize(50, 58);
+            chip->setStyleSheet(Gui::Shell::themed(QStringLiteral(
+                "QToolButton { background: transparent; border: 1px solid @separator; border-radius: 12px; }"
+                "QToolButton:hover, QToolButton:focus { border: 2px solid @focusRing; }")));
+            new GearChipDrag(chip, teeth);
+            QObject::connect(chip, &QToolButton::clicked, w, [this, teeth] { add(teeth, std::string()); });
+            chips->addWidget(chip, n / 5, n % 5);
+            ++n;
+        }
+        lay->addLayout(chips);
+        lay->addWidget(Gui::Shell::sectionLabel(T("Turn")));
+        auto row = new QHBoxLayout;
+        rpm = new QDoubleSpinBox;
+        rpm->setRange(-600, 600);
+        rpm->setDecimals(0);
+        rpm->setValue(30);
+        rpm->setSuffix(QLatin1Char(' ') + T("rpm"));
+        rpm->setAccessibleName(T("Speed of the gear you touched last"));
+        turn = new QPushButton(T("Turn"));
+        turn->setObjectName(QStringLiteral("GearTurn"));
+        turn->setCheckable(true);
+        turn->setAutoDefault(false);
+        row->addWidget(rpm, 1);
+        row->addWidget(turn);
+        lay->addLayout(row);
+        // F2: Übersetzung eintippen, die Räder liegen eingerastet da (ein oder zwei Stufen); Achsabstand nur bei Bedarf
+        lay->addWidget(Gui::Shell::sectionLabel(T("Ratio")));
+        auto ratioRow = new QHBoxLayout;
+        ratio = new QLineEdit;
+        ratio->setObjectName(QStringLiteral("GearRatio"));
+        ratio->setPlaceholderText(de ? QStringLiteral("1:3,5") : QStringLiteral("1:3.5"));
+        ratio->setAccessibleName(T("Ratio"));
+        auto layButton = new QPushButton(T("Lay Gears"));
+        layButton->setObjectName(QStringLiteral("GearLay"));
+        layButton->setAutoDefault(false);
+        ratioRow->addWidget(ratio, 1);
+        ratioRow->addWidget(layButton);
+        lay->addLayout(ratioRow);
+        auto ratioForm = new QFormLayout;
+        distance = new Gui::QuantitySpinBox;
+        distance->setUnit(Base::Unit::Length);
+        distance->setRange(0, 1000);
+        distance->setValue(Base::Quantity(0, Base::Unit::Length));
+        distance->setToolTip(T("0 = any; otherwise the gears are chosen for this distance between the axles"));
+        distance->setAccessibleName(T("Centre distance"));
+        ratioForm->addRow(T("Centre distance"), distance);
+        lay->addLayout(ratioForm);
+        QObject::connect(layButton, &QPushButton::clicked, w, [this] { layTrain(); });
+        QObject::connect(ratio, &QLineEdit::returnPressed, w, [this] { layTrain(); });
+        status = new QLabel;
+        status->setObjectName(QStringLiteral("GearStatus"));
+        status->setWordWrap(true);
+        lay->addWidget(status);
+        addTaskBox(w, false);
+
+        timer = new QTimer(w);
+        timer->setInterval(40);
+        QObject::connect(timer, &QTimer::timeout, w, [this] { step(); });
+        QObject::connect(turn, &QPushButton::toggled, w, [this](bool on) { animate(on); });
+        QObject::connect(rpm, qOverload<double>(&QDoubleSpinBox::valueChanged), w, [this] {
+            if (timer->isActive()) {
+                showSpeeds();
+            }
+        });
+
+        auto gdoc = Gui::Application::Instance->getDocument(doc);
+        auto view = gdoc ? dynamic_cast<Gui::View3DInventor*>(gdoc->getActiveView()) : nullptr;
+        if (view) {
+            Gui::View3DInventorViewer* viewer = view->getViewer();
+            overlay = new GearOverlay(viewer, doc);
+            overlay->touched = [this](const std::string& name) { driver = name; };
+            overlay->overPanel = [this, viewer](const QPointF& at) {
+                if (!panel) {
+                    return false;
+                }
+                // das Panel liegt als Glas über der Ansicht (Proxy in derselben Szene); ohne Proxy über den Bildschirm
+                QWidget* top = panel->window();
+                if (auto proxy = top->graphicsProxyWidget()) {
+                    return proxy->mapToScene(QRectF(panel->mapTo(top, QPoint(0, 0)), QSizeF(panel->size())))
+                        .boundingRect()
+                        .contains(at);
+                }
+                const QPoint global = viewer->viewport()->mapToGlobal(at.toPoint());
+                return panel->rect().contains(panel->mapFromGlobal(global));
+            };
+            overlay->changed = [this] { showStatus(); };
+            viewport = viewer->viewport();
+            viewport->setAcceptDrops(true);
+            dropFilter = new GearDrop([this, viewer](QDropEvent* e) {
+                bool number = false;  // die Daten können auch aus einem anderen Programm kommen
+                const int teeth = e->mimeData()->data(QLatin1String(GearMime)).toInt(&number);
+                if (!number || std::ranges::find(Teeth, teeth) == std::end(Teeth)) {
+                    return false;
+                }
+                std::string at;
+                try {  // Grundebene unter der Maus
+                    const SbVec3f p = viewer->getPointOnXYPlaneOfPlacement(viewer->fromQPoint(e->position().toPoint()),
+                                                                           Base::Placement());
+                    at = pyVector(Base::Vector3d(p[0], p[1], 0));
+                }
+                catch (const Base::Exception&) {
+                }
+                add(teeth, at);
+                return true;
+            });
+            viewport->installEventFilter(dropFilter);
+        }
+        refreshTimer = new QTimer(w);  // Rückgängig, Löschen im Browser …: das Overlay folgt
+        refreshTimer->setInterval(300);
+        QObject::connect(refreshTimer, &QTimer::timeout, w, [this] {
+            if (overlay && !overlay->busy() && !timer->isActive()) {
+                overlay->refresh();
+            }
+        });
+        refreshTimer->start();
+        showStatus();
+    }
+    ~TaskGearKit() override
+    {
+        if (viewport && dropFilter) {
+            viewport->removeEventFilter(dropFilter);
+        }
+        delete dropFilter;
+        delete overlay;  // nimmt sich aus der Szene
+    }
+    QDialogButtonBox::StandardButtons getStandardButtons() const override
+    {
+        return QDialogButtonBox::Close;
+    }
+    bool reject() override
+    {
+        animate(false);
+        return true;
+    }
+
+private:
+    static constexpr std::array<double, 4> Modules {0.5, 1.0, 1.5, 2.0};
+    static constexpr std::array<int, 9> Teeth {12, 16, 20, 24, 30, 36, 40, 48, 60};
+
+    class GearDrop: public QObject
+    {
+    public:
+        explicit GearDrop(std::function<bool(QDropEvent*)> drop)
+            : drop(std::move(drop))
+        {}
+
+    protected:
+        bool eventFilter(QObject*, QEvent* event) override
+        {
+            const auto type = event->type();
+            if (type != QEvent::DragEnter && type != QEvent::DragMove && type != QEvent::Drop) {
+                return false;
+            }
+            auto e = static_cast<QDropEvent*>(event);
+            if (!e->mimeData()->hasFormat(QLatin1String(GearMime))) {
+                return false;  // Dateien, Materialien usw. wie bisher
+            }
+            if (type != QEvent::Drop || drop(e)) {
+                e->acceptProposedAction();
+            }
+            return true;
+        }
+
+    private:
+        std::function<bool(QDropEvent*)> drop;
+    };
+
+    /// Rad legen: at leer = eingerastet ans zuletzt gelegte, sonst dorthin (rastet ein, wenn es nah genug ist)
+    void add(int teeth, const std::string& at)
+    {
+        animate(false);
+        std::ostringstream call;
+        call << std::setprecision(17) << "_r = G.add(_d, " << teeth << ", module=" << module
+             << ", height=" << height->value().getValue() << (at.empty() ? "" : ", at=" + at) << ").Name";
+        doc->openTransaction("Add Gear");
+        const std::string name = gearsCall(doc, call.str());
+        doc->commitTransaction();
+        if (!name.empty()) {
+            driver = name;
+        }
+        if (overlay) {
+            overlay->refresh();
+        }
+        showStatus();
+    }
+    void layTrain()
+    {
+        animate(false);
+        std::ostringstream call;
+        call << std::setprecision(17) << "_s = G.parse_ratio(" << pyString(ratio->text()) << ")\n"
+             << "try:\n    _n, _r = G.lay_train(_d, _s, module=" << module << ", height=" << height->value().getValue()
+             << ", distance=" << distance->value().getValue() << " or None)\n"
+             << "    _r = json.dumps([_n, _r, False])\n"
+             << "except ValueError as e:\n    _r = json.dumps(['', str(e), True])";
+        doc->openTransaction("Lay Gears");
+        const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, call.str()))).array();
+        doc->commitTransaction();
+        if (r.size() != 3) {
+            return;
+        }
+        if (!r[0].toString().isEmpty()) {
+            driver = r[0].toString().toStdString();
+        }
+        if (overlay) {
+            overlay->refresh();
+        }
+        showStatus();
+        // was der Assistent gefunden hat (oder warum nicht) steht unter der Zusammenfassung
+        const QString said = r[2].toBool() ? T(r[1].toString()) : r[1].toString();
+        status->setText(r[2].toBool() ? said : status->text() + QStringLiteral("\n") + said);
+        status->setStyleSheet(r[2].toBool() ? QStringLiteral("color: %1;").arg(Gui::Shell::theme().red.name()) : QString());
+    }
+    static std::string pyString(const QString& text)
+    {
+        return "bytes.fromhex('" + text.toUtf8().toHex().toStdString() + "').decode()";
+    }
+    void animate(bool on)
+    {
+        if (on == timer->isActive()) {
+            return;
+        }
+        if (on) {
+            if (driver.empty() || gearsCall(doc, "_r = str(any(g.name == '" + driver + "' for g in G.gears(_d)))") != "True") {
+                driver = gearsCall(doc, "_g = G.gears(_d)\n_r = _g[0].name if _g else ''");
+            }
+            if (driver.empty()) {
+                turn->setChecked(false);
+                return;
+            }
+            doc->openTransaction("Turn Gears");
+            showSpeeds();
+            timer->start();
+        }
+        else {
+            timer->stop();
+            doc->commitTransaction();
+            if (overlay) {
+                overlay->speeds.clear();
+                overlay->refresh();
+            }
+        }
+        QSignalBlocker block(turn);
+        turn->setChecked(on);
+        turn->setText(on ? T("Stop") : T("Turn"));
+        showStatus();
+    }
+    void step()
+    {
+        std::ostringstream call;
+        call << "_r = str(G.step(_d, '" << driver << "', " << rpm->value() << ", 0.04))";
+        if (gearsCall(doc, call.str()) != "True") {
+            animate(false);
+            status->setText(T("The train jams: a loop turns against itself"));
+            return;
+        }
+        if (overlay) {
+            overlay->update();
+        }
+    }
+    void showSpeeds()
+    {
+        if (!overlay) {
+            return;
+        }
+        std::ostringstream call;
+        call << "_r = json.dumps(G.speeds(_d, '" << driver << "', " << rpm->value() << ")[0])";
+        const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, call.str()))).object();
+        overlay->speeds.clear();
+        for (auto it = o.begin(); it != o.end(); ++it) {
+            overlay->speeds[it.key().toStdString()] = it.value().toDouble();
+        }
+        overlay->update();
+    }
+    void showStatus()
+    {
+        const std::string text = driver.empty() ? std::string() : gearsCall(doc, "_r = G.summary(_d, '" + driver + "')");
+        status->setText(QString::fromStdString(text));
+        const bool jam = text.find("lemmt") != std::string::npos || text.find("jams") != std::string::npos;
+        status->setStyleSheet(jam ? QStringLiteral("color: %1;").arg(Gui::Shell::theme().red.name()) : QString());
+    }
+
+    App::Document* doc;
+    QPointer<QWidget> panel, viewport;
+    Gui::QuantitySpinBox* height;
+    QDoubleSpinBox* rpm;
+    QLineEdit* ratio;
+    Gui::QuantitySpinBox* distance;
+    QPushButton* turn;
+    QLabel* status;
+    QTimer *timer, *refreshTimer;
+    GearOverlay* overlay = nullptr;
+    GearDrop* dropFilter = nullptr;
+    double module = 1.0;
+    std::string driver;  ///< zuletzt angefasstes Rad: dreht beim Animieren
+};
+}  // namespace
+
+void startGearKit(App::Document* doc)
+{
+    Gui::Selection().clearSelection();
+    Gui::Control().showDialog(new TaskGearKit(doc));
+}
+
 /// B7: Gridfinity-Behälter aus einem Foto der Werkzeuge (DesignGridfinity): neues Design, Umrisse aller Teile, Taschen
 /// mit Spiel und Griffmulde, Maße in einer Notiz. Ohne Foto (Abbrechen im Dateidialog) passiert nichts
 class GridfinityCommand: public DesignCommand
@@ -6728,6 +7485,10 @@ void CreateDesignCommands()
                                      "Gear: spur gear with involute teeth; two gears mesh at a distance of module × "
                                      "(teeth 1 + teeth 2) / 2",
                                      "Part_Box", "", [](App::Document* doc) { startPrimitive(doc, 15); }));
+    mgr.addCommand(new DesignCommand("Design_GearKit", "Gears",
+                                     "Gears: drag gears into the view like building bricks. They snap into each other, "
+                                     "turn one and all linked gears turn with it",
+                                     "Design_GearKit", "", startGearKit));
     mgr.addCommand(new DesignCommand("Design_Hinge", "Hinge",
                                      "Hinge: prints in one piece and moves right off the bed, with the play from your "
                                      "printer profile",
