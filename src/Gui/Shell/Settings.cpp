@@ -5,6 +5,7 @@
 #include "TabletKeys.h"
 #include "Theme.h"
 
+#include <App/Document.h>
 #include <App/Application.h>
 #include <Base/Interpreter.h>
 #include <Gui/Application.h>
@@ -44,6 +45,8 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QRegularExpression>
+#include <QSpinBox>
 #include <QPushButton>
 #include <QSlider>
 #include <QTableWidget>
@@ -1607,6 +1610,77 @@ void Gui::Shell::showSettings()
         addRow(printCard, T(label), box);
         (*fields)[key] = box;
     }
+    // A1: Schätzung von Druckzeit und Gramm (DesignCost): Filament, Füllung und einmal mit dem eigenen Slicer abgleichen
+    auto filament = new QComboBox;
+    for (const char* m : {"PLA", "PETG", "ABS", "ASA", "TPU", "Nylon"}) {
+        filament->addItem(QString::fromLatin1(m));
+    }
+    filament->setCurrentText(QString::fromStdString(myParams()->GetASCII("EstimateMaterial", "PLA")));
+    QObject::connect(filament, &QComboBox::currentTextChanged, filament,
+                     [](const QString& m) { myParams()->SetASCII("EstimateMaterial", m.toStdString()); });
+    addRow(printCard, T("Filament"), filament);
+    auto infill = new QSpinBox;
+    infill->setRange(0, 100);
+    infill->setSingleStep(5);
+    infill->setSuffix(QStringLiteral(" %"));
+    infill->setValue(int(myParams()->GetFloat("EstimateInfill", 15)));
+    QObject::connect(infill, &QSpinBox::valueChanged, infill, [](int v) { myParams()->SetFloat("EstimateInfill", v); });
+    addRow(printCard, T("Infill"), infill);
+    auto match = new QPushButton(T("Match Your Slicer…"));
+    match->setObjectName(QStringLiteral("MatchSlicer"));
+    match->setAutoDefault(false);
+    match->setToolTip(T("Type what your slicer says for the open design; print time and grams follow your printer from then on"));
+    match->setEnabled(App::GetApplication().getActiveDocument() != nullptr);
+    QObject::connect(match, &QPushButton::clicked, &dlg, [&dlg] {
+        App::Document* doc = App::GetApplication().getActiveDocument();
+        if (!doc) {
+            return;
+        }
+        QDialog ask(&dlg);
+        ask.setWindowTitle(T("Match Your Slicer"));
+        auto lay = new QFormLayout(&ask);
+        lay->addRow(new QLabel(T("Slice this design in your slicer and type what it says.")));
+        auto time = new QLineEdit;
+        time->setObjectName(QStringLiteral("SlicerTime"));
+        time->setPlaceholderText(T("e.g. 2:14 or 2 h 14 min"));
+        auto grams = new QLineEdit;
+        grams->setObjectName(QStringLiteral("SlicerGrams"));
+        grams->setPlaceholderText(T("e.g. 38"));
+        lay->addRow(T("Print time"), time);
+        lay->addRow(T("Filament (g)"), grams);
+        auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Reset);
+        buttons->button(QDialogButtonBox::Reset)->setText(T("Reset"));
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &ask, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &ask, &QDialog::reject);
+        QObject::connect(buttons->button(QDialogButtonBox::Reset), &QPushButton::clicked, &ask, [&ask] {
+            Base::PyGILStateLocker lock;
+            Base::Interpreter().runString("import DesignCost\nDesignCost.reset()");
+            ask.reject();
+        });
+        lay->addRow(buttons);
+        if (ask.exec() != QDialog::Accepted) {
+            return;
+        }
+        // nur Ziffern, Doppelpunkt, Einheiten: der Text geht in einen Python-Aufruf
+        const auto clean = [](QString s) {
+            static const QRegularExpression bad(QStringLiteral("[^0-9:.,a-zA-Z ]"));
+            return s.remove(bad).toStdString();
+        };
+        const auto number = [](QString s) {
+            static const QRegularExpression bad(QStringLiteral("[^0-9.,]"));
+            return s.remove(bad).toStdString();
+        };
+        try {
+            Base::PyGILStateLocker lock;
+            Base::Interpreter().runString(("import FreeCAD as App, DesignCost\n_t = DesignCost.parse_time('" + clean(time->text())
+                                           + "') or 0\n_g = float('" + number(grams->text()) + "'.replace(',', '.') or 0)\n"
+                                           "DesignCost.calibrate(App.getDocument('" + doc->getName() + "'), _t, _g)").c_str());
+        }
+        catch (const Base::Exception& e) {
+            QMessageBox::warning(&dlg, T("Match Your Slicer"), QString::fromUtf8(e.what()));
+        }
+    });
+    addRow(printCard, T("Estimate"), match);
     general->addWidget(hint(T("Print the test piece once and click what fit. Fit, Thread and Print View use these values.")));
     general->addStretch();
 

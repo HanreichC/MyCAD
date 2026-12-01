@@ -253,6 +253,9 @@ Worth knowing:
 
 - **Threads for printing:** the play is added automatically, with a warning when the pitch is too fine.
 - **Export** as 3MF (colors, per face too, names), STL, STEP (with colors), DXF (sketches); resolution coarse/normal/fine.
+- **Print time and grams** below the browser (≈ 2 h 14 min · 38 g), following every change; hovering a timeline step
+  shows what it costs to print. Filament and infill in Settings › 3D Printing, Match Your Slicer… scales it to your
+  slicer once.
 - **Measure the Print** (PRINT): type or send from a USB caliper the diameters you measure on the printed part (same
   IDs as the workshop sheet). MyCAD fits a line through holes and shafts and draws print fits, printable threads and
   heat-set insert holes so they come out true; ISO fits stay as they are.

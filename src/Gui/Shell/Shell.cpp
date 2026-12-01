@@ -5732,7 +5732,23 @@ void rebuildTimeline()
         // Browser). ponytail: bei mehreren Körpern nur der erste (Vorauswahl kennt ein Objekt)
         const std::string hoverDoc = obj->getDocument()->getName();
         const std::string hoverBody = bodies.isEmpty() ? std::string() : bodies.front().toStdString();
-        btn->onHover = [box, dependents, hoverDoc, hoverBody](bool on) {
+        const std::string hoverObj = obj->getNameInDocument();
+        btn->onHover = [box, btn, dependents, hoverDoc, hoverBody, hoverObj](bool on) {
+            // A1: was der Schritt am Druck ändert, erst beim Überfahren gerechnet (Fläche und Volumen, wenige ms)
+            if (on && !btn->property("costShown").toBool()) {
+                btn->setProperty("costShown", true);
+                try {
+                    Base::PyGILStateLocker lock;
+                    const std::string delta = Base::Interpreter().runStringWithKey(
+                        ("import FreeCAD as App, DesignCost\n_d = App.getDocument('" + hoverDoc + "')\n_o = _d.getObject('"
+                         + hoverObj + "') if _d else None\n_r = DesignCost.delta_text(_o) if _o else ''").c_str(), "_r");
+                    if (!delta.empty()) {
+                        btn->setToolTip(btn->toolTip() + QStringLiteral("\n") + T("Print: %1").arg(QString::fromStdString(delta)));
+                    }
+                }
+                catch (const Base::Exception&) {
+                }
+            }
             if (!hoverBody.empty()) {
                 if (on) {
                     Selection().setPreselect(hoverDoc.c_str(), hoverBody.c_str(), "");
@@ -6558,7 +6574,59 @@ void Gui::Shell::install()
         });
         savedCheck->start(500);
         saved->hide();
-        auto foot = sidebarFooter(!frameless(), true, saved);  // rahmenlos steht die Startseite in den Fensterknöpfen
+        // A1: geschätzte Druckzeit und Gramm, neu nach jedem Sichern (immer gespeichert: zwei Sekunden nach einer
+        // Änderung), also nie während einer Neuberechnung; Klick öffnet den Abgleich mit dem Slicer in den Einstellungen
+        auto cost = new QLabel;
+        cost->setObjectName(QStringLiteral("PrintEstimate"));
+        setTextStyle(cost, Text::Caption);
+        cost->setToolTip(T("Estimated print time and filament for the visible bodies. Match it to your slicer once in Settings › 3D Printing."));
+        auto costCheck = new QTimer(cost);
+        // jede Neuberechnung macht die Anzeige fällig (auch bei einem nie gespeicherten Design); gerechnet wird im Takt
+        App::GetApplication().signalRecomputed.connect([guard = QPointer<QLabel>(cost)](const App::Document&) {
+            if (guard) {
+                guard->setProperty("dirty", true);
+            }
+        });
+        QObject::connect(costCheck, &QTimer::timeout, cost, [cost] {
+            Gui::Document* gdoc = Application::Instance->activeDocument();
+            App::Document* adoc = gdoc ? gdoc->getDocument() : nullptr;
+            const QString file = adoc ? QString::fromUtf8(adoc->FileName.getValue()) : QString();
+            // Schlüssel: Design + Stand auf der Platte + Einstellungen der Schätzung; gerechnet wird erst in Ruhe (gesichert)
+            const auto p = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
+            const QString key = !adoc ? QString()
+                : QStringLiteral("%1|%2|%3|%4|%5|%6")
+                      .arg(QString::fromLatin1(adoc->getName()),
+                           file.isEmpty() ? QString() : QString::number(QFileInfo(file).lastModified().toMSecsSinceEpoch()),
+                           QString::fromStdString(p->GetASCII("EstimateMaterial", "PLA")))
+                      .arg(p->GetFloat("EstimateInfill", 15))
+                      .arg(p->GetFloat("EstimateTimeK", 1))
+                      .arg(p->GetFloat("EstimateGramK", 1));
+            if ((key == cost->property("key").toString() && !cost->property("dirty").toBool())
+                || (adoc && (adoc->testStatus(App::Document::Recomputing) || (gdoc->isModified() && !file.isEmpty())))) {
+                return;
+            }
+            cost->setProperty("key", key);
+            cost->setProperty("dirty", false);
+            QString text;
+            if (adoc) {
+                try {
+                    Base::PyGILStateLocker lock;
+                    text = QString::fromStdString(Base::Interpreter().runStringWithKey(
+                        ("import FreeCAD as App, DesignCost\n_r = DesignCost.summary(App.getDocument('" + std::string(adoc->getName()) + "'))").c_str(), "_r"));
+                }
+                catch (const Base::Exception&) {
+                }
+            }
+            cost->setText(text);
+        });
+        costCheck->start(1000);
+        auto status = new QWidget;
+        auto statusLay = new QVBoxLayout(status);
+        statusLay->setContentsMargins(0, 0, 0, 0);
+        statusLay->setSpacing(0);
+        statusLay->addWidget(saved);
+        statusLay->addWidget(cost);
+        auto foot = sidebarFooter(!frameless(), true, status);  // rahmenlos steht die Startseite in den Fensterknöpfen
         foot->setContentsMargins(8, 0, 8, 0);
         sideLay->addWidget(foot);
         state.browser = new GlassPanel(side, Token::RadiusPanel);  // normales Glas wie MyPods' Seitenleiste: das Design scheint durch

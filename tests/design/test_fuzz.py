@@ -256,6 +256,18 @@ def output_problems(doc):
                 problems.append("measure the print: bad row %r" % (m,))
     except Exception as e:
         problems.append("measure the print failed: %s: %s" % (type(e).__name__, e))
+    try:  # A1 Druckzeit und Gramm: endlich, nicht negativ; je Schritt endlich
+        import math
+        import DesignCost
+        t, g = DesignCost.estimate(doc)
+        if not (math.isfinite(t) and math.isfinite(g) and t >= 0 and g >= 0):
+            problems.append("print estimate: %r, %r" % (t, g))
+        for o in Design.timeline(doc):
+            d = DesignCost.step_delta(o)
+            if d and not all(math.isfinite(v) for v in d):
+                problems.append("print estimate of step %s: %r" % (o.Name, d))
+    except Exception as e:
+        problems.append("print estimate failed: %s: %s" % (type(e).__name__, e))
     return problems
 
 

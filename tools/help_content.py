@@ -1479,6 +1479,23 @@ A("Design_PrinterTest", "inspect", "Design_PrinterTest", ("Printer Test", "Druck
          "Einstellungen › 3D-Druck › Testteil anlegen öffnet dasselbe Design.")],
   see=["Design_Fit", "Design_Thread", "Design_PrintView", "Design_Print", "Design_MeasurePrint"])
 
+A("print_estimate", "inspect", "Design_PrintView", ("Print Time and Grams", "Druckzeit und Gramm"),
+  (["print time", "grams", "filament", "cost", "estimate", "how long", "weight", "slicer"],
+   ["Druckzeit", "Gramm", "Filament", "Kosten", "Schätzung", "wie lange", "Gewicht", "Slicer"]),
+  ("Below the browser MyCAD shows how long the visible bodies print and how much filament they need, for example ≈ 2 h 14 min · 38 g. It follows every change. Hover a step in the timeline and it says what that step costs: Fillet: ≈ +4 min, +2 g.",
+   "Unter dem Browser zeigt MyCAD, wie lange die sichtbaren Körper drucken und wie viel Filament sie brauchen, zum Beispiel ≈ 2 h 14 min · 38 g. Die Anzeige folgt jeder Änderung. Fährst du über einen Schritt in der Zeitleiste, sagt er, was er kostet: Abrundung: ≈ +4 min, +2 g."),
+  [("Make or open a design. The estimate appears below the browser, next to Saved.",
+    "Erstelle oder öffne ein Design. Die Schätzung erscheint unter dem Browser, neben Gesichert."),
+   ("Set your filament and infill once in Settings › 3D Printing.",
+    "Stell dein Filament und die Füllung einmal unter Einstellungen › 3D-Druck ein."),
+   ("To make it match your printer: slice one design in your slicer, then click Match Your Slicer… in the same place and type the time and grams the slicer shows. From then on the numbers follow your printer.",
+    "Damit sie zu deinem Drucker passt: Slice ein Design in deinem Slicer, klicke an derselben Stelle auf Mit Slicer abgleichen … und trag Zeit und Gramm ein, die der Slicer zeigt. Ab dann folgen die Zahlen deinem Drucker.")],
+  tips=[("It is an estimate from walls, top and bottom layers and infill, made in milliseconds, which is why it can follow every step. A hole often costs a little more filament, not less: its wall is printed all around, just like in the slicer.",
+         "Es ist eine Schätzung aus Wänden, Deckel- und Bodenschichten und Füllung, in Millisekunden gerechnet, darum kann sie jedem Schritt folgen. Ein Loch kostet oft etwas mehr Filament, nicht weniger: Seine Wand wird ringsum gedruckt, genau wie im Slicer."),
+        ("Standard parts and the screws of Screw Here are bought, so they don't count.",
+         "Normteile und die Schrauben von Schraube hier werden gekauft und zählen nicht mit.")],
+  see=["Design_PrintView", "Design_Print", "Design_PrinterTest"])
+
 A("Design_MeasurePrint", "inspect", "Design_MeasurePrint", ("Measure the Print", "Nachmessen"),
   (["measure the print", "caliper", "hole too small", "shrinkage", "compensation", "calibrate holes", "printer profile", "tolerance"],
    ["Nachmessen", "Messschieber", "Loch zu klein", "Schrumpf", "Ausgleich", "Bohrungen kalibrieren", "Druckerprofil", "Toleranz"]),

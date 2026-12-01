@@ -6535,6 +6535,69 @@
    ]
   },
   {
+   "id": "print_estimate",
+   "group": "inspect",
+   "icon": "Design_PrintView",
+   "commands": [],
+   "title": {
+    "en": "Print Time and Grams",
+    "de": "Druckzeit und Gramm"
+   },
+   "keywords": {
+    "en": [
+     "print time",
+     "grams",
+     "filament",
+     "cost",
+     "estimate",
+     "how long",
+     "weight",
+     "slicer"
+    ],
+    "de": [
+     "Druckzeit",
+     "Gramm",
+     "Filament",
+     "Kosten",
+     "Schätzung",
+     "wie lange",
+     "Gewicht",
+     "Slicer"
+    ]
+   },
+   "summary": {
+    "en": "Below the browser MyCAD shows how long the visible bodies print and how much filament they need, for example ≈ 2 h 14 min · 38 g. It follows every change. Hover a step in the timeline and it says what that step costs: Fillet: ≈ +4 min, +2 g.",
+    "de": "Unter dem Browser zeigt MyCAD, wie lange die sichtbaren Körper drucken und wie viel Filament sie brauchen, zum Beispiel ≈ 2 h 14 min · 38 g. Die Anzeige folgt jeder Änderung. Fährst du über einen Schritt in der Zeitleiste, sagt er, was er kostet: Abrundung: ≈ +4 min, +2 g."
+   },
+   "steps": {
+    "en": [
+     "Make or open a design. The estimate appears below the browser, next to Saved.",
+     "Set your filament and infill once in Settings › 3D Printing.",
+     "To make it match your printer: slice one design in your slicer, then click Match Your Slicer… in the same place and type the time and grams the slicer shows. From then on the numbers follow your printer."
+    ],
+    "de": [
+     "Erstelle oder öffne ein Design. Die Schätzung erscheint unter dem Browser, neben Gesichert.",
+     "Stell dein Filament und die Füllung einmal unter Einstellungen › 3D-Druck ein.",
+     "Damit sie zu deinem Drucker passt: Slice ein Design in deinem Slicer, klicke an derselben Stelle auf Mit Slicer abgleichen … und trag Zeit und Gramm ein, die der Slicer zeigt. Ab dann folgen die Zahlen deinem Drucker."
+    ]
+   },
+   "see": [
+    "Design_PrintView",
+    "Design_Print",
+    "Design_PrinterTest"
+   ],
+   "tips": {
+    "en": [
+     "It is an estimate from walls, top and bottom layers and infill, made in milliseconds, which is why it can follow every step. A hole often costs a little more filament, not less: its wall is printed all around, just like in the slicer.",
+     "Standard parts and the screws of Screw Here are bought, so they don't count."
+    ],
+    "de": [
+     "Es ist eine Schätzung aus Wänden, Deckel- und Bodenschichten und Füllung, in Millisekunden gerechnet, darum kann sie jedem Schritt folgen. Ein Loch kostet oft etwas mehr Filament, nicht weniger: Seine Wand wird ringsum gedruckt, genau wie im Slicer.",
+     "Normteile und die Schrauben von Schraube hier werden gekauft und zählen nicht mit."
+    ]
+   }
+  },
+  {
    "id": "Design_MeasurePrint",
    "group": "inspect",
    "icon": "Design_MeasurePrint",

@@ -79,6 +79,8 @@ Every step goes into the **Timeline**. Go back, change a dimension, and the rest
 
 How much play is right depends on your printer, so measure it once. **Printer Test** opens a fit plate with eight holes, each a little looser than the last, a pin, and a plate with overhangs from 30 to 70° and walls from 0.4 to 1.2 mm. Print it, push the pin in, look at the overhangs, then click in Settings › 3D Printing what fit. From then on every fit, printable thread and the Print View use your printer's numbers.
 
+**Print time and grams, while you design.** Below the browser MyCAD shows how long the visible bodies print and how much filament they take (≈ 2 h 14 min · 38 g), and it follows every change. Hover a step in the timeline to see what it costs (Fillet: ≈ +4 min, +2 g). Match it to your slicer once in Settings › 3D Printing and it follows your printer.
+
 Most printers make holes a little too small and shafts a little too big. **Measure the Print** lists the round sizes of your part with the same IDs as the workshop sheet; measure them with a caliper and type what you get (a USB caliper can send them, Enter jumps to the next row). MyCAD learns by how much your printer misses, larger holes losing more than small ones, and from then on draws print fits, printable threads and holes for heat-set inserts so they come out true.
 
 <br>
@@ -279,7 +281,7 @@ The start page lists your recent designs and everything in your project folder, 
 
 MyCAD is young and grows fast. This is what comes next, roughly in this order (details in the [roadmap](docs/PLAN.md)):
 
-- **Know what it costs while you design.** Print time and grams for every step, a check that your part stands and holds, and a gallery of variants side by side.
+- **Know what it costs while you design.** A check that your part stands and holds, and a gallery of variants side by side.
 - **Gridfinity from a photo**, mechanisms drawn as stick figures, flexures, design rules in your note, stamps, laser and CNC checks.
 - **Flathub**, so MyCAD installs on any Linux.
 
