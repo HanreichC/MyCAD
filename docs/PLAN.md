@@ -12,6 +12,8 @@ Es arbeitet wie **Fusion 360** und sieht aus wie eine **native Apple-App mit Liq
 Alles andere (FEM, CAM, BIM, TechDraw, Animation, Rendering, Elektronik …) lassen wir weg.
 Seit Phase 12 (4.6): **„Das Fusion für Linux. Lokal, ohne Abo, gemacht für den 3D-Druck.“** Zeichnungen kommen als
 Werkstattblatt ohne eigene Werkbank, Meshes (STL/3MF/OBJ) als Eingang.
+Seit Phase 15 (4.9): **„Die Schleife schließen“**: Kosten, Zweck und echte Welt gehören ins CAD. Eine Belastungs-Ampel als
+Prüfung (ohne Simulations-Arbeitsbereich), Prüfungen auch für Harz, Laser und CNC (ohne CAM).
 
 ### Feste Entscheidungen
 
@@ -752,6 +754,103 @@ Realistische Materialien ~2 ms, Achsenkreuz ~1,7 ms je Bild. Spürbare Hänger k
   (2) Skizzen/Ebenen auf Körperflächen über die Lage wiederfinden (Ebene + größte Überdeckung), nicht über die
   Flächennummer; die Reparatur am 25.11. hat das per Skript getan (Skizze001–004, Ebene). (3) Überlegen: wie Fusion
   jeden scheiternden Schritt überspringen (Warnung, Körper durchreichen), statt dass ein Fehler alles danach anhält.
+
+### 4.9 Phase 15: Die Schleife schließen (beschlossen 2026-12-01)
+
+**Anlass:** Die Lücken aus `docs/ANALYSE.md` sind bis auf das Werkstattblatt (12.5) und das Einreichen bei Flathub zu.
+Noch mehr Werkzeuge heben MyCAD nicht mehr ab. Jedes große CAD arbeitet in derselben Schleife (Skizze → Feature →
+Export) und ist an drei Stellen blind: **was eine Entscheidung kostet** (Druckzeit, Gramm, ob es hält: das sagt erst der
+Slicer oder der Bruch), **wozu das Teil da ist** (Halter für X, Mechanismus, Regeln) und **die echte Welt**
+(Messschieber, Handy, gedrucktes Teil). Phase 15 schließt diese Schleife. Alles bleibt deterministisch, ohne KI
+(Entscheidung vom 2026-11-23).
+
+**Mit Christopher abgestimmt (2026-12-01):** A, B, C, D und E ganz übernehmen, **ohne B6** („Halter dafür / Gehäuse
+drumherum“, gestrichen); dazu F (Zahnräder vollständig). Arbeitsweise wie bisher: ein Punkt nach dem anderen, je Tests
+(C/H/G), Hilfe EN/DE, README, Wiki, ein Commit; Status hier nachtragen; neue Oberfläche durch MyStyle § 14.
+
+**Änderungen an der Vision (1.):** Eine **Belastungs-Ampel** (A2) kommt als Prüfung wie die Druckansicht, ohne
+Simulations-Arbeitsbereich, ohne Netz-Einstellungen, ohne Lastfall-Dialog. **Fertigungsart** (E17) erweitert die Prüfungen
+auf Harz, Laser und CNC; CAM (Werkzeugwege) bleibt weiter bewusst draußen. Weiter bewusst nicht: Flächen/T-Splines, Blech,
+Rendering-Workspace, Cloud-Zusammenarbeit, Windows/macOS, KI.
+
+**Reihenfolge** (Nutzen gegen Aufwand, Abhängigkeiten): vorher 12.5 Werkstattblatt (letzte Lücke der Analyse) →
+C12 → A1 → B7 → A4 + B10 + A3 (als Paket „Die Notiz rechnet rückwärts“) → F → A5 → C14 → B9 → E17 → D16 → C13 → B11 →
+B8 → D15 → A2 (größter Brocken zuletzt, wenn der Rest steht).
+
+#### A. Konsequenzen sofort sehen
+
+| Nr. | Feature | Kern | Aufwand | Status |
+|---|---|---|---|---|
+| A1 | Druckzeit und Gramm live | Im Hintergrund schneidet der gefundene Slicer per Kommandozeile (PrusaSlicer `--export-gcode`, Zeit und `filament used [g]` stehen als Kommentar im G-Code; OrcaSlicer `--slice`, Ergebnis ist ein `.gcode.3mf`, Kommentare darin erst an einer Probe prüfen) mit dem Profil aus den Einstellungen. Anzeige unten rechts („2 h 14 min · 38 g“), je Timeline-Schritt der Unterschied beim Überfahren („Rundung: +4 min, +2 g“). Ohne Slicer eine Schätzung aus Volumen, Hülle und Füllung (deutlich als „≈“). Läuft nur in Ruhe (nach dem Speichern, wie die Versionen), nie während einer Neuberechnung; ein neuer Lauf bricht den alten ab | M | offen |
+| A2 | „Hält das?“ (Belastungs-Ampel) | Pfeil auf eine Fläche ziehen, Last eintippen („5 kg“, „50 N“), feste Flächen anklicken (Schraublöcher als Vorschlag). Ein grober linear-elastischer Voxel-Löser (CPU, alle Kerne, Sekunden) färbt das Teil als Ampel nach Sicherheitsfaktor, keine MPa-Zahlen als Hauptaussage. Schichtbewusst: quer zu den Schichten zählt nur ein Bruchteil der Festigkeit (Literatur: ein FDM-Versuch ~55 %; Faktor je Werkstoff in den Einstellungen, vorsichtig voreingestellt). „Druckrichtung vorschlagen“ bezieht Lasten ein. Ehrlich beschriftet als Abschätzung | L–XL | offen |
+| A3 | Kippt es? | Aus Schwerpunkt (gibt es, L9) und Auflagepolygon (konvexe Hülle der Flächen auf der Standfläche): steht/kippt, Kippwinkel je Richtung, Pfeil zur schwächsten Seite. Standfläche = Druckunterseite oder gewählte Fläche | S | offen |
+| A4 | Zielwert-Suche | In der Notiz: `Wand = ? bis Masse = 80 g` (auch Volumen, Abstand, Winkel eines Gelenks, Druckzeit aus A1). Bisektion/Sekante über den einen Parameter in seinen Grenzen, jede Probe in einer Transaktion, die zurückgerollt wird; Ergebnis als Wert in der Zeile, Enter übernimmt. Kein Treffer → sagt, wie nah es kommt | S–M | offen |
+| A5 | Varianten-Galerie | Ein Parameter in 4–6 Stufen (oder die Spalten einer Konfiguration) als Vorschaubilder nebeneinander, je mit Masse, Gramm/Zeit (A1) und Ampel (Druckansicht). Klick übernimmt den Wert. Bilder offscreen wie die Vorschau der Startseite | M | offen |
+
+#### B. Vom Zweck her konstruieren
+
+| Nr. | Feature | Kern | Aufwand | Status |
+|---|---|---|---|---|
+| B6 | ~~„Halter dafür“ / „Gehäuse drumherum“~~ | gestrichen 2026-12-01 (Christopher) | – | gestrichen |
+| B7 | Gridfinity-Einsatz aus dem Foto | Werkzeug auf A4 fotografieren (Foto zu Skizze, 11.9) → Gridfinity-Behälter nach Standard (42-mm-Raster, 7-mm-Höhen-Einheit, Fuß mit Profil, optional Magnetlöcher 6×2) mit Aussparung in Werkzeugform, Spiel aus dem Druckerprofil, Griffmulden zum Herausnehmen. Größe in Rastern aus dem Umriss vorgeschlagen. Als Vorlage mit Notiz-Parametern (12.11), bleibt voll editierbar (der Unterschied zu Tracefinity/Tooltrace). Mehrere Werkzeuge auf einem Foto = mehrere Aussparungen | S–M | offen |
+| B8 | Mechanismus als Strichmännchen | In einer Skizze Glieder (Linien) und Drehpunkte (Punkte) zeichnen, „Bewegen“ zieht am Glied (Skizzen-Löser), Bahnkurven eines Punkts sichtbar. „Fleisch dran“ macht daraus Komponenten: Glieder als Stäbe mit Breite/Dicke, Drehpunkte als druckbare Gelenke (Print-in-Place aus dem Scharnier, Spiel aus dem Profil), Joints gleich mit; Animieren mit Kollision (L6) | L | offen |
+| B9 | Biegegelenke (nachgiebig) | Filmscharnier und Festkörpergelenk als Schritt mit Dehnungsprüfung wie der Schnapphaken (zulässige Dehnung je Werkstoff, PP/PETG/TPU/PLA); für den Laser Biegeschnitte (Kerf-Muster) in eine Platte, Biegeradius → Musterlänge | M | offen |
+| B10 | Prüfregeln in der Notiz | Zeilen `Regel: Wand ≥ 1,6 mm`, `Regel: nur M3, M4`, `Regel: passt in 180 × 180 × 100`, `Regel: Masse ≤ 120 g`, `Regel: Überhang ≤ 50°`. Geprüft nach jeder Neuberechnung über vorhandene Funktionen (printCheck, Bohrungen, Hülle, Masse); Verstoß = Schritt mit Warnung im Fehlermodell (10.2), „Warum ist das rot?“ nennt die Regel. Parser header-only, im C-Check geprüft | S–M | offen |
+| B11 | Stempel | Eine Timeline-Gruppe (Schraubdom mit Rundungen, Deckelrand, Lüftungsgitter) als Stempel speichern; auf eine Fläche ziehen setzt die Schritte dort neu ein, Maße als Parameter des Stempels. Bibliothek wie die eigenen Teile (12.7). Schwer: Bezüge auf die neue Fläche umhängen (Skizzen-Anheftung an die Zielfläche, Kanten über ConceptKey); erst Stempel, deren Schritte nur an einer Fläche hängen | M–L | offen |
+
+#### C. Die echte Welt als Ein- und Ausgabe
+
+| Nr. | Feature | Kern | Aufwand | Status |
+|---|---|---|---|---|
+| C12 | Nachmessen-Schleife | Nach dem Druck listet „Nachmessen“ (Kategorie Drucken) die kritischen Maße: Bohrungen, Passungen, Gewinde, Außenmaße, je mit Soll. Ist-Wert eintippen oder mit dem Messschieber senden (USB-Messschieber melden sich als Tastatur und tippen den Wert ins Feld, kein Treiber); Feld springt weiter wie Tab bei Maßen (11.1). MyCAD rechnet daraus die Korrektur je Durchmesser (Ausgleichsgerade über alle Messungen, getrennt innen/außen) und speichert sie im Druckerprofil; Passung, Bohrung, Gewinde, Einschmelzmutter nehmen sie. Das ist der „Lochschrumpf“, der in 12.4 noch fehlte. Je Messung sichtbar, wie viel sie verschoben hat; Zurücksetzen | M | offen |
+| C13 | Handy als Kamera und AR-Fenster | „Handy verbinden“ zeigt einen QR-Code; das Handy öffnet eine kleine lokale Seite (nur im eigenen Netz, Port nur solange offen, Einmal-Schlüssel im Link). (1) Foto aufnehmen → landet direkt in Foto zu Skizze. (2) „Auf den Tisch stellen“: Modell als glTF (Android Scene Viewer) bzw. USDZ (iOS AR Quick Look) in 1:1. Beide verlangen meist HTTPS: selbst signiertes Zertifikat, einmal auf dem Handy bestätigen, Hilfe erklärt es. Flatpak: Netzwerk-Recht prüfen | M | offen |
+| C14 | Größenvergleich | Bezugsobjekte neben das Modell stellen: Hand, AA-Batterie, Handy, 1-€-Münze, Kreditkarte, Zollstock. Halbtransparent, nicht im Export, nicht in der Stückliste | S | offen |
+
+#### D. Teilen ohne Cloud
+
+| Nr. | Feature | Kern | Aufwand | Status |
+|---|---|---|---|---|
+| D15 | Review-Datei | Export „Zum Ansehen senden“: eine einzige HTML-Datei (Modell eingebettet, Betrachter eingebettet, läuft offline in jedem Browser): drehen, messen, mit dem Rotstift draufschreiben und Notizen an Flächen hängen; „Speichern“ legt die Anmerkungen in dieselbe Datei. Zurück in MyCAD gezogen werden sie zu Rotstift-Karten (10.8) an den richtigen Flächen. Keine Cloud, kein Konto | L | offen |
+| D16 | Veröffentlichen-Paket | Ein Klick → Ordner/ZIP für Printables/MakerWorld: je Teil ein 3MF in Druckrichtung (12.8), Stückliste mit Normteilen (12.7), Titelbilder im Studiolicht (Hell und Dunkel), Explosionsansicht und Montageschritte aus Komponenten und Joints als Bilder, Druckzeit/Gramm je Teil (A1), Konfigurationen als eigene Dateien | M | offen |
+
+#### E. Mehr als FDM
+
+| Nr. | Feature | Kern | Aufwand | Status |
+|---|---|---|---|---|
+| E17 | Fertigungsart umschalten | Einstellung je Design: FDM (wie heute) · Harz · Laser · CNC. Die Druckansicht wird „Fertigungsansicht“ und prüft je Art. **Harz:** Hohlräume ohne Ablauf, dünne Wände. **CNC (3-Achs):** Innenecken kleiner als der Werkzeugradius, Hinterschnitte von oben, zu tiefe Taschen (Länge/Durchmesser); Reparatur per Klick: Innenradius oder Dogbone. **Laser:** Teil muss aus Platten bestehen; Kerf-Ausgleich beim DXF-Export; Fingerzinken an Plattenstößen eines Kastens; gestapelte und gesteckte Scheiben aus einem Körper (Ersatz für Autodesks eingestellten „Slicer for Fusion 360“), Teile flach aufs Blatt gelegt. Eine Art nach der anderen: CNC, dann Laser, dann Harz | M je Art | offen |
+
+#### F. Zahnräder vollständig: erzeugen, koppeln, drehen sehen, rechnen
+
+**Bestand (geprüft 2026-12-01):** „Gear“ (`spurGear` in Features.cpp) baut ein Stirnrad außen mit Evolventen-Flanken:
+Modul, Zähne, Eingriffswinkel, Bohrung, Drehung, Profilverschiebung, Spiel (aus dem Druckerprofil); zwei Räder kämmen
+im Abstand m·(z1+z2)/2. Grenzen: ohne Fußrundung, Unterschnitt unter 17 Zähnen (20°) nicht modelliert (`ponytail`).
+**Kein Rad dreht ein anderes:** Joints kennen keine Kopplung, Animieren dreht nur das eine Gelenk.
+**Schon im Baum, ungenutzt:** OndselSolver hat `ASMTGearJoint` (Radius I/J, also auch Innenrad und Riemen),
+`ASMTRackPinionJoint` (Teilkreisradius), `ASMTScrewJoint` und Antriebe (`ASMTRotationalMotion`); MyCADs
+`AssemblySolver.cpp` nutzt nur Fest, Dreh, Schiebe, Zylinder, Planar, Kugel. FreeCADs `fcgear` (Innenverzahnung,
+Fußrundung) liegt unter `src/Mod/PartDesign/` als Referenz.
+
+**Markt (Recherche 2026-12-01):** Fusion hat keinen eingebauten Zahnrad-Generator (seit Jahren gewünscht; Add-ins, teils
+kostenpflichtig: Helical Gear Generator, JT Bevel Gears vom Juni 2026), Kopplung über Motion Link. Onshape koppelt über
+Gear, Rack-and-Pinion und Screw Relation (Verhältnis von Hand, Lage ab „Null“ der Mates springt gern), Räder per
+FeatureScript. FreeCAD hat Gears- und Belt-Joint im Assembly, Räder über das Add-on FCGear (Kegel, Schnecke, Zykloide,
+Kronenrad, Zahnriemen). **Niemand verbindet Erzeugen, Koppeln, Rechnen und Drucken in einem Werkzeug.** Maker-Wissen
+zum Drucken: gleiches Modul und gleicher Eingriffswinkel, Spiel ~0,15–0,2 mm, Nylon > PLA für Zähne, Pfeilverzahnung
+ohne Axialschub beliebt, wenige Zähne nur mit Profilverschiebung.
+
+**Reihenfolge in F:** F1 → F2 → F6 → F3 (Schräg/Pfeil, Zahnstange, Innen, GT2 zuerst; Kegel, Schnecke danach) → F4 →
+F7 → F8 → F5. Ohne F1 bleibt alles andere stumm.
+
+| Nr. | Feature | Kern | Aufwand | Status |
+|---|---|---|---|---|
+| F1 | Kopplung: Räder drehen sich gegenseitig | Neue Joint-Beziehung „Gear“ zwischen zwei Drehgelenken (gegenläufig, Verhältnis z2/z1), „Rack“ zwischen Dreh- und Schiebegelenk (Weg je Umdrehung = π·m·z), „Belt“ (gleichläufig, Riemen/Kette), „Screw“ (Weg je Umdrehung = Steigung). Enthalten beide Komponenten Zahnräder, kommt das Verhältnis aus den Zähnen und die Phase (Zahn in Lücke) wird beim Anlegen ausgerichtet, sonst Zahl eintippen. Drehen oder Animieren eines Rads dreht die ganze Kette. Offene Ketten über `Joint::motion`, geschlossene (Planetengetriebe mit Steg, F4) über OndselSolver (`ASMTGearJoint`, `ASMTRackPinionJoint`, `ASMTScrewJoint`). Legt man ein Rad an ein anderes (Abstand = Achsabstand), schlägt MyCAD die Kopplung vor | M | offen |
+| F2 | Getriebe-Assistent | Eingabe: Übersetzung („1:3,5“), Achsabstand oder Bauraum, Modul (oder „Last“, dann aus F7). Vorschlag ganzzahliger Zähnezahlen, die die Übersetzung am besten treffen, ohne Unterschnitt (sonst mit Profilverschiebung x = (17 − z)/17), auf den Achsabstand gebracht über Profilverschiebung; über ~1:6 zweistufig mit Zwischenwelle. Legt Räder als Komponenten mit Drehgelenken und Kopplung (F1) an. Anzeige: wirkliche Übersetzung, Achsabstand, Überdeckungsgrad (Warnung unter 1,2), Unterschnitt, spitze Köpfe. Rechenkern header-only (`Gears.h`), im C-Check geprüft | M | offen |
+| F3 | Alle gängigen Verzahnungen | Weitere Typen neben dem Stirnrad: **Schrägrad** (Schrägungswinkel, links/rechts, Gegenrad gegenläufig) und **Pfeilrad** (zwei Schrägräder gespiegelt, druckbar ohne Axialschub), **Zahnstange**, **Innenzahnrad/Hohlrad**, **GT2/HTD-Riemenscheibe** (Zähne, Bordscheiben, Riemenlänge aus Achsabstand), **Kegelrad** (Achswinkel, Paar aus Übersetzung), **Schnecke und Schneckenrad** (Gangzahl, selbsthemmend ja/nein angezeigt). Dazu für alle: Fußrundung und echter Unterschnitt (Trochoide) statt `ponytail`, Kopfkantenfase für den Druck. Jeder Typ kennt seine Kopplung aus F1 | L (je Typ S–M) | offen |
+| F4 | Planetengetriebe | Ein Schritt mit Sonne, Planeten, Hohlrad, Steg als Komponenten. Prüft die Bedingungen (z_Hohl = z_Sonne + 2·z_Planet, (z_Sonne + z_Hohl)/Planetenzahl ganzzahlig, Planeten berühren sich nicht) und schlägt die nächste passende Kombination vor; Übersetzung je festgehaltenem Glied (Hohlrad, Steg oder Sonne). Kopplungen automatisch (geschlossene Kette → OndselSolver). Variante Print-in-Place mit Pfeilverzahnung und Spiel aus dem Profil („Gear Bearing“, druckt in einem Stück und dreht) | M | offen |
+| F5 | Zykloidgetriebe | Kurvenscheibe (Zykloide aus Bolzenzahl, Exzentrizität, Bolzen-Ø), Bolzenring, Exzenterwelle, Abtriebsbolzen; Übersetzung = Bolzenzahl − 1, animierbar mit F1. In der Robotik-Maker-Szene beliebt (wenig Spiel, hohe Untersetzung) | M | offen |
+| F6 | Drehverhalten sehen | Beim Animieren: Drehzahl am Antrieb eintippen („120 U/min“) → an jedem Rad Drehzahl und Drehrichtung (Pfeil an der Achse), mit Antriebsmoment auch Drehmoment je Welle (Wirkungsgrad je Stufe einstellbar). Zahnkollision beim Drehen über die vorhandene Kollisionsprüfung (L6) in feinen Schritten (ein Zahn = mehrere Prüfungen): klemmt es, steht der Zahn rot und die Animation hält dort. Verdrehflankenspiel in Grad am Abtrieb gemessen. Ehrlich: kinematisch und statisch, kein Dynamik-Löser (keine Trägheit, keine Reibungsverluste außer dem Wirkungsgrad) | M | offen |
+| F7 | Hält der Zahn? | Zahnfußspannung nach Lewis (σ = F_t / (b · m · Y), Formfaktor Y aus der Zähnezahl) mit Werkstoffwerten für PLA, PETG, Nylon, POM, Stahl, Messing; Ampel nach Sicherheitsfaktor an jedem Rad; Vorschlag „Modul 1,5 oder Breite 12 mm hält“. Druckhinweis: Rad liegend drucken (Schichten quer zur Zahnfußbelastung schwächer, siehe A2). Später kann A2 ein Rad als Bauteil prüfen | S–M | offen |
+| F8 | Zahnräder überall bekannt | Werkstattblatt (12.5): Verzahnungstabelle (Modul, z, α, x, β, Teilkreis, Kopfkreis, Achsabstand, **Zahnweite W_k über k Zähne**). Nachmessen (C12): W_k mit dem Messschieber prüfen, die Abweichung geht ins Druckerprofil. Stückliste: Riemen mit Länge. Strg+K-Sätze (DE/EN): „Zahnrad 20 Zähne Modul 1“, „Übersetzung 1:4 auf 40 mm Achsabstand“, „Planetengetriebe 1:5“. Werte als Notiz-Parameter, Konfigurationen schalten Zähnezahlen um | S | offen |
 
 ### 4.3 Frühere Phasen (Archiv)
 
