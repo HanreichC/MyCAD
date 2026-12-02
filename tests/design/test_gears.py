@@ -185,7 +185,7 @@ class RackAndRing(DesignTest):
         f = feature(self.doc, "Design::Primitive", Type="Gear Rack", Module=1, Teeth=10, Height=6, Back=3)
         b = new_body(f)
         self.doc.recompute()
-        bb = b.Shape.BoundBox
+        bb = b.Shape.optimalBoundingBox()  # die grobe Box umschließt die Kontrollpunkte der Gewindefläche
         self.assertTrue(b.Shape.isValid())
         self.assertAlmostEqual(bb.XLength, 10 * math.pi, places=6)
         self.assertAlmostEqual(bb.YMin, -4.25, places=6)  # Fuß 1,25 m, Rücken 3
@@ -288,6 +288,22 @@ class Helical(DesignTest):
                 self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 8, places=4)
                 # verdrillt bleibt das Volumen gleich (die Zahnstange schert nur)
                 self.assertAlmostEqual(b.Shape.Volume, bp.Shape.Volume, delta=bp.Shape.Volume * 0.01, msg=(kind, herring))
+
+    def test_tip_chamfer(self):
+        """F3e: Köpfe oben und unten 45° angefast, damit der erste Layer (Elefantenfuß) nicht klemmt"""
+        f = feature(self.doc, "Design::Primitive", Type="Spur Gear", Module=1, Teeth=20, Height=6, TipChamfer=0.3)
+        b = new_body(f)
+        plain = feature(self.doc, "Design::Primitive", Type="Spur Gear", Module=1, Teeth=20, Height=6)
+        bp = new_body(plain)
+        self.doc.recompute()
+        self.assertTrue(b.Shape.isValid())
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 6, places=6)
+        self.assertLess(b.Shape.Volume, bp.Shape.Volume)
+        low = max(v.Point.Length for w in b.Shape.slice(V(0, 0, 1), 0.001) for v in w.Vertexes)
+        self.assertLess(low, 11 - 0.3 + 0.01)  # unten reicht der Kopf nur bis ra − Fase
+        f.TipChamfer = 3.5  # größer als die halbe Dicke
+        self.doc.recompute()
+        self.assertIn("Invalid", f.State)
 
     def test_two_helical_gears_snap_with_opposite_hands(self):
         a = G.add(self.doc, 20, height=8, helix=20, de=False)
@@ -472,6 +488,223 @@ class Everywhere(DesignTest):
         teeth = round(G.belt_length(by_name(self.doc, a.Name), by_name(self.doc, b.Name)) / G.GT2)
         parts = Design.partsList(self.doc)
         self.assertEqual(parts.get("GT2 belt closed 6 mm, %d teeth (%d mm)" % (teeth, 2 * teeth)), 1, parts)
+
+
+class Bevel(DesignTest):
+    """F3d: Kegelradpaar im rechten Winkel, gemeinsame Spitze, dreht richtig herum und bleibt Zahn in Lücke"""
+
+    def test_shape(self):
+        f = feature(self.doc, "Design::Primitive", Type="Bevel Gear", Module=1, Teeth=20, PitchAngle=45, Height=5, Bore=4)
+        b = new_body(f)
+        self.doc.recompute()
+        self.assertNotIn("Invalid", f.State)
+        self.assertTrue(b.Shape.isValid())
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 5 * math.cos(math.radians(45)), places=4)
+        self.assertAlmostEqual(b.Shape.BoundBox.ZMin, 0, places=6)
+        f.Height = 9  # mehr als die halbe Kegellänge (14,1 / 2)
+        self.doc.recompute()
+        self.assertIn("Invalid", f.State)
+
+    def test_pair_turns_at_a_right_angle(self):
+        name, text = G.lay_bevel(self.doc, 0.8, de=False)
+        self.assertEqual(text, "Bevel pair 1 : 1.25 · 20 and 25 teeth, 90°")
+        a, b = sorted([g for g in G.gears(self.doc) if g.kind == "bevel"], key=lambda g: g.z)
+        self.assertAlmostEqual(abs(a.axis.dot(b.axis)), 0, places=9)
+        self.assertTrue(G.meshes(a, b))
+        self.assertAlmostEqual(G.phase_error(a, b), 0, places=6)
+        self.assertLess(shape(a).common(shape(b)).Volume, 0.05)
+        ratio, jam = G.train(G.gears(self.doc), a)
+        self.assertFalse(jam)
+        self.assertAlmostEqual(abs(ratio[b.name]), 0.8, places=9)
+        self.assertTrue(G.turn(self.doc, a.name, 25))
+        a2, b2 = (by_name(self.doc, g.name) for g in (a, b))
+        self.assertAlmostEqual(G.phase_error(a2, b2), 0, places=6)
+        self.assertLess(shape(a2).common(shape(b2)).Volume, 0.05)
+        self.assertEqual(G.interference(self.doc, a.name), [])
+        with self.assertRaises(ValueError):
+            G.place(self.doc, a.name, V(50, 0, 0))
+        with self.assertRaises(ValueError):  # ungleicher: die genäherten Zähne stießen (siehe bevelGear)
+            G.lay_bevel(self.doc, 0.5)
+
+    def test_miter_pair(self):
+        """1 : 1, das übliche Winkelgetriebe: dreht gleich schnell, quer"""
+        G.lay_bevel(self.doc, 1.0, de=False)
+        a, b = [g for g in G.gears(self.doc) if g.kind == "bevel"]
+        self.assertAlmostEqual(G.phase_error(a, b), 0, places=6)
+        self.assertLess(shape(a).common(shape(b)).Volume, 0.05)
+        ratio, _ = G.train(G.gears(self.doc), a)
+        self.assertAlmostEqual(abs(ratio[b.name]), 1, places=9)
+
+
+class Worm(DesignTest):
+    """F3d: Schnecke und Rad; eingängig sperrt die Schnecke (das Rad dreht sie nicht)"""
+
+    def test_shape(self):
+        f = feature(self.doc, "Design::Primitive", Type="Worm", Module=1, Teeth=1, Radius=5, Length=20, Bore=3)
+        b = new_body(f)
+        self.doc.recompute()
+        self.assertNotIn("Invalid", f.State)
+        self.assertTrue(b.Shape.isValid())
+        bb = b.Shape.optimalBoundingBox()  # die grobe Box umschließt die Kontrollpunkte der Gewindefläche
+        self.assertAlmostEqual(bb.ZLength, 20, places=4)
+        self.assertAlmostEqual(bb.XLength, 2 * 6, delta=0.05)  # Kopfkreis r + m
+        two = feature(self.doc, "Design::Primitive", Type="Worm", Module=1, Teeth=2, Radius=5, Length=20, Bore=3)
+        b2 = new_body(two)
+        self.doc.recompute()
+        self.assertAlmostEqual(b2.Shape.Volume, b.Shape.Volume, delta=0.5)  # zwei Gänge mit doppelter Steigung: gleich viel
+
+    def test_worm_drives_the_wheel_but_not_back(self):
+        name, text = G.lay_worm(self.doc, 1 / 20, de=False)
+        self.assertEqual(text, "Worm with 1 start(s) and wheel 20 · 1 : 20 · self-locking: the wheel cannot turn the worm")
+        w = by_name(self.doc, name)
+        wheel = [g for g in G.gears(self.doc) if g.kind == "spur"][0]
+        self.assertTrue(G.meshes(w, wheel))
+        self.assertLess(shape(w).common(shape(wheel)).Volume, 0.05)
+        ratio, jam = G.train(G.gears(self.doc), w)
+        self.assertFalse(jam)
+        self.assertAlmostEqual(abs(ratio[wheel.name]), 1 / 20, places=9)
+        self.assertTrue(G.turn(self.doc, name, 90))
+        self.assertLess(shape(by_name(self.doc, name)).common(shape(by_name(self.doc, wheel.name))).Volume, 0.05)
+        self.assertFalse(G.turn(self.doc, wheel.name, 5))  # selbsthemmend
+        self.assertEqual(G.summary(self.doc, wheel.name, de=False),
+                         "The worm locks: it is self-locking, the wheel cannot turn it")
+        self.assertEqual(G.interference(self.doc, name), [])
+
+
+class Cycloid(DesignTest):
+    """F5: Zykloidgetriebe; die Kurbel lässt die Scheibe kreisen, sie dreht langsam zurück und schneidet die Bolzen nie"""
+
+    def test_shapes(self):
+        d = feature(self.doc, "Design::Primitive", Type="Cycloid Disc", Teeth=11, Radius=25, PinDiameter=4, Eccentricity=1.1,
+                    Height=6, Planets=4, Length=14, Bore=8)
+        r = feature(self.doc, "Design::Primitive", Type="Pin Ring", Teeth=11, Radius=25, PinDiameter=4, Height=6, Back=4,
+                    Eccentricity=1.1)
+        bd, br = new_body(d), new_body(r)
+        self.doc.recompute()
+        self.assertTrue(bd.Shape.isValid() and br.Shape.isValid())
+        self.assertNotIn("Invalid", d.State)
+        d.Eccentricity = 3  # R / (e·n) < 1: die Kurve hätte Schleifen
+        self.doc.recompute()
+        self.assertIn("Invalid", d.State)
+
+    def test_crank_turns_the_disc_back(self):
+        name, text = G.lay_cycloid(self.doc, 0.1, de=False)
+        self.assertTrue(text.startswith("Cycloidal drive 1 : 10 · 11 pins, disc with 10 lobes"), text)
+        ring = [g for g in G.gears(self.doc) if g.kind == "pinring"][0]
+        self.assertLess(shape(by_name(self.doc, name)).common(shape(ring)).Volume, 0.05)
+        start = by_name(self.doc, name)
+        turned = 0
+        for step in (37, 90, 200):
+            self.assertTrue(G.turn(self.doc, name, step))
+            turned += step
+            d = by_name(self.doc, name)
+            self.assertLess(shape(d).common(shape(ring)).Volume, 0.05, "after %d°" % turned)
+        self.assertAlmostEqual(math.degrees(G._angle(start.tooth, d.tooth, V(0, 0, 1))), -turned / 10, places=6)
+        self.assertAlmostEqual(G.distance(ring, d), start.e, places=6)  # kreist auf dem Kurbelradius
+        self.assertEqual(G.summary(self.doc, name, de=False), "Cycloid: the disc turns 1 : 10 against the crank")
+        self.assertEqual(G.advice(self.doc, name, 2.0, de=False), "")  # kein Modul, kein Lewis (GUI: ZeroDivisionError)
+        with self.assertRaises(ValueError):
+            G.place(self.doc, name, V(0, 0, 0))
+
+
+class Labels(DesignTest):
+    def test_two_gears_with_the_same_teeth_keep_their_name(self):
+        """sonst hieße das zweite „Gear 021“ und sähe aus wie 21 Zähne (02.12.)"""
+        a, b = G.add(self.doc, 20, de=False), G.add(self.doc, 20, de=False)
+        for f in (a, b):
+            g = by_name(self.doc, f.Name)
+            self.assertEqual(g.comp.Label, "Gear 20")
+            self.assertEqual(G._bodies(g.comp)[0].Label, "Gear 20")
+        self.assertFalse(App.ParamGet("User parameter:BaseApp/Preferences/Document").GetBool("DuplicateLabels", False))
+
+
+class Planetary(DesignTest):
+    """F4: Planetengetriebe; Steg mit Zapfen, Planeten wandern mit, festgehaltenes Hohlrad"""
+
+    def parts(self):
+        gs = G.gears(self.doc)
+        return {k: [g for g in gs if g.kind == k] for k in ("spur", "ring", "carrier")}
+
+    def test_design(self):
+        self.assertEqual(G.design_planetary(1 / 5), (12, 18, 48))
+        zs, zp, zr = G.design_planetary(1 / 7, planets=4)
+        self.assertEqual(zr, zs + 2 * zp)
+        self.assertEqual((zs + zr) % 4, 0)
+        with self.assertRaises(ValueError):
+            G.design_planetary(2.0)
+
+    def test_sun_drives_the_carrier(self):
+        sun, text = G.lay_planetary(self.doc, 1 / 5, de=False)
+        self.assertEqual(text, "Planetary gear 1 : 5 · sun 12, 3 planets 18, ring 48 · ring held, output at the carrier")
+        p = self.parts()
+        self.assertEqual((len(p["spur"]), len(p["ring"]), len(p["carrier"])), (4, 1, 1))
+        ring, carrier = p["ring"][0], p["carrier"][0]
+        self.assertTrue(ring.held)
+        planets = [g for g in p["spur"] if g.name != sun]
+        self.assertTrue(all(G.carrier_of(g, G.gears(self.doc)) is not None for g in planets))
+        ratio, jam = G.train(G.gears(self.doc), by_name(self.doc, sun))
+        self.assertFalse(jam)
+        self.assertAlmostEqual(ratio[carrier.name], 0.2, places=9)
+        self.assertAlmostEqual(ratio[ring.name], 0, places=9)
+        before = [g.center for g in planets]
+        self.assertTrue(G.turn(self.doc, sun, 90))
+        gs = G.gears(self.doc)
+        by = {g.name: g for g in gs}
+        for g, c0 in zip(planets, before):  # 18° um die Sonne gewandert, noch im Eingriff
+            q = by[g.name]
+            self.assertAlmostEqual(math.degrees(G._angle(c0 - by[sun].center, q.center - by[sun].center, V(0, 0, 1))), 18,
+                                   places=6)
+            self.assertAlmostEqual(G.phase_error(by[sun], q), 0, places=6)
+            self.assertAlmostEqual(G.phase_error(q, by[ring.name]), 0, places=6)
+            self.assertEqual(G.carrier_of(q, gs).name, carrier.name)
+        self.assertEqual(G.captions(self.doc, sun, 30, de=False)[ring.name], "held")
+        out = G.loads(self.doc, sun, 50, torque=1.0)
+        self.assertAlmostEqual(out[carrier.name][0], 10)  # 50 U/min / 5
+        self.assertGreater(out[carrier.name][1], 4)       # Moment ×5, abzüglich Verlust
+
+    def test_carrier_drives_the_sun_and_hold_off(self):
+        sun, _ = G.lay_planetary(self.doc, 1 / 5, de=False)
+        p = self.parts()
+        carrier, ring = p["carrier"][0], p["ring"][0]
+        ratio, _ = G.train(G.gears(self.doc), by_name(self.doc, carrier.name))
+        self.assertAlmostEqual(ratio[sun], 5, places=9)
+        self.assertEqual(G.toggle_held(self.doc, ring.Name if hasattr(ring, "Name") else ring.name, de=False),
+                         "Ring Gear 48 turns again")
+        ratio, jam = G.train(G.gears(self.doc), by_name(self.doc, sun))  # nichts hält: der Steg steht, das Hohlrad dreht
+        self.assertFalse(jam)
+        self.assertAlmostEqual(ratio[ring.name], -12 / 48, places=9)
+        self.assertAlmostEqual(ratio[carrier.name], 0, places=9)
+
+    def test_planet_on_a_rack_stops_the_carrier(self):
+        """Fuzz 7/15, 7/22: kämmt ein Planet auch mit einer Zahnstange, kann der Steg nicht umlaufen"""
+        sun, _ = G.lay_planetary(self.doc, 1 / 5, de=False)
+        rack = G.add(self.doc, 22, kind="rack", de=False).Name
+        p = self.parts()
+        carrier, ring = p["carrier"][0], p["ring"][0]
+        self.assertFalse(G.turn(self.doc, sun, 30))  # Hohlrad fest, Steg fest: klemmt
+        G.toggle_held(self.doc, ring.name, de=False)
+        gs = G.gears(self.doc)
+        ratio, jam = G.train(gs, by_name(self.doc, rack))
+        self.assertFalse(jam)
+        self.assertAlmostEqual(ratio[carrier.name], 0, places=9)
+        before = {(a.name, b.name): G.phase_error(a, b) for a, b, _ in G.links(gs) if G.meshes(a, b)}
+        self.assertTrue(G.turn(self.doc, rack, 7.3))
+        by = {g.name: g for g in G.gears(self.doc)}
+        for (a, b), e in before.items():
+            self.assertAlmostEqual((G.phase_error(by[a], by[b]) - e + 0.5) % 1.0 - 0.5, 0, places=6, msg=(a, b))
+
+    def test_gear_bearing_prints_in_one_piece(self):
+        sun, text = G.lay_planetary(self.doc, 1 / 5, height=8, helix=25, herringbone=True, de=False)
+        self.assertTrue(text.endswith("prints in one piece (gear bearing)"), text)
+        p = self.parts()
+        self.assertEqual(p["carrier"], [])
+        self.assertFalse(p["ring"][0].held)
+        for g in p["spur"]:  # alle sauber im Eingriff, kein Teil schneidet ein anderes
+            for q in p["spur"] + p["ring"]:
+                if g.name != q.name and G.meshes(g, q):
+                    self.assertAlmostEqual(G.phase_error(g, q), 0, places=6)
+                    self.assertLess(shape(g).common(shape(q)).Volume, 0.05)
+        self.assertTrue(G.turn(self.doc, sun, 30))
 
 
 class Behaviour(DesignTest):

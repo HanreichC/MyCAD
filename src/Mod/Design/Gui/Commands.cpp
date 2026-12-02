@@ -6563,15 +6563,18 @@ struct KitGear
     Base::Vector3d top, axis;  ///< Mitte der Oberseite (Zahnstange: Anfang der Teilgeraden oben), Achse
     double ra = 0;             ///< Kopfkreis (Hohlrad: Kranz außen)
     bool own = false;          ///< eigene Komponente: lässt sich schieben
+    bool held = false;         ///< F4 festgehalten
     std::string kind;          ///< "spur", "ring", "rack"
     double inner = 0;          ///< Hohlrad: Kopfkreis der Zähne innen
     Base::Vector3d x, y;       ///< Zahnstange: entlang, zu den Zähnen
     double length = 0, ymin = 0, ymax = 0;
     std::vector<Base::Vector3d> belt;  ///< Riemenscheibe: Weg ihres Riemens (leer: keiner)
     QString beltText;
+    double lead = 0;  ///< Schnecke: Steigung je Umdrehung (Ziehen entlang dreht sie)
+    /// von oben ein Rechteck: Zahnstange, quer liegende Schnecke
     bool rack() const
     {
-        return kind == "rack";
+        return kind == "rack" || kind == "worm";
     }
     /// wo die Kapsel sitzt: Mitte der Oberseite
     Base::Vector3d middle() const
@@ -6598,6 +6601,7 @@ std::vector<KitGear> kitGears(const std::string& json)
         g.axis = vec("axis");
         g.ra = o[QLatin1String("ra")].toDouble();
         g.own = o[QLatin1String("own")].toBool();
+        g.held = o[QLatin1String("held")].toBool();
         g.kind = o[QLatin1String("kind")].toString().toStdString();
         g.inner = o[QLatin1String("inner")].toDouble();
         g.x = vec("x");
@@ -6605,6 +6609,7 @@ std::vector<KitGear> kitGears(const std::string& json)
         g.length = o[QLatin1String("length")].toDouble();
         g.ymin = o[QLatin1String("ymin")].toDouble();
         g.ymax = o[QLatin1String("ymax")].toDouble();
+        g.lead = o[QLatin1String("lead")].toDouble();
         for (const auto& pt : o[QLatin1String("belt")].toArray()) {
             const QJsonArray a = pt.toArray();
             g.belt.emplace_back(a[0].toDouble(), a[1].toDouble(), a[2].toDouble());
@@ -6655,6 +6660,48 @@ QIcon gearIcon(int teeth, const QColor& color, qreal ratio, const QString& kind 
         }());
         hole.addEllipse(QPointF(c, c), 3, 3);
         p.drawPath(ring.united(body.subtracted(hole)));
+        return QIcon(pm);
+    }
+    if (kind == QLatin1String("cycloid")) {  // Scheibe mit Höckern im Bolzenring
+        QPolygonF lobes;
+        for (int k = 0; k < 160; ++k) {
+            const double a = 2 * M_PI * k / 160, rr = 10.5 + 1.6 * std::cos(8 * a);
+            lobes << QPointF(c + 1.2 + rr * std::cos(a), c + rr * std::sin(a));
+        }
+        p.drawPolygon(lobes);
+        for (int k = 0; k < 9; ++k) {
+            const double a = 2 * M_PI * k / 9;
+            p.drawEllipse(QPointF(c + 15 * std::cos(a), c + 15 * std::sin(a)), 1.8, 1.8);
+        }
+        return QIcon(pm);
+    }
+    if (kind == QLatin1String("worm")) {  // Walze mit schrägen Gängen
+        p.drawRoundedRect(QRectF(4, 12, 28, 12), 4, 4);
+        p.setPen(QPen(Gui::Shell::theme().glassOpaqueTop, 1.6));
+        for (int k = 0; k < 5; ++k) {
+            p.drawLine(QPointF(8 + k * 5, 24), QPointF(12 + k * 5, 12));
+        }
+        return QIcon(pm);
+    }
+    if (kind == QLatin1String("bevel")) {  // zwei Kegel im rechten Winkel
+        QPolygonF lying, standing;
+        lying << QPointF(4, 31) << QPointF(26, 31) << QPointF(21, 24) << QPointF(9, 24);
+        standing << QPointF(31, 4) << QPointF(31, 26) << QPointF(24, 21) << QPointF(24, 9);
+        p.drawPolygon(lying);
+        p.drawPolygon(standing);
+        return QIcon(pm);
+    }
+    if (kind == QLatin1String("planet")) {  // Sonne, drei Planeten, Hohlrad
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(color, 2.2));
+        p.drawEllipse(QPointF(c, c), 15, 15);
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawEllipse(QPointF(c, c), 4.5, 4.5);
+        for (int k = 0; k < 3; ++k) {
+            const double a = 2 * M_PI * k / 3 - M_PI / 2;
+            p.drawEllipse(QPointF(c + 9 * std::cos(a), c + 9 * std::sin(a)), 3.6, 3.6);
+        }
         return QIcon(pm);
     }
     if (kind == QLatin1String("belt")) {  // zwei Scheiben, Riemen drum
@@ -6830,7 +6877,11 @@ public:
         // je Rad eine Kapsel in der Mitte; gestapelte liegen übereinander, die nächste rückt darunter
         for (const KitGear& g : gears) {
             const auto it = captions.find(g.name);
-            const QString text = it == captions.end() ? QString::number(g.teeth) : it->second;
+            const QString plain = g.kind == "carrier" ? T("Carrier")
+                                  : g.kind == "worm"  ? T("Worm")
+                                  : g.kind == "disc"  ? T("Cycloid")
+                                                      : QString::number(g.teeth);
+            const QString text = it != captions.end() ? it->second : g.held ? plain + QStringLiteral(" · ") + T("held") : plain;
             QRectF r = capsuleRect(p, screen(g.middle()), text);
             while (std::ranges::any_of(taken, [&r](const QRectF& t) { return t.intersects(r); })) {
                 r.translate(0, r.height() + 4);
@@ -6903,6 +6954,9 @@ protected:
             if (!grabbed.rack()) {
                 delta *= 180 / M_PI;
                 delta -= 360 * std::round(delta / 360);  // über ±180° springt atan2
+            }
+            else if (grabbed.kind == "worm" && grabbed.lead > 0) {  // eine Steigung entlang = eine Umdrehung
+                delta *= 360 / grabbed.lead;
             }
             last = w;
             std::ostringstream s;
@@ -7046,6 +7100,9 @@ private:
     static Zone zoneAt(const KitGear& g, const Base::Vector3d& at)
     {
         const Base::Vector3d d = at - g.top;
+        if (g.kind == "bevel" || g.kind == "worm" || g.kind == "disc" || g.kind == "pinring") {  // bleibt, wie gelegt: nur drehen
+            return Turn;
+        }
         const bool rim = g.rack()             ? d * g.y > (g.ymin + g.ymax) / 2
                          : g.kind == "ring" ? d.Length() > (g.inner + g.ra) / 2
                                             : d.Length() > 0.72 * g.ra;
@@ -7147,6 +7204,10 @@ public:
         bricks.emplace_back(QStringLiteral("ring"), RingTeeth);
         bricks.emplace_back(QStringLiteral("pulley"), PulleyTeeth);  // F3b GT2
         bricks.emplace_back(QStringLiteral("belt"), 0);
+        bricks.emplace_back(QStringLiteral("planet"), 0);  // F4
+        bricks.emplace_back(QStringLiteral("bevel"), 0);   // F3d
+        bricks.emplace_back(QStringLiteral("worm"), 0);
+        bricks.emplace_back(QStringLiteral("cycloid"), 0);  // F5
         for (const auto& [kind, teeth] : bricks) {
             auto chip = new QToolButton;
             const bool spur = kind == QLatin1String("spur");
@@ -7154,7 +7215,11 @@ public:
                 {QStringLiteral("rack"), {T("Rack"), T("Rack, %1 teeth").arg(teeth)}},
                 {QStringLiteral("ring"), {T("Ring"), T("Ring gear, %1 teeth").arg(teeth)}},
                 {QStringLiteral("pulley"), {T("Pulley"), T("GT2 pulley, %1 teeth; a second one gets a belt to the first").arg(teeth)}},
-                {QStringLiteral("belt"), {T("Belt"), T("Belt: click to put it on the last two pulleys or take it off, or drop it on a pulley")}}};
+                {QStringLiteral("belt"), {T("Belt"), T("Belt: click to put it on the last two pulleys or take it off, or drop it on a pulley")}},
+                {QStringLiteral("planet"), {T("Planet"), T("Planetary gear for the ratio below (or 1:5); with Chevron a gear bearing that prints in one piece")}},
+                {QStringLiteral("bevel"), {T("Bevel"), T("Bevel pair at a right angle for the ratio below (or 1:1)")}},
+                {QStringLiteral("worm"), {T("Worm"), T("Worm and wheel for the ratio below (or 1:20); a single-start worm locks itself")}},
+                {QStringLiteral("cycloid"), {T("Cycloid"), T("Cycloidal drive for the ratio below (or 1:10): pin ring and disc; turn the disc at its rim, that is the crank")}}};
             const QString tip = spur ? T("%1 teeth").arg(teeth) : named.at(kind).second;
             chip->setObjectName(spur ? QStringLiteral("Gear%1").arg(teeth)
                                      : QStringLiteral("Gear") + kind.left(1).toUpper() + kind.mid(1));
@@ -7170,7 +7235,12 @@ public:
                 "QToolButton:hover, QToolButton:focus { border: 2px solid @focusRing; }")));
             new GearChipDrag(chip, spur ? QByteArray::number(teeth) : kind.toLatin1());
             QObject::connect(chip, &QToolButton::clicked, w, [this, kind, teeth] {
-                kind == QLatin1String("belt") ? toggleBelt(std::string()) : add(kind, teeth, std::string());
+                kind == QLatin1String("belt")     ? toggleBelt(std::string())
+                : kind == QLatin1String("planet") ? laySet("lay_planetary", "0.2", true)
+                : kind == QLatin1String("bevel")  ? laySet("lay_bevel", "1", false)
+                : kind == QLatin1String("worm")   ? laySet("lay_worm", "0.05", true)
+                : kind == QLatin1String("cycloid") ? laySet("lay_cycloid", "0.1", true)
+                                                  : add(kind, teeth, std::string());
             });
             chips->addWidget(chip, n / 5, n % 5);
             ++n;
@@ -7203,7 +7273,13 @@ public:
         efficiency->setSuffix(QStringLiteral(" %"));
         efficiency->setAccessibleName(T("Efficiency per mesh"));
         efficiency->setToolTip(T("Efficiency per mesh: spur gears about 98 %, printed ones less"));
+        auto hold = new QPushButton(T("Hold"));  // F4: das zuletzt angefasste Teil festhalten oder loslassen
+        hold->setObjectName(QStringLiteral("GearHold"));
+        hold->setAutoDefault(false);
+        hold->setToolTip(T("Hold the part you touched last, or let it turn again (a held ring makes a planetary gear)"));
+        QObject::connect(hold, &QPushButton::clicked, w, [this] { toggleHeld(); });
         row->addWidget(rpm, 1);
+        row->addWidget(hold);
         row->addWidget(turn);
         lay->addLayout(row);
         auto loadRow = new QHBoxLayout;
@@ -7410,6 +7486,53 @@ private:
     {
         return "bytes.fromhex('" + text.toUtf8().toHex().toStdString() + "').decode()";
     }
+    /// F4 Planetengetriebe (leer: 1:5; Pfeil: Lager zum Drucken in einem Stück) bzw. F3d Kegelradpaar (leer: 1:1) für die
+    /// Übersetzung im Feld
+    void laySet(const char* fn, const char* fallback, bool styled)
+    {
+        animate(false);
+        std::ostringstream call;
+        call << std::setprecision(17) << "_s = G.parse_ratio(" << pyString(ratio->text()) << ") or " << fallback << "\n"
+             << "try:\n    _n, _r = G." << fn << "(_d, _s, module=" << module;
+        if (styled) {
+            call << ", height=" << height->value().getValue() << styleArgs();
+        }
+        call << ")\n    _r = json.dumps([_n, _r, False])\n"
+             << "except ValueError as e:\n    _r = json.dumps(['', str(e), True])";
+        doc->openTransaction("Gears");
+        const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, call.str()))).array();
+        doc->recompute();
+        doc->commitTransaction();
+        if (r.size() != 3) {
+            return;
+        }
+        if (!r[0].toString().isEmpty()) {
+            driver = r[0].toString().toStdString();
+        }
+        if (overlay) {
+            overlay->refresh();
+        }
+        showStatus();
+        const QString said = r[2].toBool() ? T(r[1].toString()) : r[1].toString();
+        status->setText(r[2].toBool() ? said : status->text() + QLatin1Char('\n') + said);
+        status->setStyleSheet(r[2].toBool() ? QStringLiteral("color: %1;").arg(Gui::Shell::theme().red.name()) : QString());
+    }
+    /// F4 Halten: das zuletzt angefasste Teil festhalten oder loslassen
+    void toggleHeld()
+    {
+        if (driver.empty()) {
+            return;
+        }
+        animate(false);
+        doc->openTransaction("Hold");
+        const std::string said = gearsCall(doc, "_r = G.toggle_held(_d, '" + driver + "')");
+        doc->commitTransaction();
+        if (overlay) {
+            overlay->refresh();
+        }
+        showStatus();
+        status->setText(status->text() + QLatin1Char('\n') + QString::fromStdString(said));
+    }
     /// F3b Riemen auf- oder abnehmen: at leer = zwischen den beiden letzten Scheiben, sonst an die Scheibe dort
     void toggleBelt(const std::string& at)
     {
@@ -7508,7 +7631,8 @@ private:
     void showStatus()
     {
         const std::string text = driver.empty() ? std::string() : gearsCall(doc, "_r = G.summary(_d, '" + driver + "')");
-        const bool jam = text.find("lemmt") != std::string::npos || text.find("jams") != std::string::npos;
+        const bool jam = text.find("lemmt") != std::string::npos || text.find("jams") != std::string::npos
+                         || text.find("sperrt") != std::string::npos || text.find("locks") != std::string::npos;
         // F6: Spiel am Abtrieb, wenn der Antrieb festgehalten wird
         std::string play = driver.empty() || jam ? std::string() : gearsCall(doc, "_r = G.play_text(_d, '" + driver + "')");
         if (!driver.empty() && !jam && torque->value() > 0) {  // F7: hält der schwächste Zahn? sonst was hilft

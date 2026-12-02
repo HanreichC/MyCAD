@@ -264,6 +264,66 @@ def searched():
           "%d gears" % len(G.gears(doc())))
 
 
+def planetary():
+    S["before"] = {g.name for g in G.gears(doc())}
+    f = [e for e in visible(QtWidgets.QLineEdit) if e.objectName() == "GearRatio"][0]
+    f.setText("1:5")
+    press([b for b in visible(QtWidgets.QToolButton) if b.objectName() == "GearPlanet"][0])
+
+
+def planetary_laid():
+    new = [g for g in G.gears(doc()) if g.name not in S["before"]]
+    carriers = [g for g in new if g.kind == "carrier"]
+    rings = [g for g in new if g.kind == "ring"]
+    check("the Planet brick lays sun, planets, a held ring and a carrier",
+          len(carriers) == 1 and len(rings) == 1 and rings[0].held and len(new) == 6, str([(g.kind, g.z) for g in new]))
+    sun = [g for g in new if g.kind == "spur" and G.carrier_of(g, G.gears(doc())) is None]
+    if carriers and sun:
+        ratio, jam = G.train(G.gears(doc()), sun[0])
+        check("the sun drives the carrier 1 : 5", not jam and abs(ratio[carriers[0].name] - 0.2) < 1e-9, str(ratio))
+    check("the panel says what it laid", "Planetary gear 1 : 5" in status(), status())
+
+
+def bevel():
+    S["before"] = {g.name for g in G.gears(doc())}
+    [e for e in visible(QtWidgets.QLineEdit) if e.objectName() == "GearRatio"][0].setText("1:1")
+    press([b for b in visible(QtWidgets.QToolButton) if b.objectName() == "GearBevel"][0])
+
+
+def bevel_laid():
+    new = [g for g in G.gears(doc()) if g.name not in S["before"]]
+    check("the Bevel brick lays a pair at a right angle that meshes",
+          len(new) == 2 and all(g.kind == "bevel" for g in new) and G.meshes(*new)
+          and abs(new[0].axis.dot(new[1].axis)) < 1e-9, str([(g.kind, g.z) for g in new]))
+
+
+def worm():
+    S["before"] = {g.name for g in G.gears(doc())}
+    [e for e in visible(QtWidgets.QLineEdit) if e.objectName() == "GearRatio"][0].setText("1:20")
+    press([b for b in visible(QtWidgets.QToolButton) if b.objectName() == "GearWorm"][0])
+
+
+def worm_laid():
+    new = [g for g in G.gears(doc()) if g.name not in S["before"]]
+    worms = [g for g in new if g.kind == "worm"]
+    check("the Worm brick lays a worm and its wheel that mesh",
+          len(new) == 2 and len(worms) == 1 and G.meshes(*new), str([(g.kind, g.z) for g in new]))
+    check("the panel says it locks itself", "self-locking" in status(), status())
+
+
+def cycloid():
+    S["before"] = {g.name for g in G.gears(doc())}
+    [e for e in visible(QtWidgets.QLineEdit) if e.objectName() == "GearRatio"][0].setText("1:10")
+    press([b for b in visible(QtWidgets.QToolButton) if b.objectName() == "GearCycloid"][0])
+
+
+def cycloid_laid():
+    new = [g for g in G.gears(doc()) if g.name not in S["before"]]
+    check("the Cycloid brick lays a pin ring and its disc", sorted(g.kind for g in new) == ["disc", "pinring"],
+          str([(g.kind, g.z) for g in new]))
+    check("the panel says how the disc turns", "Cycloid: the disc turns 1 : 10 against the crank" in status(), status())
+
+
 run([("activate", activate),
      ("kit", lambda: Gui.runCommand("Design_GearKit")), W,
      ("20", lambda: press(chip(20))), W,
@@ -304,6 +364,17 @@ run([("activate", activate),
      ("pulleys", two_pulleys), W, W,
      ("belted", belted),
      ("shot belt", lambda: (top_view(), shot("gear_belt"))),
+     ("planetary", planetary), W, W,
+     ("planetary laid", planetary_laid),
+     ("shot planetary", lambda: (top_view(), shot("gear_planetary"))),
+     ("bevel", bevel), W,
+     ("bevel laid", bevel_laid),
+     ("worm", worm), W, W,
+     ("worm laid", worm_laid),
+     ("cycloid", cycloid), W, W,
+     ("cycloid laid", cycloid_laid),
+     ("shot bevel", lambda: (Gui.ActiveDocument.ActiveView.viewIsometric(), Gui.SendMsgToActiveView("ViewFit"),
+                             shot("gear_bevel"))),
      ("close", lambda: Gui.Control.closeDialog()), W,
      ("search", search_gear), W, W,
      ("searched", searched),

@@ -700,6 +700,9 @@ public:
     App::PropertyBool Flanges;      ///< F3b Riemenscheibe: Bordscheiben oben und unten, damit der Riemen nicht abläuft
     App::PropertyIntegerConstraint Planets;  ///< F4 Steg: so viele Zapfen für Planeten
     App::PropertyLength PinDiameter;         ///< F4 Steg: Zapfen, auf denen die Planeten laufen
+    App::PropertyLength TipChamfer;          ///< F3e Stirnrad: Fase an den Zahnköpfen oben und unten (Druck)
+    App::PropertyAngle PitchAngle;           ///< F3d Kegelrad: halber Kegelwinkel des Teilkegels (Paar 90°: atan(z1/z2))
+    App::PropertyLength Eccentricity;        ///< F5 Zykloidscheibe: Versatz ihrer Mitte gegen den Bolzenring
 
     /// Normteil: Bezeichnung für die Stückliste ("ISO 4762 M3 × 12"), leer bei Grundkörpern
     std::string partName() const;

@@ -17,7 +17,10 @@ import FreeCAD as App
 V = App.Vector
 MODULES = (0.5, 1.0, 1.5, 2.0)
 TEETH = (12, 16, 20, 24, 30, 36, 40, 48, 60)
-KINDS = {"Spur Gear": "spur", "Ring Gear": "ring", "Gear Rack": "rack", "GT2 Pulley": "pulley"}
+KINDS = {"Spur Gear": "spur", "Ring Gear": "ring", "Gear Rack": "rack", "GT2 Pulley": "pulley", "Planet Carrier": "carrier",
+         "Bevel Gear": "bevel", "Worm": "worm", "Cycloid Disc": "disc", "Pin Ring": "pinring"}
+SELF_LOCK = 8.0  # Grad Steigungswinkel: darunter dreht das Rad die Schnecke nicht. ponytail: gedruckte Flanken reiben
+# stark (PLA auf PLA μ ≈ 0,2–0,3, Stahl geschliffen ≈ 0,05); mit Fett oder Nylon sperrt sie erst bei kleinerem Winkel
 GT2 = 2.0  # mm Teilung des GT2-Riemens
 EPS = 0.01  # mm: berühren, gleiche Achse, gleiche Höhe
 RING_GAP = 6  # so viele Zähne mehr braucht ein Hohlrad als sein Rad, sonst stoßen die Köpfe
@@ -46,8 +49,25 @@ class Gear:
         back = obj.Back.Value
         self.inner = self.r - self.m if self.kind == "ring" else 0.0  # Kopfkreis der Ringzähne
         od = 2 * self.r - 0.508  # Riemenscheibe außen
-        self.ra = {"spur": self.r + self.m * (1 + self.x), "ring": self.r + 1.25 * self.m + back, "rack": 0.0,
-                   "pulley": od / 2 + (1.5 if self.kind == "pulley" and obj.Flanges else 0.0)}[self.kind]
+        if self.kind == "bevel":  # F3d: Spitze auf der Achse, Zahnbreite entlang des Kegels
+            self.delta = math.radians(obj.PitchAngle.Value)
+            self.tip = self.r / math.tan(self.delta)
+            self.h = obj.Height.Value * math.cos(self.delta)
+        if self.kind == "worm":  # F3d Schnecke: Teilradius, Länge entlang der Achse, Steigung je Umdrehung
+            self.r, self.h = obj.Radius.Value, obj.Length.Value
+            self.lead = self.z * math.pi * self.m
+            self.gamma = math.degrees(math.atan2(self.lead, 2 * math.pi * self.r))
+        if self.kind in ("disc", "pinring"):  # F5 Zykloid: Bolzenkreis, Bolzen, Exzentrizität (Kurbelradius)
+            self.r, self.m, self.pin = obj.Radius.Value, 0.0, obj.PinDiameter.Value
+            self.e = obj.Eccentricity.Value
+        if self.kind == "carrier":  # F4 Steg: Bahnradius der Zapfen, Platte, Zapfen darüber
+            self.r, self.m = obj.Radius.Value, 0.0
+            self.planets, self.pin = int(obj.Planets), obj.Length.Value
+        self.ra = {"spur": self.r + self.m * (1 + self.x), "bevel": self.r + self.m, "worm": self.r + self.m, "ring": self.r + 1.25 * self.m + back, "rack": 0.0,
+                   "pulley": od / 2 + (1.5 if self.kind == "pulley" and obj.Flanges else 0.0),
+                   "carrier": self.r + (obj.PinDiameter.Value / 2 + 3 if self.kind == "carrier" else 0.0),
+                   "disc": self.r + obj.PinDiameter.Value / 2, "pinring": self.r + obj.PinDiameter.Value / 2 + back}[self.kind]
+        self.held = bool(getattr(obj, "Held", False))  # F4: festgehalten (dreht nicht)
         self.length = self.z * math.pi * self.m if self.kind == "rack" else 0.0
         self.ymin, self.ymax = -1.25 * self.m - back, self.m
         self.beta, self.double = obj.HelixAngle.Value, bool(obj.Herringbone)  # F3c schräg, Pfeil
@@ -201,6 +221,10 @@ def same_kind(a, b):
 
 
 def meshes(a, b):
+    if "bevel" in (a.kind, b.kind):
+        return bevel_meshes(a, b)
+    if "worm" in (a.kind, b.kind):
+        return worm_meshes(a, b)
     if not (same_kind(a, b) and hands_fit(a, b) and parallel(a, b) and overlap(a, b) > EPS):
         return False
     kinds = {a.kind, b.kind}
@@ -214,6 +238,63 @@ def meshes(a, b):
         x, y = _in_rack(k, s.center)
         return -EPS <= x <= k.length + EPS and abs(y - center_distance(s, k)) <= 0.1 * a.m
     return False
+
+
+def bevel_meshes(a, b):
+    """F3d: zwei Kegelräder, Achsen im rechten Winkel, gemeinsame Spitze, Teilkegel passen (δ1 + δ2 = 90°, tan δ1 = z1/z2)"""
+    return (a.kind == b.kind == "bevel" and abs(a.m - b.m) < 1e-9 and abs(a.alpha - b.alpha) < 1e-9
+            and abs(a.axis.dot(b.axis)) < 1e-6 and (_apex(a) - _apex(b)).Length < 0.1 * a.m
+            and abs(math.tan(a.delta) - a.z / b.z) < 0.01 * a.z / b.z)
+
+
+def worm_meshes(a, b):
+    """F3d: Schnecke und Rad: gleicher Modul, Achsen quer, Achsabstand r_Schnecke + r_Rad, die Schnecke läuft in der
+    Höhe des Rads, das Rad ist um den Steigungswinkel der Schnecke schräg"""
+    if {a.kind, b.kind} != {"worm", "spur"}:
+        return False
+    w, g = _pair(a, b, "worm")
+    if abs(w.m - g.m) > 1e-9 or abs(w.alpha - g.alpha) > 1e-9 or abs(w.axis.dot(g.axis)) > 1e-6:
+        return False
+    n = w.axis.cross(g.axis)
+    n.normalize()
+    lo, hi = g.span(g.axis)
+    level = w.center.dot(g.axis)
+    return (abs(abs((g.center - w.center).dot(n)) - (w.r + g.r)) <= 0.1 * g.m and lo < level < hi
+            and abs(abs(g.beta) - w.gamma) < 0.5)
+
+
+def _worm_ratio(w, g):
+    """wie weit das Rad dreht, wenn die Schnecke um eins dreht: das Gewinde scheint je Umdrehung um die Steigung entlang
+    der Achse zu wandern (rechtsgängig: rückwärts), das Rad läuft am Berührpunkt mit"""
+    to = _planar(w.center - g.center, g.axis)  # vom Rad zur Schneckenachse
+    to = _unit(to - w.axis * to.dot(w.axis), w.axis.cross(g.axis))
+    t = g.axis.cross(to)
+    return -w.lead / (2 * math.pi) * w.axis.dot(t) / g.r
+
+
+def _apex(g):
+    return g.center + g.axis * g.tip
+
+
+def _bevel_contact(a, b):
+    """Berührpunkt auf der gemeinsamen Mantellinie, am Rücken: von der Spitze aus weg von beiden Achsen"""
+    d = -(a.axis * math.cos(a.delta) + b.axis * math.cos(b.delta))
+    return _apex(a) + d * (a.r / math.sin(a.delta))
+
+
+def _bevel_ratio(a, b):
+    """wie weit b dreht, wenn a um eins dreht: gleiche Geschwindigkeit am Berührpunkt"""
+    p = _bevel_contact(a, b) - _apex(a)
+    va, vb = a.axis.cross(p), b.axis.cross(p)
+    return va.dot(vb) / vb.dot(vb)
+
+
+def _bevel_phase(a, b):
+    """Zahn in Lücke am Berührpunkt, jedes Rad um die eigene Achse gemessen"""
+    p = _bevel_contact(a, b)
+    fa = _phase(a, _unit(_planar(p - a.center, a.axis), a.tooth), a.axis)
+    fb = _phase(b, _unit(_planar(p - b.center, b.axis), b.tooth), b.axis)
+    return _wrap(fa - math.copysign(1, _bevel_ratio(a, b)) * fb - 0.5)
 
 
 def belted(gs):
@@ -262,13 +343,63 @@ def set_belt(doc, a, b):
 
 
 def stacked(a, b):
-    """auf derselben Achse und berühren sich an der Stirnseite: sitzen fest aufeinander (Zahnstangen nie)"""
-    return not a.rack and not b.rack and parallel(a, b) and distance(a, b) < EPS and abs(overlap(a, b)) < EPS
+    """auf derselben Achse und berühren sich an der Stirnseite: sitzen fest aufeinander (Zahnstangen nie; auf dem Steg
+    läuft ein Rad frei)"""
+    return (not a.rack and not b.rack and "carrier" not in (a.kind, b.kind) and parallel(a, b) and distance(a, b) < EPS
+            and abs(overlap(a, b)) < EPS)
+
+
+def _on_axis(g, c):
+    """g dreht um dieselbe Achse wie der Steg c (Sonne, Hohlrad): bleibt im Eingriff, wenn der Steg umläuft"""
+    return not g.rack and parallel(g, c) and distance(c, g) < EPS
+
+
+def pins(c):
+    """Zapfen des Stegs c: Mitten auf der Oberseite der Platte"""
+    top = c.center + c.axis * c.h
+    return [top + App.Rotation(c.axis, 360.0 * k / c.planets).multVec(c.tooth) * c.r for k in range(c.planets)]
+
+
+def carrier_of(g, gs):
+    """Steg, auf dessen Zapfen g steckt (Planet), sonst None"""
+    if g.kind not in ("spur", "pulley"):
+        return None
+    for c in gs:
+        if c.kind != "carrier" or not parallel(c, g):
+            continue
+        lo = g.span(c.axis)[0]
+        top = (c.center + c.axis * c.h).dot(c.axis)
+        if top - EPS <= lo <= top + c.pin + EPS and any(_planar(g.center - q, c.axis).Length < EPS for q in pins(c)):
+            return c
+    return None
+
+
+def cycloid_ring(g, gs):
+    """F5: der Bolzenring, in dem die Zykloidscheibe g läuft (gleiche Bolzen, um die Exzentrizität versetzt), sonst None"""
+    if g.kind != "disc":
+        return None
+    for q in gs:
+        if (q.kind == "pinring" and q.z == g.z and abs(q.r - g.r) < 1e-6 and parallel(q, g) and overlap(q, g) > EPS
+                and abs(distance(q, g) - g.e) < 0.05):
+            return q
+    return None
+
+
+def set_held(doc, name, held):
+    """F4: Teil festhalten (dreht dann nicht, etwa das Hohlrad eines Planetengetriebes) oder loslassen"""
+    obj = doc.getObject(name)
+    if "Held" not in obj.PropertiesList:
+        obj.addProperty("App::PropertyBool", "Held", "Gear", "Held in place: does not turn (F4)")
+    obj.Held = bool(held)
 
 
 def phase_error(a, b):
     """Zahn in Lücke? 0 = genau, ±0,5 = Zahn auf Zahn (Anteil einer Teilung; im Eingriff haben beide dieselbe).
     Verglichen auf der Höhe, auf der beide beginnen (schräge Zähne wandern mit der Höhe)"""
+    if a.kind == b.kind == "bevel":
+        return _bevel_phase(a, b)
+    if "worm" in (a.kind, b.kind):
+        return 0.0  # ponytail: Schnecke und Rad prüft die Zahnprüfung an den echten Körpern, keine Formel
     level = max(a.span(a.axis)[0], b.span(a.axis)[0])
     a, b = _at(a, level, a.axis), _at(b, level, a.axis)
     kinds = {a.kind, b.kind}
@@ -320,6 +451,12 @@ def _ratio(a, b):
         return a.r * math.pi / 180 * a.axis.dot(b.axis)
     if kinds == ("rack", "spur"):
         return 1 / (b.r * math.pi / 180 * b.axis.dot(a.axis))
+    if kinds == ("bevel", "bevel"):
+        return _bevel_ratio(a, b)
+    if kinds == ("worm", "spur"):
+        return _worm_ratio(a, b)
+    if kinds == ("spur", "worm"):
+        return 1 / _worm_ratio(b, a)
     raise ValueError("no coupling between %s and %s" % kinds)
 
 
@@ -338,10 +475,77 @@ def links(gs):
 
 
 def train(gs, driver):
-    """was driver mitnimmt: {Name: Bewegung je Bewegung des Antriebs, in eigenen Einheiten}, dazu ob die Kette klemmt"""
+    """was driver mitnimmt: {Name: Bewegung je Bewegung des Antriebs, in eigenen Einheiten}, dazu ob die Kette klemmt.
+    Mit Steg oder festgehaltenen Teilen (F4) als Gleichungssystem, sonst die Kette entlang"""
+    by = {g.name: g for g in gs}
+    edges = links(gs)
+    planets = {g.name: c for g in gs for c in [carrier_of(g, gs)] if c is not None}
+    near = {g.name: set() for g in gs}  # wer hängt an wem (Kopplungen und Planet–Steg)
+    for a, b, _ in edges:
+        near[a.name].add(b.name)
+        near[b.name].add(a.name)
+    for p, c in planets.items():
+        near[p].add(c.name)
+        near[c.name].add(p)
+    group, todo = {driver.name}, [driver.name]
+    while todo:
+        for n in near[todo.pop()] - group:
+            group.add(n)
+            todo.append(n)
+    if any(by[n].kind == "carrier" or (by[n].held and n != driver.name) for n in group):
+        return _solve(by, edges, planets, group, driver)
+    return _chain(edges, driver)
+
+
+def _solve(by, edges, planets, group, driver):
+    """F4 Kinematik als lineares Gleichungssystem: je Eingriff (ω_b − ω_Steg) = k (ω_a − ω_Steg) (Willis), gestapelt
+    und Riemen ω_b = k ω_a, festgehalten ω = 0, Antrieb ω = 1. Widerspricht es sich, klemmt es. Bleibt etwas frei
+    (nichts hält, Steg lose), gilt der Steg als fest, dann das Hohlrad: wie ein Rad auf fester Achse"""
+    import numpy as np
+    names = sorted(group)
+    at = {n: i for i, n in enumerate(names)}
+    rows, rhs = [], []
+
+    def row(coef, value=0.0):
+        r = [0.0] * len(names)
+        for n, v in coef:
+            r[at[n]] += v
+        rows.append(r)
+        rhs.append(value)
+
+    row([(driver.name, 1.0)], 1.0)
+    for n in names:
+        if by[n].held and n != driver.name:
+            row([(n, 1.0)])
+    for a, b, k in edges:
+        if a.name not in at:
+            continue
+        c = planets.get(a.name) or planets.get(b.name)
+        if c is not None and meshes(a, b) and c.name in at:
+            sa, sb = a.axis.dot(c.axis), b.axis.dot(c.axis)
+            row([(b.name, 1.0), (c.name, -sb), (a.name, -k), (c.name, k * sa)])
+            if not all(planets.get(g.name) is c or _on_axis(g, c) for g in (a, b)):
+                row([(c.name, 1.0)])  # kämmt mit etwas neben der Stegachse (Zahnstange, fremdes Rad): Steg steht
+        else:
+            row([(b.name, 1.0), (a.name, -k)])
+    free = [n for n in names if by[n].kind == "carrier"] + [n for n in names if by[n].kind == "ring"]
+    while True:
+        m, v = np.array(rows), np.array(rhs)
+        if np.linalg.matrix_rank(m) >= len(names) or not free:
+            break
+        n = free.pop(0)
+        if n != driver.name and not by[n].held:
+            row([(n, 1.0)])
+    m, v = np.array(rows), np.array(rhs)
+    x = np.linalg.lstsq(m, v, rcond=None)[0]
+    jam = float(np.abs(m @ x - v).max()) > 1e-9
+    return {n: float(x[at[n]]) for n in names}, jam
+
+
+def _chain(edges, driver):
+    """ohne Steg: die Kette entlang, jede Kopplung einmal; trifft sie ein Teil zweimal verschieden, klemmt es"""
     ratio = {driver.name: 1.0}
     todo = [driver.name]
-    edges = links(gs)
     jam = False
     while todo:
         n = todo.pop()
@@ -350,6 +554,9 @@ def train(gs, driver):
                 continue
             other = b if n == a.name else a
             want = ratio[n] * (r if n == a.name else 1 / r)
+            if other.kind == "worm" and other.name not in ratio and other.gamma < SELF_LOCK and meshes(a, b):  # Rad dreht Schnecke nicht
+                jam = True
+                continue
             if other.name in ratio:
                 jam |= abs(ratio[other.name] - want) > 1e-9 * max(1.0, abs(want))
             else:
@@ -391,12 +598,34 @@ def turn(doc, name, amount, gs=None):
     bewegt sich nichts)"""
     gs = gs or gears(doc)
     by = {g.name: g for g in gs}
+    ring = cycloid_ring(by[name], gs)
+    if ring is not None:  # F5: die Scheibe kreist mit der Kurbel um den Ring und dreht dabei langsam zurück
+        g = by[name]
+        revolve(g, ring, amount)
+        rotate(g, -amount / (ring.z - 1) - amount * g.axis.dot(ring.axis))
+        return True
     ratio, jam = train(gs, by[name])
     if jam:
         return False
-    for n, r in ratio.items():
-        move(by[n], amount * r)
+    for n, r in ratio.items():  # Planeten auf einem Steg, der sich dreht, wandern mit ihm um seine Achse
+        c = carrier_of(by[n], gs)
+        if c is not None and c.name in ratio and by[n].own and abs(ratio[c.name]) > 1e-12:
+            turned = amount * ratio[c.name]
+            revolve(by[n], c, turned)
+            move(by[n], amount * r - turned * by[n].axis.dot(c.axis))
+        else:
+            move(by[n], amount * r)
     return True
+
+
+def revolve(g, c, degrees):
+    """g um die Achse des Stegs c mitnehmen (Lage und Drehung), wie ein Planet auf seinem Zapfen"""
+    comp = g.comp
+    parent = comp.getGlobalPlacement().multiply(comp.Placement.inverse())
+    turn = App.Placement(V(), App.Rotation(c.axis, degrees), c.center)
+    comp.Placement = parent.inverse().multiply(turn.multiply(comp.getGlobalPlacement()))
+    g.center = turn.multVec(g.center)
+    g.tooth = App.Rotation(c.axis, degrees).multVec(g.tooth)
 
 
 def _move(g, delta):
@@ -485,6 +714,8 @@ def place(doc, name, point, gs=None):
     g = [q for q in gs if q.name == name][0]
     if not g.own:
         raise ValueError("Only gears in their own component can be moved")
+    if g.kind in ("bevel", "worm", "disc", "pinring"):  # steht schräg, liegt quer, kreist: bleibt, wie gelegt
+        raise ValueError("Bevel gears and worms stay where their pair was laid")
     a = g.axis
     group = column(gs, g)
     others = [q for q in gs if q not in group and parallel(q, g)]
@@ -557,7 +788,8 @@ def bore_for(m, z):
 
 
 LABELS = {"spur": ("Gear %d", "Zahnrad %d"), "ring": ("Ring Gear %d", "Hohlrad %d"), "rack": ("Rack %d", "Zahnstange %d"),
-          "pulley": ("Pulley GT2 %d", "Riemenscheibe GT2 %d")}
+          "pulley": ("Pulley GT2 %d", "Riemenscheibe GT2 %d"), "bevel": ("Bevel Gear %d", "Kegelrad %d"),
+          "worm": ("Worm %d-start", "Schnecke %d-gängig")}
 TYPES = {v: k for k, v in KINDS.items()}
 
 
@@ -572,7 +804,7 @@ def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="s
     before = [g for g in everything if g.own and g.kind == "spur" and abs(g.m - module) < 1e-9
               and abs(abs(g.beta) - abs(helix)) < 1e-6 and g.double == bool(herringbone)]
     comp = Design.newComponent(Design.root(doc))
-    comp.Label = LABELS[kind][de] % teeth
+    _label(comp, LABELS[kind][de] % teeth)
     f = doc.addObject("Design::Primitive", "Gear")
     comp.addObject(f)
     Design.addToTimeline(f)
@@ -587,7 +819,8 @@ def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="s
         f.Back = max(3.0, 2 * module)
     f.Backlash = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetFloat("PrintFitNormal", 0.2)
     body = Design.newBody(f)
-    body.Label = f.Label = comp.Label
+    _label(body, comp.Label)
+    _label(f, comp.Label)
     doc.recompute()
     pulleys = [g for g in everything if g.own and g.kind == "pulley"]
     if at is None and kind == "pulley" and pulleys:
@@ -711,7 +944,14 @@ def summary(doc, name, de=None, gs=None):
     by = {g.name: g for g in gs}
     if name not in by:
         return ""
+    ring = cycloid_ring(by[name], gs)
+    if ring is not None:
+        return ("Zykloid: die Scheibe dreht %s gegen die Kurbel" if de else "Cycloid: the disc turns %s against the crank") % \
+            ratio_text(1 / (ring.z - 1), de)
     ratio, jam = train(gs, by[name])
+    if jam and any(g.kind == "worm" and g.gamma < SELF_LOCK and g.name not in ratio for g in gs):
+        return "Die Schnecke sperrt: sie ist selbsthemmend, das Rad kann sie nicht drehen" if de else \
+            "The worm locks: it is self-locking, the wheel cannot turn it"
     if jam:
         return "Die Kette klemmt: eine Schleife dreht gegen sich selbst" if de else \
             "The train jams: a loop turns against itself"
@@ -724,7 +964,7 @@ def summary(doc, name, de=None, gs=None):
     else:
         text = ("%d Teile laufen mit" if de else "%d parts move with it") % len(others) \
             if any(by[n].rack for n in others) else ("%d Räder drehen mit" if de else "%d gears turn with it") % len(others)
-    wheels = [abs(ratio[n]) for n in others if not by[n].rack]
+    wheels = [abs(ratio[n]) for n in others if not by[n].rack and abs(ratio[n]) > 1e-12]  # gehaltene drehen nicht
     if wheels and not by[name].rack:
         slow, fast = min(wheels), max(wheels)
         text += " · " + ratio_text(slow, de)
@@ -747,7 +987,12 @@ def listing(doc):
         top = g.center + g.axis * g.h
         item = {"name": g.name, "kind": g.kind, "z": g.z, "top": vec(top), "axis": vec(g.axis), "ra": g.ra,
                 "inner": g.inner, "x": vec(g.tooth), "y": vec(g.y), "length": g.length, "ymin": g.ymin, "ymax": g.ymax,
-                "own": g.own}
+                "own": g.own, "held": g.held}
+        if g.kind == "worm":  # quer liegend: von oben ein Rechteck wie eine Zahnstange, Ziehen entlang dreht sie
+            up = _unit(_planar(V(0, 0, 1), g.axis), g.y)
+            side = up.cross(g.axis)
+            item.update({"top": vec(g.center + up * g.ra), "axis": vec(up), "x": vec(g.axis), "y": vec(side),
+                         "length": g.h, "ymin": -g.ra, "ymax": g.ra, "lead": g.lead})
         if g.name in belts:  # Riemen dieser Scheibe: Weg um beide Teilkreise und was er ist
             item["belt"] = [vec(v) for v in belt_path(g, belts[g.name])]
             item["belttext"] = belt_text(g, belts[g.name])
@@ -968,7 +1213,9 @@ def _one(doc, name):
 
 
 # --- F6 Drehverhalten: Drehmoment, Spiel, stoßen die Zähne beim Drehen? -----------------------------------------------
-UNIT = {"spur": math.pi / 180, "ring": math.pi / 180, "pulley": math.pi / 180, "rack": 1e-3}  # Bogenmaß je Grad, Meter je mm (für die Leistung)
+def _power_unit(kind):
+    """für die Leistung: Bogenmaß je Grad (alles, was dreht), Meter je mm (Zahnstange)"""
+    return 1e-3 if kind == "rack" else math.pi / 180
 
 
 def _paths(gs, driver):
@@ -997,7 +1244,13 @@ def _paths(gs, driver):
                 new = j if other.rack else math.degrees(j / other.r)
                 out[other.name] = (ro, meshes_ + 1, play * abs(ro / r) + new)
             todo.append(other.name)
-    return out
+    # F4: mit Steg oder festgehaltenen Teilen stimmen die Verhältnisse nur aus dem Gleichungssystem (Planeten laufen
+    # mit dem Steg um); der Steg selbst hängt an keinem Eingriff, er bekommt die Stufen seiner Planeten
+    ratio, _ = train(gs, driver)
+    for n, r in ratio.items():
+        steps, play = out[n][1:] if n in out else (max((v[1] for v in out.values()), default=0) + 1, 0.0)
+        out[n] = (r, steps, play)
+    return {n: v for n, v in out.items() if n in ratio}
 
 
 def loads(doc, name, rpm, torque=0.0, efficiency=0.98, gs=None):
@@ -1009,8 +1262,11 @@ def loads(doc, name, rpm, torque=0.0, efficiency=0.98, gs=None):
     by = {g.name: g for g in gs}
     d = by[name]
     rate = _rate(d, rpm)
-    return {n: (_shown(by[n], rate * r), torque * UNIT[d.kind] / (abs(r) * UNIT[by[n].kind]) * efficiency ** k, play)
-            for n, (r, k, play) in _paths(gs, d).items()}
+    out = {}
+    for n, (r, k, play) in _paths(gs, d).items():  # gehalten (r = 0): trägt, dreht aber nicht, kein Moment ausgewiesen
+        moment = torque * _power_unit(d.kind) / (abs(r) * _power_unit(by[n].kind)) * efficiency ** k if abs(r) > 1e-12 else 0.0
+        out[n] = (_shown(by[n], rate * r), moment, play)
+    return out
 
 
 def interference(doc, name, samples=8, gs=None):
@@ -1061,7 +1317,8 @@ def captions(doc, name, rpm, torque=0.0, efficiency=0.98, de=None):
     gs = gears(doc)
     by = {g.name: g for g in gs}
     held = strength(doc, name, torque, efficiency, gs) if torque > 0 else {}
-    return {n: speed_text(s, de, by[n].rack) + (" · " + torque_text(t, de, by[n].rack) if torque > 0 else "")
+    return {n: ("gehalten" if de else "held") if by[n].held and n != name else
+            speed_text(s, de, by[n].rack) + (" · " + torque_text(t, de, by[n].rack) if torque > 0 else "")
             + (" · " + strength_text(held[n][1], de) if n in held else "")
             for n, (s, t, _) in loads(doc, name, rpm, torque, efficiency, gs).items()}
 
@@ -1140,7 +1397,7 @@ def strength(doc, name, torque, efficiency=0.98, gs=None):
     out = {}
     for n, (_, t, _) in loads(doc, name, 30, torque, efficiency, gs).items():
         g = by[n]
-        if g.kind == "pulley" or t <= 0:
+        if g.kind in ("pulley", "carrier", "disc", "pinring") or t <= 0:  # Riemen, Zapfen, Zykloid: kein Lewis
             continue
         s = tooth_stress(g, t)
         out[n] = (s, allowed / s if s > 0 else float("inf"))
@@ -1182,3 +1439,219 @@ def advice(doc, name, torque, efficiency=0.98, de=None):
                 break
         text += (" · hält mit " if de else " · holds with ") + fix
     return text
+
+
+# --- F4 Planetengetriebe ------------------------------------------------------------------------------------------
+def design_planetary(speed, module=1.0, planets=3):
+    """Zähne für ein Planetengetriebe, Hohlrad fest, Antrieb Sonne, Abtrieb Steg: Drehzahl Steg / Sonne = zs / (zs + zr).
+    Bedingungen: zr = zs + 2 zp, (zs + zr) / Planeten ganzzahlig (gleich verteilt montierbar), Planeten berühren sich
+    nicht, jedes Rad mindestens 12 Zähne. Rückgabe (zs, zp, zr); bei gleichem Fehler das kleinste"""
+    if speed is None or not 0 < speed < 1:
+        raise ValueError("A planetary gear runs slower, type a ratio like 1:5")
+    best = None
+    for zs in range(ZMIN, ZMAX + 1):
+        for zp in range(ZMIN, ZMAX + 1):
+            zr = zs + 2 * zp
+            if (zs + zr) % planets:
+                continue
+            a = module * (zs + zp) / 2
+            if a * math.sin(math.pi / planets) <= module * (zp / 2 + 1) + 0.5:  # Planeten stießen aneinander
+                continue
+            key = (round(abs(zs / (zs + zr) - speed) / speed, 9), zr)
+            if best is None or key < best[0]:
+                best = (key, (zs, zp, zr))
+    if best is None:
+        raise ValueError("No planetary gear fits these numbers")
+    return best[1]
+
+
+def lay_planetary(doc, speed, module=1.0, height=6.0, planets=3, de=None, helix=0.0, herringbone=False):
+    """Planetengetriebe hinlegen, rechts neben das, was schon da ist: Sonne in der Mitte, Planeten eingerastet, Hohlrad
+    drumherum (festgehalten), darunter der Steg mit Zapfen (Abtrieb). Pfeilverzahnt ohne Steg und ohne Halten: das
+    Lager zum Drucken in einem Stück (Gear Bearing), es dreht sich, wie es liegt. Rückgabe: Name der Sonne, Text"""
+    import Design
+    de = _de(de)
+    zs, zp, zr = design_planetary(speed, module, planets)
+    gs = gears(doc)
+    x0 = max((g.center.x + max(g.ra, g.length) for g in gs), default=-1e9)
+    center = V(0, 0, 0) if x0 < -1e8 else V(x0 + module * zr / 2 + 15, 0, 0)
+    style = {"helix": helix, "herringbone": herringbone}
+    sun = add(doc, zs, module, height, at=center, de=de, **style)
+    a = module * (zs + zp) / 2
+    for k in range(planets):
+        u = App.Rotation(V(0, 0, 1), 360.0 * k / planets).multVec(V(1, 0, 0))
+        add(doc, zp, module, height, at=center + u * a, de=de, **style)
+    ring = add(doc, zr, module, height, at=center, de=de, kind="ring", **style)
+    bearing = bool(herringbone)
+    if not bearing:  # Steg unter den Planeten, Zapfen etwas dünner als ihre Bohrung
+        set_held(doc, ring.Name, True)
+        comp = Design.newComponent(Design.root(doc))
+        _label(comp, "Steg" if de else "Carrier")
+        f = doc.addObject("Design::Primitive", "Gear")
+        comp.addObject(f)
+        Design.addToTimeline(f)
+        f.Type = "Planet Carrier"
+        bore = bore_for(module, zp)
+        f.Planets, f.Radius, f.Height, f.Length = planets, a, 3.0, height
+        f.PinDiameter, f.Bore = max(1.0, bore - 0.4), min(bore_for(module, zs) + 1, 2 * a - bore - 2)
+        body = Design.newBody(f)
+        _label(body, comp.Label)
+        _label(f, comp.Label)
+        comp.Placement = App.Placement(center - V(0, 0, 3.0), App.Rotation())
+        doc.recompute()
+    real = zs / (zs + zr) if not bearing else zs / zr
+    text = ("Planetengetriebe %s · Sonne %d, %d Planeten %d, Hohlrad %d" if de else
+            "Planetary gear %s · sun %d, %d planets %d, ring %d") % (ratio_text(real, de), zs, planets, zp, zr)
+    text += ((" · Hohlrad gehalten, Abtrieb am Steg" if de else " · ring held, output at the carrier") if not bearing else
+             (" · druckt in einem Stück (Lager)" if de else " · prints in one piece (gear bearing)"))
+    return sun.Name, text
+
+
+def toggle_held(doc, name, de=None):
+    """Knopf „Halten“: das Teil festhalten oder loslassen; Text fürs Panel"""
+    de = _de(de)
+    g = [q for q in gears(doc) if q.name == name][0]
+    set_held(doc, name, not g.held)
+    if g.held:
+        return ("%s dreht wieder" if de else "%s turns again") % g.label()
+    return ("%s wird festgehalten" if de else "%s is held") % g.label()
+
+
+def _label(obj, text):
+    """Name setzen, auch wenn ein anderes Teil schon so heißt: sonst machte FreeCAD aus dem zweiten „Zahnrad 12“ ein
+    „Zahnrad 013“ (Endziffern ersetzt) und der Körper hieße anders als seine Komponente"""
+    params = App.ParamGet("User parameter:BaseApp/Preferences/Document")
+    duplicates = params.GetBool("DuplicateLabels", False)
+    params.SetBool("DuplicateLabels", True)
+    try:
+        obj.Label = text
+    finally:
+        params.SetBool("DuplicateLabels", duplicates)
+
+
+def _part(doc, type_name, label, props):
+    """Baukasten-Teil, das sich nicht einrastet (Steg, Kegelrad): eigene Komponente, Körper aus einem Zahnrad-Schritt"""
+    import Design
+    comp = Design.newComponent(Design.root(doc))
+    _label(comp, label)
+    f = doc.addObject("Design::Primitive", "Gear")
+    comp.addObject(f)
+    Design.addToTimeline(f)
+    f.Type = type_name
+    for k, v in props.items():
+        setattr(f, k, v)
+    f.Backlash = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetFloat("PrintFitNormal", 0.2)
+    body = Design.newBody(f)
+    _label(body, label)
+    _label(f, label)
+    doc.recompute()
+    return f, comp
+
+
+def lay_bevel(doc, speed=1.0, module=1.0, width=None, de=None):
+    """F3d Kegelradpaar im rechten Winkel, rechts neben das, was schon da ist: Rad 1 liegt (Achse nach oben), Rad 2 steht
+    daneben, beide mit derselben Kegelspitze, Zahn in Lücke. speed = Drehzahl Rad 2 / Rad 1, von 1 : 1,25 bis 1,25 : 1
+    (darüber stoßen die genäherten Zähne, siehe bevelGear; 1 : 1 ist das übliche Winkelgetriebe). Rückgabe: Name von
+    Rad 1, Text"""
+    de = _de(de)
+    if speed is None or not 0.8 - 1e-9 <= speed <= 1.25 + 1e-9:
+        raise ValueError("A bevel pair works from 1:1.25 to 1.25:1")
+    z1, z2 = (20, round(20 / speed)) if speed <= 1 else (round(20 * speed), 20)
+    d1 = math.degrees(math.atan2(z1, z2))
+    r1, r2 = module * z1 / 2, module * z2 / 2
+    tip1, cone = r1 / math.tan(math.radians(d1)), r1 / math.sin(math.radians(d1))
+    b = width or round(min(cone / 3.2, 8 * module), 1)
+    gs = gears(doc)
+    x0 = max((g.center.x + max(g.ra, g.length) for g in gs), default=-1e9)
+    c1 = V(0, 0, 0) if x0 < -1e8 else V(x0 + r1 + 15, 0, 0)
+    f1, comp1 = _part(doc, "Bevel Gear", LABELS["bevel"][de] % z1, {"Module": module, "Teeth": z1, "PitchAngle": d1,
+                                                                  "Height": b, "Bore": bore_for(module, z1)})
+    comp1.Placement = App.Placement(c1, App.Rotation())
+    apex = c1 + V(0, 0, tip1)
+    f2, comp2 = _part(doc, "Bevel Gear", LABELS["bevel"][de] % z2, {"Module": module, "Teeth": z2, "PitchAngle": 90 - d1,
+                                                                  "Height": b, "Bore": bore_for(module, z2)})
+    comp2.Placement = App.Placement(apex + V(1, 0, 0) * r1, App.Rotation(V(0, 1, 0), -90))  # Achse zeigt zur Spitze
+    by = {g.name: g for g in gears(doc)}
+    rotate(by[f2.Name], _phase_fix(by[f1.Name], by[f2.Name]))  # Zahn in Lücke
+    text = ("Kegelradpaar %s · %d und %d Zähne, 90°" if de else "Bevel pair %s · %d and %d teeth, 90°") % (
+        ratio_text(z1 / z2, de), z1, z2)
+    return f1.Name, text
+
+
+def lay_worm(doc, speed=0.05, module=1.0, height=6.0, starts=1, de=None, helix=0.0, herringbone=False):
+    """F3d Schnecke und Rad, rechts neben das, was schon da ist: das Rad liegt (Schrägrad mit dem Steigungswinkel der
+    Schnecke), die Schnecke liegt quer daneben auf halber Höhe des Rads. speed = Drehzahl Rad / Schnecke = Gänge / Zähne
+    (1 : 20 → 0,05). Zahn in Lücke: die Schnecke wird so weit gedreht, bis sich die echten Körper am wenigsten schneiden.
+    Rückgabe: Name der Schnecke, Text"""
+    import DesignSheet
+    de = _de(de)
+    if speed is None or not 1 / 80 <= speed <= 1 / 10 * starts:
+        raise ValueError("A worm gear runs from 1:10 to 1:80")
+    zg = round(starts / speed)
+    rw = 5 * module  # Durchmesserfaktor 10, wie üblich
+    lead = starts * math.pi * module
+    gamma = math.degrees(math.atan2(lead, 2 * math.pi * rw))
+    gs = gears(doc)
+    x0 = max((g.center.x + max(g.ra, g.length) for g in gs), default=-1e9)
+    rg = module * zg / 2
+    c = V(0, 0, 0) if x0 < -1e8 else V(x0 + rg + 15, 0, 0)
+    wheel = add(doc, zg, module, height, at=c, de=de, helix=gamma)
+    length = round(max(4 * lead, 1.2 * rg), 1)
+    f, comp = _part(doc, "Worm", LABELS["worm"][de] % starts,
+                    {"Module": module, "Teeth": starts, "Radius": rw, "Length": length,
+                     "Bore": min(5.0, math.floor((rw - 1.25 * module) * 2 * 0.6 * 2) / 2)})
+    # quer daneben: Achse entlang X, Achsabstand rw + rg, auf halber Höhe des Rads
+    comp.Placement = App.Placement(c + V(-length / 2, rw + rg, height / 2), App.Rotation(V(0, 1, 0), 90))
+    by = {g.name: g for g in gears(doc)}
+    sw = DesignSheet.world_shape(_bodies(by[f.Name].comp)[0])
+    sg = DesignSheet.world_shape(_bodies(by[wheel.Name].comp)[0])
+    w = by[f.Name]
+    def overlap_at(k):
+        s = sw.copy()
+        s.rotate(w.center, w.axis, 360.0 / starts * k / 12)
+        return sg.common(s).Volume
+    best = min(range(12), key=overlap_at)
+    rotate(w, 360.0 / starts * best / 12)
+    lock = gamma < SELF_LOCK
+    text = ("Schnecke %d-gängig und Rad %d · %s · %s" if de else "Worm with %d start(s) and wheel %d · %s · %s") % (
+        starts, zg, ratio_text(starts / zg, de),
+        ("selbsthemmend: das Rad dreht die Schnecke nicht" if de else "self-locking: the wheel cannot turn the worm")
+        if lock else ("nicht selbsthemmend" if de else "not self-locking"))
+    return f.Name, text
+
+
+def lay_cycloid(doc, speed=0.1, module=1.0, height=6.0, de=None, helix=0.0, herringbone=False):
+    """F5 Zykloidgetriebe, rechts neben das, was schon da ist: Bolzenring mit n Bolzen, darin die Scheibe mit n − 1
+    Höckern, um die Exzentrizität versetzt, Löcher für vier Abtriebsbolzen. speed = Drehzahl Scheibe / Kurbel
+    = 1 / (n − 1), von 1 : 6 bis 1 : 40. Die Scheibe dreht man an ihrem Rand: das ist die Kurbel (der Exzenter); sie
+    kreist dann um die Mitte und dreht sich langsam rückwärts. Rückgabe: Name der Scheibe, Text"""
+    import DesignSheet
+    de = _de(de)
+    if speed is None or not 1 / 40 - 1e-9 <= speed <= 1 / 6 + 1e-9:
+        raise ValueError("A cycloidal drive runs from 1:6 to 1:40")
+    n = round(1 / speed) + 1
+    pin = 4.0
+    radius = max(25.0, round((pin + 2) / (2 * math.sin(math.pi / n)), 1))
+    e = round(min(1.5, 0.5 * radius / n), 2)
+    gs = gears(doc)
+    x0 = max((g.center.x + max(g.ra, g.length) for g in gs), default=-1e9)
+    c = V(0, 0, 0) if x0 < -1e8 else V(x0 + radius + 20, 0, 0)
+    common = {"Teeth": n, "Radius": radius, "PinDiameter": pin, "Height": height}
+    ring, rcomp = _part(doc, "Pin Ring", ("Bolzenring %d" if de else "Pin Ring %d") % n, dict(common, Back=4.0, Eccentricity=e))
+    rcomp.Placement = App.Placement(c, App.Rotation())
+    disc, dcomp = _part(doc, "Cycloid Disc", ("Zykloidscheibe %d" if de else "Cycloid Disc %d") % (n - 1),
+                        dict(common, Eccentricity=e, Planets=4, Length=round(radius * 0.55, 1), Bore=round(radius * 0.3, 1)))
+    # Kurbel bei 0°: Scheibe um e versetzt; welche Seite und welche Drehung passt, sagen die echten Körper
+    sr = DesignSheet.world_shape(_bodies(rcomp)[0])
+    best = None
+    for side in (1, -1):
+        for turn_ in (0.0, 180.0 / (n - 1)):
+            dcomp.Placement = App.Placement(c + V(side * e, 0, 0), App.Rotation(V(0, 0, 1), turn_))
+            v = sr.common(DesignSheet.world_shape(_bodies(dcomp)[0])).Volume
+            if best is None or v < best[0]:
+                best = (v, side, turn_)
+    dcomp.Placement = App.Placement(c + V(best[1] * e, 0, 0), App.Rotation(V(0, 0, 1), best[2]))
+    text = ("Zykloidgetriebe %s · %d Bolzen, Scheibe mit %d Höckern, Exzentrizität %s mm" if de else
+            "Cycloidal drive %s · %d pins, disc with %d lobes, eccentricity %s mm") % (
+        ratio_text(1 / (n - 1), de), n, n - 1, _num(e, de))
+    return disc.Name, text

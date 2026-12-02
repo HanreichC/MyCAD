@@ -3682,6 +3682,10 @@
       "Spur Gear, Gear Rack (straight, Teeth along its length, Back behind the teeth) or Ring Gear (teeth inside, Back is the rim outside; at least 6 teeth more than the gear in it)."
      ],
      [
+      "Tip chamfer",
+      "Chamfers the tooth tips at top and bottom by this much (about 0.2 × module): the squashed first layer on the bed then does not jam the mesh."
+     ],
+     [
       "GT2 Pulley",
       "For 6 mm GT2 belts (2 mm pitch): Teeth, Height (7 mm for the belt), Bore and Flanges, the rims on both sides."
      ],
@@ -3714,6 +3718,10 @@
      [
       "Typ",
       "Stirnrad, Zahnstange (gerade, Zähne entlang, Rücken hinter den Zähnen) oder Hohlrad (Zähne innen, Rücken ist der Kranz außen; mindestens 6 Zähne mehr als das Rad darin)."
+     ],
+     [
+      "Kopffase",
+      "Fast die Zahnköpfe oben und unten um so viel an (etwa 0,2 × Modul): Der breitgedrückte erste Layer auf dem Bett klemmt dann nicht im Eingriff."
      ],
      [
       "GT2-Riemenscheibe",
@@ -3792,6 +3800,10 @@
      "Pulley lays a GT2 pulley; a second one gets a belt to the first right away. Drag a pulley and the distance snaps to whole belt teeth; the panel names the belt to order (length and teeth). Belt puts a belt on the last two pulleys or takes it off; dropped on a pulley it belts it to the nearest one. A pulley on top of a gear turns with it.",
      "Grab a gear at the rim to turn it; the whole train turns along. Or type a speed and click Turn: each gear shows its speed and direction, with a torque at the drive also its torque. Before it turns, MyCAD checks the real bodies over one tooth: if teeth collide, the two gears get a red ring and the panel says where.",
      "Or type a Ratio like 1:3.5 and click Lay Gears: MyCAD picks the tooth counts that hit it best (two stages past 1 : 6) and lays the gears snapped in next to the others. With a Centre distance it picks gears for that distance and makes up the rest with profile shift.",
+     "Planet lays a planetary gear for the ratio in the field (empty: 1:5): sun, planets, the ring held in place and a carrier with pins underneath, where the output turns. Turn the sun and the planets travel round with the carrier. Hold fixes the part you touched last or lets it turn again. With Chevron you get a gear bearing without carrier that prints in one piece and turns right off the bed.",
+     "Bevel lays a bevel pair at a right angle, one gear lying, one standing, both pointing at the same cone tip: the usual right-angle drive at 1 : 1, up to 1 : 1.25. A bevel pair stays where it was laid; you can turn it.",
+     "Worm lays a worm and its wheel for the ratio in the field (empty: 1:20), the wheel helical by the lead angle of the worm. Drag along the worm to turn it. A single-start printed worm locks itself: the wheel cannot turn it back, and MyCAD says so instead of turning.",
+     "Cycloid lays a cycloidal drive for the ratio in the field (empty: 1:10): a pin ring and a disc with one lobe less, set off by the eccentricity. Grab the disc at its rim to turn the crank: the disc circles round and turns slowly backwards, 1 : (pins − 1). Popular in robot joints: little play, high reduction. The output pins go through the holes in the disc.",
      "Drag a gear back onto the panel to put it away. Close keeps everything."
     ],
     "de": [
@@ -3804,6 +3816,10 @@
      "Scheibe legt eine GT2-Riemenscheibe; eine zweite bekommt gleich einen Riemen zur ersten. Ziehst du eine Scheibe, rastet der Abstand auf ganze Riemenzähne; das Panel nennt den Riemen zum Bestellen (Länge und Zähne). Riemen legt einen Riemen um die beiden letzten Scheiben oder nimmt ihn ab; auf eine Scheibe gezogen verbindet er sie mit der nächsten. Eine Scheibe auf einem Rad dreht mit ihm.",
      "Greif ein Rad am Rand, um es zu drehen; die ganze Kette dreht mit. Oder tippe eine Drehzahl ein und klick auf Drehen: Jedes Rad zeigt seine Drehzahl und Richtung, mit einem Drehmoment am Antrieb auch sein Moment. Vor dem Drehen prüft MyCAD die echten Körper über einen Zahn: Stoßen Zähne, bekommen die beiden Räder einen roten Ring und das Panel sagt, wo.",
      "Oder tippe eine Übersetzung wie 1:3,5 ein und klick auf Räder legen: MyCAD sucht die Zähnezahlen, die sie am besten treffen (über 1 : 6 zweistufig), und legt die Räder eingerastet neben die anderen. Mit Achsabstand wählt es Räder für diesen Abstand und gleicht den Rest mit Profilverschiebung aus.",
+     "Planet legt ein Planetengetriebe für die Übersetzung im Feld (leer: 1:5): Sonne, Planeten, das Hohlrad festgehalten und darunter einen Steg mit Zapfen, an dem der Abtrieb dreht. Drehst du die Sonne, wandern die Planeten mit dem Steg herum. Halten hält das zuletzt angefasste Teil fest oder lässt es wieder drehen. Mit Pfeil bekommst du ein Lager ohne Steg, das in einem Stück druckt und gleich vom Bett weg dreht.",
+     "Kegel legt ein Kegelradpaar im rechten Winkel, ein Rad liegt, eins steht, beide zeigen auf dieselbe Kegelspitze: das übliche Winkelgetriebe 1 : 1, bis 1 : 1,25. Ein Kegelradpaar bleibt, wo es gelegt wurde; drehen kannst du es.",
+     "Schnecke legt eine Schnecke und ihr Rad für die Übersetzung im Feld (leer: 1:20), das Rad schräg um den Steigungswinkel der Schnecke. Zieh entlang der Schnecke, um sie zu drehen. Eine eingängige gedruckte Schnecke ist selbsthemmend: Das Rad kann sie nicht zurückdrehen, und MyCAD sagt das, statt zu drehen.",
+     "Zykloid legt ein Zykloidgetriebe für die Übersetzung im Feld (leer: 1:10): einen Bolzenring und eine Scheibe mit einem Höcker weniger, um die Exzentrizität versetzt. Greif die Scheibe am Rand, um die Kurbel zu drehen: Die Scheibe kreist und dreht sich langsam rückwärts, 1 : (Bolzen − 1). Beliebt in Robotergelenken: wenig Spiel, hohe Untersetzung. Die Abtriebsbolzen laufen durch die Löcher der Scheibe.",
      "Zieh ein Rad zurück aufs Panel, um es wegzulegen. Schließen behält alles."
     ]
    },

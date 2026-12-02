@@ -164,7 +164,11 @@ Worth knowing:
   gears are bricks too: push a rack on its toothed side and its gear turns, a gear in a ring turns the same way. Teeth
   can be straight, helical or chevron (herringbone); snapping sets the hand: opposite between two gears, the same for a
   ring or rack. GT2 pulleys get a belt to the previous one; dragging snaps the distance to whole belt teeth and the
-  panel names the belt to order. With a
+  panel names the belt to order. Planet lays a planetary gearbox for the ratio (sun, planets, held ring, carrier with
+  pins); turning the sun makes the planets travel round with the carrier, Hold fixes or frees a part, and in chevron it
+  is a gear bearing that prints in one piece. Bevel lays a right-angle pair (1 : 1 up to 1 : 1.25), Worm a worm and its
+  wheel (a single-start worm locks itself: the wheel cannot turn it back), Cycloid a pin ring and its disc (turn the
+  disc at its rim: it circles round and turns back 1 : pins − 1). With a
   torque at the drive every gear shows speed and torque; the panel names the play at the output, and before it turns
   MyCAD checks the real bodies over one tooth for teeth that collide.
 

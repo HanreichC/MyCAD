@@ -4766,17 +4766,22 @@ void refreshSearch()
     }
     // F8 Zahnräder per Satz: Baukasten öffnen, Rad legen (rastet am letzten ein) bzw. Räder für die Übersetzung
     if (const auto gear = CommandSearch::intent(query);
-        gear.kind == CommandSearch::Intent::Kind::Gear || gear.kind == CommandSearch::Intent::Kind::GearRatio) {
-        const bool ratio = gear.kind == CommandSearch::Intent::Kind::GearRatio;
+        gear.kind == CommandSearch::Intent::Kind::Gear || gear.kind == CommandSearch::Intent::Kind::GearRatio
+        || gear.kind == CommandSearch::Intent::Kind::Planetary) {
+        const bool planetary = gear.kind == CommandSearch::Intent::Kind::Planetary;
+        const bool ratio = gear.kind == CommandSearch::Intent::Kind::GearRatio || planetary;
         const double m = gear.value > 0 ? gear.value : 1.0;
         const QLocale loc;
-        const QString text = ratio ? T("Lay gears for %1 : %2, module %3")
+        const QString text = planetary ? T("Planetary gear %1 : %2, module %3")
+                                             .arg(loc.toString(gear.dims[0]), loc.toString(gear.dims[1]), loc.toString(m))
+                             : ratio ? T("Lay gears for %1 : %2, module %3")
                                          .arg(loc.toString(gear.dims[0]), loc.toString(gear.dims[1]), loc.toString(m))
                                    : T("Gear with %1 teeth, module %2").arg(gear.count).arg(loc.toString(m));
         std::ostringstream code;
         code.precision(17);
         if (ratio) {
-            code << "_n, _r = G.lay_train(_d, " << gear.dims[0] << " / " << gear.dims[1] << ", module=" << m << ")";
+            code << "_n, _r = G." << (planetary ? "lay_planetary" : "lay_train") << "(_d, " << gear.dims[0] << " / "
+                 << gear.dims[1] << ", module=" << m << ")";
         }
         else {
             code << "G.add(_d, " << gear.count << ", module=" << m << ")\n_r = ''";

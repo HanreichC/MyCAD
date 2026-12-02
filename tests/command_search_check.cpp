@@ -121,6 +121,10 @@ int main()
         assert(intent("gears").kind == Intent::Kind::None);         // ohne Zahl: der Befehl Zahnräder
         assert(intent("Zahnrad 3,5").kind == Intent::Kind::None);    // keine ganze Zähnezahl
         assert(intent("Quader 40 x 30 x 10").kind == Intent::Kind::Box);
+        const Intent p = intent("Planetengetriebe 1:5");
+        assert(p.kind == Intent::Kind::Planetary && p.dims[0] == 1 && p.dims[1] == 5);
+        assert(intent("planetary gear").kind == Intent::Kind::Planetary && intent("planetary gear").dims[1] == 5);
+        assert(intent("planetary 1:8 module 1.5").value == 1.5);
     }
     assert(intent("rot").kind == Intent::Kind::None);  // Farbe allein ist keine Frage
     assert(intent("rotate").kind == Intent::Kind::None);

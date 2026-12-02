@@ -25,7 +25,10 @@ FILES = [f for f in os.environ.get("FUZZ_FILES", "").split(":") if f]
 # Funde laufen mit der Schritt-Tabelle, mit der sie gefunden wurden (Workflow.TABLES): eine neue Schrittart ändert die
 # Zufallsfolge, derselbe Seed wäre sonst ein anderer Ablauf. (Seed, Schritte, Tabelle)
 REGRESSIONS = [(46, 25, 1),  # 01.12.2026: Press Pull nach Schnitten, elementHint auf ein fehlendes Element (SIGSEGV)
-               (69, 9, 2)]   # 01.12.2026: Passung in der Sitzung rot, nach dem Laden angewendet (offsetFaces)
+               (69, 9, 2),   # 01.12.2026: Passung in der Sitzung rot, nach dem Laden angewendet (offsetFaces)
+               (15, 25, 7),  # 02.12.2026: Hohlrad um einen Planeten, der Steg lief trotzdem um (Eingriff verrutscht)
+               (22, 25, 7),  # 02.12.2026: Zahnstange unter einem Planeten, dito
+               (32, 25, 7)]  # 02.12.2026: Riemenscheiben als Eingriff geprüft (Prüfung falsch, nicht MyCAD)
 
 
 def bodies(doc):
@@ -245,7 +248,7 @@ class Workflow:
         g = self.pick(gs)
         if not g:
             return None
-        before = {(a.name, b.name): G.phase_error(a, b) for a, b, r in G.links(gs) if not G.stacked(a, b)}
+        before = {(a.name, b.name): G.phase_error(a, b) for a, b, r in G.links(gs) if G.meshes(a, b)}
         teeth = {q.name: (q.tooth, q.center) for q in gs}
         deg = self.rng.uniform(-400, 400)
         turned = G.turn(self.doc, g.name, deg)
@@ -291,6 +294,49 @@ class Workflow:
         f = G.add(self.doc, z, kind="pulley", de=False)
         return "pulley %s z%d" % (f.Name, z)
 
+    def gear_planetary(self):
+        """F4: Planetengetriebe (mit Steg und gehaltenem Hohlrad) oder Lager zum Drucken in einem Stück; manchmal das
+        Hohlrad loslassen oder ein Teil festhalten"""
+        import DesignGears as G
+        gs = G.gears(self.doc)
+        if gs and self.rng.random() < 0.3:
+            g = self.pick(gs)
+            return "hold: " + G.toggle_held(self.doc, g.name, de=False)
+        speed = 1 / self.rng.uniform(3, 9)
+        herring = self.rng.random() < 0.3
+        name, text = G.lay_planetary(self.doc, speed, module=self.rng.choice([1.0, 1.5]), height=8,
+                                     planets=self.rng.choice([3, 3, 4]), helix=20 if herring else 0, herringbone=herring,
+                                     de=False)
+        return "planetary %s: %s" % (name, text)
+
+    def gear_bevel(self):
+        """F3d: Kegelradpaar im rechten Winkel"""
+        import DesignGears as G
+        name, text = G.lay_bevel(self.doc, self.rng.choice([1.0, 0.8, 1.25]), module=self.rng.choice([1.0, 1.5]), de=False)
+        return "bevel %s: %s" % (name, text)
+
+    def gear_worm(self):
+        """F3d: Schnecke und Rad"""
+        import DesignGears as G
+        name, text = G.lay_worm(self.doc, 1 / self.rng.choice([10, 20, 30, 40]), module=self.rng.choice([1.0, 1.5]),
+                                de=False)
+        return "worm %s: %s" % (name, text)
+
+    def gear_cycloid(self):
+        """F5: Zykloidgetriebe; danach die Kurbel ein Stück drehen und prüfen, dass Scheibe und Bolzen sich nicht schneiden"""
+        import DesignGears as G
+        import DesignSheet
+        name, text = G.lay_cycloid(self.doc, 1 / self.rng.choice([6, 10, 15, 25]), de=False)
+        crank = self.rng.uniform(-200, 200)
+        G.turn(self.doc, name, crank)
+        gs = {g.name: g for g in G.gears(self.doc)}
+        ring = G.cycloid_ring(gs[name], list(gs.values()))
+        v = DesignSheet.world_shape(G._bodies(gs[name].comp)[0]).common(
+            DesignSheet.world_shape(G._bodies(ring.comp)[0])).Volume
+        if v > 0.05:
+            raise AssertionError("cycloid disc %s cuts the pins by %.3f mm³ after %.1f° of crank" % (name, v, crank))
+        return "cycloid %s: %s, crank %.1f°" % (name, text, crank)
+
     def save_reload(self):
         before = volumes(self.doc)
         self.doc = save_and_reload(self.doc)
@@ -314,7 +360,15 @@ class Workflow:
     STEPS += [(gear_helical, 1)]
     TABLES[5] = list(STEPS)  # 01.12.2026: Schräg- und Pfeilverzahnung (F3c)
     STEPS += [(gear_pulley, 1)]
-    TABLES[6] = STEPS  # 01.12.2026: Riemenscheiben und Riemen (F3b)
+    TABLES[6] = list(STEPS)  # 01.12.2026: Riemenscheiben und Riemen (F3b)
+    STEPS += [(gear_planetary, 1)]
+    TABLES[7] = list(STEPS)  # 02.12.2026: Planetengetriebe, Steg, Halten (F4)
+    STEPS += [(gear_bevel, 1)]
+    TABLES[8] = list(STEPS)  # 02.12.2026: Kegelradpaar (F3d)
+    STEPS += [(gear_worm, 1)]
+    TABLES[9] = list(STEPS)  # 02.12.2026: Schnecke und Rad (F3d)
+    STEPS += [(gear_cycloid, 1)]
+    TABLES[10] = STEPS  # 02.12.2026: Zykloidgetriebe (F5)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))
@@ -395,6 +449,8 @@ def output_problems(doc):
         for g in gs:
             if not G.summary(doc, g.name, de=False):
                 problems.append("gear %s has no summary" % g.name)
+            G.advice(doc, g.name, 1.0, de=False)  # was das Panel für jedes Rad als Antrieb zeigt
+            G.captions(doc, g.name, 30, torque=1.0, de=False)
         if gs:  # F6: Drehzahl, Moment, Spiel endlich; unveränderte Räder im Eingriff stoßen auch beim Drehen nicht
             g = gs[0]
             for n, values in G.loads(doc, g.name, 30, torque=1.0).items():
@@ -402,7 +458,7 @@ def output_problems(doc):
                     problems.append("gear %s loads: %r" % (n, values))
             G.play_text(doc, g.name, de=False)
             by = {q.name: q for q in gs}
-            for a, b, v, at in G.interference(doc, g.name):
+            for a, b, v, at in G.interference(doc, g.name, samples=4):  # 4 reichen hier, die Phase ist exakt
                 if plain(by[a]) and plain(by[b]) and abs(G.phase_error(by[a], by[b])) < 1e-6:
                     problems.append("gears %s and %s collide at %.1f° while turning (%.3f mm³)" % (a, b, at, v))
     except Exception as e:
