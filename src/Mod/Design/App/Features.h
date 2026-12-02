@@ -695,6 +695,11 @@ public:
     App::PropertyLength Thickness;
     App::PropertyLength Undercut;
     App::PropertyLength Back;  ///< Zahnstange: Rücken hinter den Zähnen; Hohlrad: Kranz außen um die Zähne
+    App::PropertyAngle HelixAngle;  ///< F3c Schrägungswinkel β (0: gerade Zähne; positiv rechts-, negativ linkssteigend)
+    App::PropertyBool Herringbone;  ///< F3c Pfeilverzahnung: bis zur Mitte schräg, dann zurück
+    App::PropertyBool Flanges;      ///< F3b Riemenscheibe: Bordscheiben oben und unten, damit der Riemen nicht abläuft
+    App::PropertyIntegerConstraint Planets;  ///< F4 Steg: so viele Zapfen für Planeten
+    App::PropertyLength PinDiameter;         ///< F4 Steg: Zapfen, auf denen die Planeten laufen
 
     /// Normteil: Bezeichnung für die Stückliste ("ISO 4762 M3 × 12"), leer bei Grundkörpern
     std::string partName() const;

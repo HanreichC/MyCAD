@@ -145,7 +145,7 @@ Worth knowing:
 
   ![Standard Part](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_StandardPart.gif)
 
-- **Parts List** counts every standard part (copies from Pattern and Mirror too) and copies it as a table.
+- **Parts List** counts every standard part (copies from Pattern and Mirror too) and every GT2 belt with its length, and copies it as a table.
 
   ![Parts List](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_PartsList.gif)
 
@@ -161,7 +161,10 @@ Worth knowing:
   (three gears in a triangle) jams and says so. Every gear is a real part in its own component. Gears from Gear or a
   Code Step couple the same way when they sit at the right distance. Type a ratio like 1:3.5 and the gears that hit it
   lie there, snapped in (two stages past 1 : 6, or on a given centre distance with profile shift). Racks and ring
-  gears are bricks too: push a rack on its toothed side and its gear turns, a gear in a ring turns the same way. With a
+  gears are bricks too: push a rack on its toothed side and its gear turns, a gear in a ring turns the same way. Teeth
+  can be straight, helical or chevron (herringbone); snapping sets the hand: opposite between two gears, the same for a
+  ring or rack. GT2 pulleys get a belt to the previous one; dragging snaps the distance to whole belt teeth and the
+  panel names the belt to order. With a
   torque at the drive every gear shows speed and torque; the panel names the play at the output, and before it turns
   MyCAD checks the real bodies over one tooth for teeth that collide.
 
@@ -283,7 +286,8 @@ Worth knowing:
   heat-set insert holes so they come out true; ISO fits stay as they are.
 - **Workshop Sheet** (FILE): one sheet per body as PDF or DXF, three views with hidden edges, an isometric view, the
   main dimensions, a table of every hole with its position, thread, counterbore and fit (from the Hole, Screw Here,
-  Thread and Fit steps), and a title block with name, material, mass, date and version. A4 or A3, standard scale.
+  Thread and Fit steps), gear data with the span over k teeth for gears, and a title block with name, material, mass,
+  date and version. A4 or A3, standard scale.
 
   ![Export](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Export.gif)
 

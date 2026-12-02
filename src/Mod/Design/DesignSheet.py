@@ -74,6 +74,25 @@ TEXT = {
     "none": ("no material", "ohne Werkstoff"),
     "more": ("continued on the next sheet", "weiter auf dem nächsten Blatt"),
     "unnamed": ("Part", "Teil"),
+    # F8 Verzahnungstabelle
+    "Spur Gear": ("Spur gear", "Stirnrad"),
+    "Ring Gear": ("Ring gear", "Hohlrad"),
+    "Gear Rack": ("Rack", "Zahnstange"),
+    "GT2 Pulley": ("GT2 pulley", "GT2-Riemenscheibe"),
+    "module": ("module", "Modul"),
+    "teeth": ("teeth", "Zähne"),
+    "pressure": ("pressure angle", "Eingriffswinkel"),
+    "shift": ("profile shift", "Profilverschiebung"),
+    "helix": ("helix angle", "Schrägungswinkel"),
+    "herring": ("herringbone", "Pfeilverzahnung"),
+    "pitchd": ("pitch diameter", "Teilkreis"),
+    "tipd": ("tip diameter", "Kopfkreis"),
+    "rootd": ("root diameter", "Fußkreis"),
+    "span": ("span over %d teeth (caliper)", "Zahnweite über %d Zähne (Messschieber)"),
+    "pitch": ("pitch", "Teilung"),
+    "length": ("length", "Länge"),
+    "outside": ("outside diameter", "Außendurchmesser"),
+    "backlash": ("backlash", "Flankenspiel"),
 }
 FIT_WORDS = {"Fine": ("fine", "fein"), "Medium": ("medium", "mittel"), "Coarse": ("coarse", "grob"),
              "tight": ("tight", "eng"), "normal": ("normal", "normal"), "loose": ("loose", "locker")}
@@ -126,14 +145,29 @@ def to2d(p, view):
     return (p.dot(x), p.dot(y))
 
 
+FREEFORM = {"Part::GeomBSplineSurface", "Part::GeomBezierSurface", "Part::GeomOffsetSurface"}  # gezogene Kurven (gerade Zähne) bleiben exakt
+
+
 def project(shape, zdir, xdir, hidden=True, deflection=0.02):
-    """Sichtbare und verdeckte Kanten als 2D-Linienzüge [(x, y), …] in Modell-mm, Achsen wie to2d"""
-    algo = Part.HLRBRep.Algo()
-    algo.add(shape)
-    algo.setProjector(Origin=V(0, 0, 0), ZDir=zdir, XDir=xdir)
-    algo.update()
-    algo.hide()
-    hlr = Part.HLRBRep.HLRToShape(algo)
+    """Sichtbare und verdeckte Kanten als 2D-Linienzüge [(x, y), …] in Modell-mm, Achsen wie to2d. Freiformflächen
+    (verdrillte Zähne, Sweeps, Lofts) gehen übers Netz: das exakte HLR von OCCT stürzte an ihren Umrissen ab (Fuzz,
+    01.12.2026: Schrägrad, verrundet und per Press Pull geändert)"""
+    if any(f.Surface.TypeId in FREEFORM for f in shape.Faces):
+        mesh = shape.copy()
+        mesh.tessellate(0.05)
+        algo = Part.HLRBRep.PolyAlgo()
+        algo.load(mesh)
+        algo.setProjector(Origin=V(0, 0, 0), ZDir=zdir, XDir=xdir)
+        algo.update()
+        hlr = Part.HLRBRep.PolyHLRToShape()
+        hlr.update(algo)
+    else:
+        algo = Part.HLRBRep.Algo()
+        algo.add(shape)
+        algo.setProjector(Origin=V(0, 0, 0), ZDir=zdir, XDir=xdir)
+        algo.update()
+        algo.hide()
+        hlr = Part.HLRBRep.HLRToShape(algo)
 
     def lines(names):
         out = []
@@ -529,6 +563,10 @@ def sheet(doc, body, w, info=None):
             head = w("features") if name is None else "%s – %s %s" % (w("holes"), w("datum"), w(name))
             lines.append(("head", head))
             lines.extend(("row", r) for r in rows[name])
+    gears = gear_rows(doc, body, w)
+    for title, values in gears:  # F8: Verzahnung, ohne X/Y-Spalten
+        lines.append(("title", title))
+        lines.extend(("row", (sign, "", "", value)) for sign, value in values)
     pages = [page]
     _title(page, w, info, body, s, paper)
     y = table_top
@@ -542,7 +580,10 @@ def sheet(doc, body, w, info=None):
             _title(cur, w, info, body, s, paper)
             pages.append(cur)
             col, y, bottom = FRAME_LEFT + 5, height - FRAME - 6, FRAME + 6
-        if kind == "head":
+        if kind == "title":
+            cur.text(col + 2, y - 3.5, 2.3, data, bold=True)
+            cur.line("thin", [(col + 1, y - ROW + 0.4), (col + RIGHT - 1, y - ROW + 0.4)])
+        elif kind == "head":
             cur.text(col + 2, y - 3.5, 2.3, data, bold=True)
             y -= ROW
             cur.text(col + 2, y - 3.5, 2.2, w("id"), bold=True)
@@ -563,8 +604,61 @@ def sheet(doc, body, w, info=None):
     for n, p in enumerate(pages, 1):
         p.text(width - FRAME - RIGHT / 2 - 2, FRAME + 2.2, 2.5, "%s %d/%d" % (w("sheet"), n, len(pages)), "r")
     for p in pages:
-        p.meta = {"scale": s, "paper": paper, "holes": [r for v in rows.values() for r in v]}
+        p.meta = {"scale": s, "paper": paper, "holes": [r for v in rows.values() for r in v], "gears": gears}
     return pages
+
+
+GEAR_TYPES = ("Spur Gear", "Ring Gear", "Gear Rack", "GT2 Pulley")
+
+
+def span_width(m, z, alpha_deg, x=0.0, backlash=0.0):
+    """Zahnweite W_k über k Zähne (Stirnrad außen, gerade Zähne): W = m cos α [π(k − ½) + z inv α] + 2xm sin α, das
+    Flankenspiel macht jeden Zahn am Teilkreis um backlash dünner. k so, dass der Messschieber nahe am Teilkreis
+    anliegt: k = z·α/180° + ½ (gerundet), mindestens 2. Rückgabe (k, W)"""
+    a = math.radians(alpha_deg)
+    k = max(2, int(round(z * alpha_deg / 180 + 0.5)))
+    w = m * math.cos(a) * (math.pi * (k - 0.5) + z * (math.tan(a) - a)) + 2 * x * m * math.sin(a)
+    return k, w - backlash * math.cos(a)
+
+
+def gear_rows(doc, body, w):
+    """F8: je Zahnrad-Schritt des Körpers die Verzahnung, zum Fertigen und Nachmessen: [(Überschrift, [(Zeichen,
+    Wert und Bedeutung)])]"""
+    out = []
+    for o in doc.Objects:
+        if o.TypeId != "Design::Primitive" or o.Type not in GEAR_TYPES or body not in o.Bodies or not _active(o):
+            continue
+        m, z, a = o.Module.Value, int(o.Teeth), o.PressureAngle.Value
+        mm = lambda v: w.num(v) + " mm"
+        rows = []
+        if o.Type == "GT2 Pulley":
+            d = z * 2 / math.pi
+            rows = [("z", "%d %s" % (z, w("teeth"))), ("p", "2 mm %s (GT2)" % w("pitch")),
+                    ("d", "%s %s" % (mm(d), w("pitchd"))), ("da", "%s %s" % (mm(d - 0.508), w("outside")))]
+        else:
+            rows = [("m", "%s %s" % (mm(m), w("module"))), ("z", "%d %s" % (z, w("teeth"))),
+                    ("α", "%s° %s" % (w.num(a), w("pressure")))]
+            beta = o.HelixAngle.Value
+            if abs(beta) > 1e-9:
+                rows.append(("β", "%s° %s%s" % (w.num(beta), w("helix"), ", " + w("herring") if o.Herringbone else "")))
+            if o.Type == "Spur Gear":
+                x = o.ProfileShift
+                if abs(x) > 1e-9:
+                    rows.append(("x", "%s %s" % (w.num(x), w("shift"))))
+                rows += [("d", "%s %s" % (mm(m * z), w("pitchd"))), ("da", "%s %s" % (mm(m * (z + 2 + 2 * x)), w("tipd"))),
+                         ("df", "%s %s" % (mm(m * (z - 2.5 + 2 * x)), w("rootd")))]
+                if abs(beta) < 1e-9:
+                    k, width = span_width(m, z, a, x, o.Backlash.Value)
+                    rows.append(("W%d" % k, "%s %s" % (mm(width), w("span") % k)))
+            elif o.Type == "Ring Gear":
+                rows += [("d", "%s %s" % (mm(m * z), w("pitchd"))), ("da", "%s %s" % (mm(m * (z - 2)), w("tipd"))),
+                         ("df", "%s %s" % (mm(m * (z + 2.5)), w("rootd")))]
+            else:
+                rows += [("p", "%s %s" % (mm(math.pi * m), w("pitch"))), ("l", "%s %s" % (mm(z * math.pi * m), w("length")))]
+            if o.Backlash.Value > 0:
+                rows.append(("j", "%s %s" % (mm(o.Backlash.Value), w("backlash"))))
+        out.append((w(o.Type), rows))
+    return out
 
 
 def identify(found):

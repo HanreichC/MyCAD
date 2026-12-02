@@ -220,6 +220,50 @@ def rack_slid():
     check("and it stays in mesh", abs(G.phase_error(g, rack())) < 1e-6)
 
 
+def helical_pair():
+    S["before"] = {g.name for g in G.gears(doc())}
+    press([b for b in visible(QtWidgets.QPushButton) if b.text() == "Helical"][0])
+    press(chip(20))
+    press(chip(30))
+
+
+def helical_snapped():
+    new = [g for g in G.gears(doc()) if g.name not in S["before"]]
+    a, b = sorted(new, key=lambda g: g.z) if len(new) == 2 else (None, None)
+    check("with Helical two new gears have slanted teeth of opposite hands and mesh",
+          a is not None and abs(a.beta) == 20 and a.beta == -b.beta and G.meshes(a, b)
+          and abs(G.phase_error(a, b)) < 1e-6, str([(g.z, g.beta) for g in new]))
+
+
+def two_pulleys():
+    S["before"] = {g.name for g in G.gears(doc())}
+    for _ in range(2):
+        press([b for b in visible(QtWidgets.QToolButton) if b.objectName() == "GearPulley"][0])
+
+
+def belted():
+    new = [g for g in G.gears(doc()) if g.name not in S["before"] and g.kind == "pulley"]
+    pairs = [(a.name, b.name) for a, b in G.belted(G.gears(doc()))]
+    check("two Pulley clicks lay two pulleys with a belt between them",
+          len(new) == 2 and len(pairs) == 1 and set(pairs[0]) == {g.name for g in new}, str(pairs))
+    check("the panel names the belt", "GT2 belt " in status(), status())
+
+
+def search_gear():
+    S["count"] = len(G.gears(doc()))
+    Gui.runCommand("MyCAD_Search")
+    f = [e for e in visible(QtWidgets.QLineEdit) if e.accessibleName() == "Search"][0]
+    f.clear()
+    f.insert("gear 20 teeth")
+    QtTest.QTest.keyClick(f, QtCore.Qt.Key_Return)
+
+
+def searched():
+    check("Ctrl+K 'gear 20 teeth' opens the kit and lays a gear",
+          len(G.gears(doc())) == S["count"] + 1 and any(w.objectName() == "GearKit" for w in visible(QtWidgets.QWidget)),
+          "%d gears" % len(G.gears(doc())))
+
+
 run([("activate", activate),
      ("kit", lambda: Gui.runCommand("Design_GearKit")), W,
      ("20", lambda: press(chip(20))), W,
@@ -253,6 +297,16 @@ run([("activate", activate),
      ("slide", slide_rack), W,
      ("slid", rack_slid),
      ("shot rack", lambda: shot("gear_rack")),
+     ("helical", helical_pair), W, W,
+     ("helical snapped", helical_snapped),
+     ("shot helical", lambda: (top_view(), shot("gear_helical"))),
+     ("straight again", lambda: press([b for b in visible(QtWidgets.QPushButton) if b.text() == "Straight"][0])),
+     ("pulleys", two_pulleys), W, W,
+     ("belted", belted),
+     ("shot belt", lambda: (top_view(), shot("gear_belt"))),
      ("close", lambda: Gui.Control.closeDialog()), W,
+     ("search", search_gear), W, W,
+     ("searched", searched),
+     ("close again", lambda: Gui.Control.closeDialog()), W,
      ("errors", lambda: check("no errors", not errors(), str(errors()))),
      ])

@@ -17,7 +17,8 @@ import FreeCAD as App
 V = App.Vector
 MODULES = (0.5, 1.0, 1.5, 2.0)
 TEETH = (12, 16, 20, 24, 30, 36, 40, 48, 60)
-KINDS = {"Spur Gear": "spur", "Ring Gear": "ring", "Gear Rack": "rack"}
+KINDS = {"Spur Gear": "spur", "Ring Gear": "ring", "Gear Rack": "rack", "GT2 Pulley": "pulley"}
+GT2 = 2.0  # mm Teilung des GT2-Riemens
 EPS = 0.01  # mm: berühren, gleiche Achse, gleiche Höhe
 RING_GAP = 6  # so viele Zähne mehr braucht ein Hohlrad als sein Rad, sonst stoßen die Köpfe
 
@@ -33,6 +34,9 @@ class Gear:
         self.kind = KINDS[obj.Type]
         self.m, self.z = obj.Module.Value, int(obj.Teeth)
         self.alpha, self.h = obj.PressureAngle.Value, obj.Height.Value
+        if self.kind == "pulley":  # Teilkreis z·2/π: wie ein Rad mit Modul 2/π; Bordscheiben je 1 mm dazu
+            self.m, self.alpha = GT2 / math.pi, 0.0
+            self.h += 2.0 if obj.Flanges else 0.0
         self.x = obj.ProfileShift if self.kind == "spur" else 0.0
         frame = Design.gearFrame(obj)
         self.center = frame.Base
@@ -41,9 +45,12 @@ class Gear:
         self.r = self.m * self.z / 2  # Teilkreis (Zahnstange: ohne Bedeutung)
         back = obj.Back.Value
         self.inner = self.r - self.m if self.kind == "ring" else 0.0  # Kopfkreis der Ringzähne
-        self.ra = {"spur": self.r + self.m * (1 + self.x), "ring": self.r + 1.25 * self.m + back, "rack": 0.0}[self.kind]
+        od = 2 * self.r - 0.508  # Riemenscheibe außen
+        self.ra = {"spur": self.r + self.m * (1 + self.x), "ring": self.r + 1.25 * self.m + back, "rack": 0.0,
+                   "pulley": od / 2 + (1.5 if self.kind == "pulley" and obj.Flanges else 0.0)}[self.kind]
         self.length = self.z * math.pi * self.m if self.kind == "rack" else 0.0
         self.ymin, self.ymax = -1.25 * self.m - back, self.m
+        self.beta, self.double = obj.HelixAngle.Value, bool(obj.Herringbone)  # F3c schräg, Pfeil
         self.comp = Design.componentOf(obj)
         root = Design.root(obj.Document)
         self.own = self.comp != root and len(_bodies(self.comp)) == 1  # eigene Komponente: schieben und drehen über ihre Lage
@@ -114,6 +121,38 @@ def _wrap(e):
     return (e + 0.5) % 1.0 - 0.5
 
 
+def _twist(g, t):
+    """wie weit die Zähne t mm über der Unterseite weitergewandert sind (Rad: Grad um die Achse, Zahnstange: mm entlang);
+    beim Pfeilrad bis zur Mitte hin, dann zurück"""
+    if abs(g.beta) < 1e-9:
+        return 0.0
+    t = min(max(t, 0.0), g.h)
+    if g.double and t > g.h / 2:
+        t = g.h - t
+    slope = math.tan(math.radians(g.beta))
+    return t * slope if g.rack else math.degrees(t * slope / g.r)
+
+
+def _at(g, level, a):
+    """g, wie seine Zähne auf Höhe level (entlang a) liegen: schräge Zähne sind dort weitergewandert (nur im Speicher)"""
+    t = (level - g.center.dot(a)) * g.axis.dot(a)
+    shift = _twist(g, t)
+    if abs(shift) < 1e-12:
+        return g
+    q = copy.copy(g)
+    _nudge(q, shift)
+    return q
+
+
+def hands_fit(a, b):
+    """schräge Zähne passen: außen gegenläufig (β1 = −β2), Hohlrad und Zahnstange gleichläufig; Pfeil zu Pfeil"""
+    if a.double != b.double:
+        return False
+    if {a.kind, b.kind} == {"spur"}:
+        return abs(a.beta + b.beta * a.axis.dot(b.axis)) < 1e-6
+    return abs(a.beta - b.beta * a.axis.dot(b.axis)) < 1e-6
+
+
 def _in_rack(k, point):
     """Lage eines Punkts zur Zahnstange k: (entlang der Stange, Abstand von der Teilgeraden zu den Zähnen hin)"""
     d = point - k.center
@@ -156,11 +195,13 @@ def center_distance(a, b):
 
 
 def same_kind(a, b):
-    return abs(a.m - b.m) < 1e-9 and abs(a.alpha - b.alpha) < 1e-9
+    """passen zusammen, bis auf die Hand schräger Zähne (die stellt der Baukasten beim Einrasten selbst ein)"""
+    return (abs(a.m - b.m) < 1e-9 and abs(a.alpha - b.alpha) < 1e-9 and abs(abs(a.beta) - abs(b.beta)) < 1e-6
+            and a.double == b.double)
 
 
 def meshes(a, b):
-    if not (same_kind(a, b) and parallel(a, b) and overlap(a, b) > EPS):
+    if not (same_kind(a, b) and hands_fit(a, b) and parallel(a, b) and overlap(a, b) > EPS):
         return False
     kinds = {a.kind, b.kind}
     if kinds == {"spur"}:
@@ -175,13 +216,61 @@ def meshes(a, b):
     return False
 
 
+def belted(gs):
+    """Riemen: (a, b) für jede Scheibe a, deren Riemen zu b läuft (Eigenschaft Belt am Schritt von a)"""
+    by = {g.name: g for g in gs}
+    out = []
+    for a in gs:
+        b = by.get(getattr(a.obj, "Belt", "")) if a.kind == "pulley" else None
+        if b is not None and b.kind == "pulley" and b is not a and parallel(a, b):
+            out.append((a, b))
+    return out
+
+
+def belt_length(a, b):
+    """offener Riemen um zwei Teilkreise: 2C + π(D1 + D2)/2 + (D1 − D2)²/(4C)"""
+    c, d1, d2 = distance(a, b), 2 * a.r, 2 * b.r
+    return 2 * c + math.pi * (d1 + d2) / 2 + (d1 - d2) ** 2 / (4 * c)
+
+
+def belt_distance(a, b, teeth):
+    """Achsabstand, bei dem der Riemen genau teeth Zähne hat (Länge wächst mit dem Abstand: Halbierung)"""
+    lo, hi = abs(a.r - b.r) + a.ra + b.ra, 10000.0
+    want = teeth * GT2
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        c, d1, d2 = mid, 2 * a.r, 2 * b.r
+        if 2 * c + math.pi * (d1 + d2) / 2 + (d1 - d2) ** 2 / (4 * c) < want:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def belt_text(a, b, de=None):
+    de = _de(de)
+    length = belt_length(a, b)
+    return ("GT2-Riemen %s mm · %d Zähne" if de else "GT2 belt %s mm · %d teeth") % (_num(length, de), round(length / GT2))
+
+
+def set_belt(doc, a, b):
+    """Riemen von Scheibe a zu Scheibe b legen (b leer: abnehmen)"""
+    obj = doc.getObject(a)
+    if "Belt" not in obj.PropertiesList:
+        obj.addProperty("App::PropertyString", "Belt", "Gear", "Pulley the belt runs to (F3b)")
+    obj.Belt = b or ""
+
+
 def stacked(a, b):
     """auf derselben Achse und berühren sich an der Stirnseite: sitzen fest aufeinander (Zahnstangen nie)"""
     return not a.rack and not b.rack and parallel(a, b) and distance(a, b) < EPS and abs(overlap(a, b)) < EPS
 
 
 def phase_error(a, b):
-    """Zahn in Lücke? 0 = genau, ±0,5 = Zahn auf Zahn (Anteil einer Teilung; im Eingriff haben beide dieselbe)"""
+    """Zahn in Lücke? 0 = genau, ±0,5 = Zahn auf Zahn (Anteil einer Teilung; im Eingriff haben beide dieselbe).
+    Verglichen auf der Höhe, auf der beide beginnen (schräge Zähne wandern mit der Höhe)"""
+    level = max(a.span(a.axis)[0], b.span(a.axis)[0])
+    a, b = _at(a, level, a.axis), _at(b, level, a.axis)
     kinds = {a.kind, b.kind}
     if kinds == {"spur", "ring"}:
         s, r = _pair(a, b, "spur")
@@ -203,13 +292,14 @@ def clashes(a, b, phase=True):
         return phase and abs(phase_error(a, b)) > 0.1
     kinds = {a.kind, b.kind}
     d = distance(a, b)
-    if kinds == {"spur"}:
+    round_ = {"spur", "pulley"}  # runde Teile: Stirnrad, Riemenscheibe
+    if kinds <= round_:
         return d < a.ra + b.ra - EPS
-    if kinds == {"spur", "ring"}:
-        s, r = _pair(a, b, "spur")
+    if "ring" in kinds and kinds - {"ring"} <= round_ and len(kinds) == 2:
+        r, s = (a, b) if a.kind == "ring" else (b, a)
         return not (d + s.ra <= r.inner + EPS or d - s.ra >= r.ra - EPS)  # ganz drin oder ganz draußen
-    if kinds == {"spur", "rack"}:
-        s, k = _pair(a, b, "spur")
+    if "rack" in kinds and kinds - {"rack"} <= round_ and len(kinds) == 2:
+        k, s = (a, b) if a.rack else (b, a)
         x, y = _in_rack(k, s.center)
         dx, dy = max(-x, 0.0, x - k.length), max(k.ymin - y, 0.0, y - k.ymax)
         return dx * dx + dy * dy < (s.ra - EPS) ** 2
@@ -242,6 +332,8 @@ def links(gs):
                 out.append((a, b, _ratio(a, b)))
             elif stacked(a, b):
                 out.append((a, b, a.axis.dot(b.axis)))
+    for a, b in belted(gs):  # Riemen: gleichsinnig, Verhältnis der Teilkreise
+        out.append((a, b, a.r / b.r * a.axis.dot(b.axis)))
     return out
 
 
@@ -400,9 +492,9 @@ def place(doc, name, point, gs=None):
     level, target, snap, stack = 0.0, p, None, None
     single = len(group) == 1
     lo, hi = g.span(a)
-    if not g.rack:
+    if g.kind in ("spur", "pulley"):  # Stirnräder und Scheiben stapeln (ein Hohlrad um ein Rad ist kein Stapel)
         for c in others:
-            if c.kind == "spur" and _planar(c.center, a).sub(p).Length < 0.4 * c.r:
+            if c.kind in ("spur", "pulley") and _planar(c.center, a).sub(p).Length < 0.4 * c.r:
                 top = _top(others, c, a)
                 stack, target, level = top, _planar(top.center, a), top.span(a)[1]
                 break
@@ -427,9 +519,23 @@ def place(doc, name, point, gs=None):
                 break
         if snap is None and not single:
             level = lo
+    belt = ""
+    if stack is None and snap is None and g.kind == "pulley":  # Riemen: Abstand rastet auf ganze Riemenzähne
+        partners = [q for b1, b2 in belted(gs) for q in (b1, b2) if g in (b1, b2) and q is not g and q not in group]
+        if partners:
+            q = partners[0]
+            qc = _planar(q.center, a)
+            ghost = _ghost(g, target, level, a)
+            teeth = max(round(belt_length(ghost, q) / GT2), 1)
+            target = qc + _unit(target - qc, _planar(V(1, 0, 0), a)) * belt_distance(g, q, teeth)
+            belt = q.name
     delta = target + a * (level - lo) - _planar(g.center, a)
     for q in group:  # der Stapel geht mit
         _move(q, delta)
+    if snap is not None and not hands_fit(snap, g):  # schräge Zähne: Hand umstellen (außen gegenläufig, sonst gleich)
+        g.obj.HelixAngle = -g.beta
+        doc.recompute()
+        g.beta = -g.beta
     if snap is not None:  # Zahn in Lücke: das gezogene Teil samt Stapel ein wenig weiterbewegen
         amount = _phase_fix(snap, g)
         for q in group:
@@ -440,7 +546,8 @@ def place(doc, name, point, gs=None):
     if snap is not None and not snap.rack and not g.rack:
         ratio = abs(_ratio(snap, g))
     return {"snap": snap.name if snap else "", "stack": stack.name if stack else "", "ratio": ratio,
-            "clash": sorted({o.name for o in gs if o.name != name and clashes(me, o)})}
+            "clash": sorted({o.name for o in gs if o.name != name and clashes(me, o)}),
+            "belt": belt_text(me, [q for q in gs if q.name == belt][0]) if belt else ""}
 
 
 def bore_for(m, z):
@@ -449,17 +556,21 @@ def bore_for(m, z):
     return min(5.0, math.floor(root * 0.6 * 2) / 2)
 
 
-LABELS = {"spur": ("Gear %d", "Zahnrad %d"), "ring": ("Ring Gear %d", "Hohlrad %d"), "rack": ("Rack %d", "Zahnstange %d")}
+LABELS = {"spur": ("Gear %d", "Zahnrad %d"), "ring": ("Ring Gear %d", "Hohlrad %d"), "rack": ("Rack %d", "Zahnstange %d"),
+          "pulley": ("Pulley GT2 %d", "Riemenscheibe GT2 %d")}
 TYPES = {v: k for k, v in KINDS.items()}
 
 
-def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="spur"):
+def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="spur", helix=0.0, herringbone=False):
     """Baukasten-Teil: eigene Komponente mit Körper aus einem Zahnrad-Schritt. Ohne at rastet es am zuletzt gelegten
     Stirnrad gleichen Moduls ein (ein Rad rechts daneben, sonst ringsum, wo Platz ist; eine Zahnstange darunter; ein
-    Hohlrad drumherum); ganz ohne Räder liegt es im Ursprung"""
+    Hohlrad drumherum); ganz ohne Räder liegt es im Ursprung. Eine Riemenscheibe (F3b) kommt rechts neben die zuletzt
+    gelegte und bekommt gleich einen Riemen zu ihr (Abstand auf ganze Riemenzähne)"""
     import Design
     de = _de(de)
-    before = [g for g in gears(doc) if g.own and g.kind == "spur" and abs(g.m - module) < 1e-9]
+    everything = gears(doc)
+    before = [g for g in everything if g.own and g.kind == "spur" and abs(g.m - module) < 1e-9
+              and abs(abs(g.beta) - abs(helix)) < 1e-6 and g.double == bool(herringbone)]
     comp = Design.newComponent(Design.root(doc))
     comp.Label = LABELS[kind][de] % teeth
     f = doc.addObject("Design::Primitive", "Gear")
@@ -467,15 +578,24 @@ def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="s
     Design.addToTimeline(f)
     f.Type = TYPES[kind]
     f.Module, f.Teeth, f.Height = module, teeth, height
+    f.HelixAngle, f.Herringbone = helix, herringbone
     if kind == "spur":
         f.ProfileShift, f.Bore = shift, bore_for(module, teeth)
+    elif kind == "pulley":  # 6 mm breiter GT2-Riemen: 7 mm Zahnbreite, Achsloch wie bei Rädern
+        f.Height, f.Bore = max(height, 7.0), min(5.0, math.floor((teeth * GT2 / math.pi - 2.5) * 0.6 * 2) / 2)
     else:
         f.Back = max(3.0, 2 * module)
     f.Backlash = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetFloat("PrintFitNormal", 0.2)
     body = Design.newBody(f)
     body.Label = f.Label = comp.Label
     doc.recompute()
-    if at is None and before:
+    pulleys = [g for g in everything if g.own and g.kind == "pulley"]
+    if at is None and kind == "pulley" and pulleys:
+        last = pulleys[-1]
+        me = [g for g in gears(doc) if g.obj == f][0]
+        set_belt(doc, f.Name, last.name)
+        place(doc, f.Name, _planar(last.center, last.axis) + V(1, 0, 0) * (3 * (last.r + me.r) + 10))
+    elif at is None and before and kind != "pulley":
         last = before[-1]
         gs = gears(doc)
         me = [g for g in gs if g.obj == f][0]
@@ -490,7 +610,7 @@ def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="s
             for k in range(12):
                 spot = lc + App.Rotation(a, -30 * k).multVec(V(1, 0, 0)) * aw
                 if not any(clashes(_ghost(me, spot, last.span(a)[0], a), o, phase=False)
-                           for o in gs if o is not me and o is not last):
+                           for o in gs if o.name not in (me.name, last.name)):
                     at = spot
                     break
             at = at if at is not None else lc + V(aw, 0, 0) * 2
@@ -500,13 +620,20 @@ def add(doc, teeth, module=1.0, height=6.0, at=None, de=None, shift=0.0, kind="s
             me = [g for g in gears(doc) if g.obj == f][0]
             at = at - me.tooth * (me.length / 2)
         place(doc, f.Name, at)
+    elif everything:  # nichts Passendes da: frei rechts neben alles, statt in andere hinein
+        me = [g for g in gears(doc) if g.obj == f][0]
+        x0 = max(g.center.x + max(g.ra, g.length) for g in everything)
+        place(doc, f.Name, V(x0 + me.ra + 10, 0, 0))
     return f
 
 
 def remove(doc, name):
-    """Rad zurück in den Kasten: seine Komponente fällt weg"""
+    """Rad zurück in den Kasten: seine Komponente fällt weg (mit ihr Riemen, die zu ihr liefen)"""
     import Design
     g = [q for q in gears(doc) if q.name == name][0]
+    for q in gears(doc):
+        if getattr(q.obj, "Belt", "") == name:
+            q.obj.Belt = ""
     if not g.own:
         Design.removeFromTimeline(g.obj)
     else:
@@ -603,6 +730,9 @@ def summary(doc, name, de=None, gs=None):
         text += " · " + ratio_text(slow, de)
         if abs(fast - slow) > 1e-9:
             text += (" bis " if de else " to ") + ratio_text(fast, de)
+    for a, b in belted(gs):  # eine Scheibe nennt ihren Riemen: Länge und Zähne zum Bestellen
+        if name in (a.name, b.name):
+            text += "\n" + belt_text(a, b, de)
     return text
 
 
@@ -611,12 +741,68 @@ def listing(doc):
     Außenradius (Hohlrad: Kranz), Innenradius (Hohlrad), Richtungen und Maße der Zahnstange, ob es sich schieben lässt"""
     out = []
     vec = lambda v: [v.x, v.y, v.z]
-    for g in gears(doc):
+    gs = gears(doc)
+    belts = {a.name: b for a, b in belted(gs)}
+    for g in gs:
         top = g.center + g.axis * g.h
-        out.append({"name": g.name, "kind": g.kind, "z": g.z, "top": vec(top), "axis": vec(g.axis), "ra": g.ra,
-                    "inner": g.inner, "x": vec(g.tooth), "y": vec(g.y), "length": g.length, "ymin": g.ymin,
-                    "ymax": g.ymax, "own": g.own})
+        item = {"name": g.name, "kind": g.kind, "z": g.z, "top": vec(top), "axis": vec(g.axis), "ra": g.ra,
+                "inner": g.inner, "x": vec(g.tooth), "y": vec(g.y), "length": g.length, "ymin": g.ymin, "ymax": g.ymax,
+                "own": g.own}
+        if g.name in belts:  # Riemen dieser Scheibe: Weg um beide Teilkreise und was er ist
+            item["belt"] = [vec(v) for v in belt_path(g, belts[g.name])]
+            item["belttext"] = belt_text(g, belts[g.name])
+        out.append(item)
     return out
+
+
+def belt_path(a, b, n=24):
+    """Punkte des offenen Riemens um die Teilkreise von a und b, auf halber Höhe von a (für die Anzeige)"""
+    ax = a.axis
+    level = a.center.dot(ax) + a.h / 2
+    c1, c2 = _planar(a.center, ax), _planar(b.center, ax)
+    d = (c2 - c1).Length
+    if d < abs(a.r - b.r) + 1e-6:
+        return []
+    u = _unit(c2 - c1, V(1, 0, 0))
+    v = ax.cross(u)
+    phi = math.asin((a.r - b.r) / d)
+    t = math.pi / 2 + phi  # Winkel (von u aus) der Berührpunkte am Rand
+    at = lambda c, r, w: c + u * (r * math.cos(w)) + v * (r * math.sin(w)) + ax * level
+    pts = [at(c1, a.r, t + (2 * math.pi - 2 * t) * k / n) for k in range(n + 1)]  # um a herum, außen
+    pts += [at(c2, b.r, -t + 2 * t * k / n) for k in range(n + 1)]  # um b herum
+    return pts
+
+
+def belt_toggle(doc, at=None, de=None):
+    """Riemen an oder ab. Mit at: an die Scheibe dort (zur nächsten anderen auf gleicher Höhe), ohne: zwischen den
+    beiden zuletzt gelegten Scheiben. Rückgabe: was geschah, fürs Panel"""
+    de = _de(de)
+    gs = gears(doc)
+    pulleys = [g for g in gs if g.kind == "pulley"]
+    if at is not None:
+        hit = [g for g in pulleys if _planar(g.center - at, g.axis).Length <= g.ra]
+        if not hit:
+            return "Leg den Riemen auf eine Riemenscheibe" if de else "Drop the belt on a pulley"
+        a = hit[0]
+        others = [g for g in pulleys if g is not a and parallel(g, a) and overlap(g, a) > EPS]
+        if not others:
+            return "Es fehlt eine zweite Riemenscheibe" if de else "A second pulley is missing"
+        b = min(others, key=lambda g: distance(a, g))
+    else:
+        if len(pulleys) < 2:
+            return "Leg erst zwei Riemenscheiben" if de else "Lay two pulleys first"
+        a, b = pulleys[-1], pulleys[-2]
+    pairs = [(x.name, y.name) for x, y in belted(gs)]
+    if (a.name, b.name) in pairs or (b.name, a.name) in pairs:
+        set_belt(doc, a.name, "")
+        set_belt(doc, b.name, "")
+        return "Riemen abgenommen" if de else "Belt taken off"
+    set_belt(doc, a.name, b.name)
+    if a.own:
+        place(doc, a.name, a.center)  # Abstand auf ganze Riemenzähne
+    gs = gears(doc)
+    by = {g.name: g for g in gs}
+    return belt_text(by[a.name], by[b.name], de)
 
 
 def place_text(result, de=None):
@@ -629,6 +815,8 @@ def place_text(result, de=None):
     if result["snap"]:
         text = "Rastet ein" if de else "Snaps in"
         return text + (" · " + ratio_text(result["ratio"], de) if result["ratio"] else ""), False
+    if result.get("belt"):
+        return result["belt"], False
     return "", False
 
 
@@ -736,7 +924,7 @@ def contact_ratio(z1, z2, alpha=20.0, x1=0.0, x2=0.0):
     return (math.sqrt(ra1 ** 2 - rb1 ** 2) + math.sqrt(ra2 ** 2 - rb2 ** 2) - aw * math.sin(a)) / (math.pi * math.cos(a))
 
 
-def lay_train(doc, speed, module=1.0, height=6.0, distance=None, de=None):
+def lay_train(doc, speed, module=1.0, height=6.0, distance=None, de=None, helix=0.0, herringbone=False):
     """Räder für speed hinlegen (rechts neben allem, was schon da ist), eingerastet und gestapelt. Rückgabe: Name des
     Antriebs und eine Zeile fürs Panel"""
     de = _de(de)
@@ -744,13 +932,14 @@ def lay_train(doc, speed, module=1.0, height=6.0, distance=None, de=None):
     gs = gears(doc)
     x0 = max((g.center.x + max(g.ra, g.length) for g in gs), default=-1e9)
     start = V(0, 0, 0) if x0 < -1e8 else V(x0 + module * ZMAX / 2 + 10, 0, 0)
-    first = add(doc, stages[0][0], module, height, at=start, de=de, shift=stages[0][2] / 2)
+    style = {"helix": helix, "herringbone": herringbone}  # schräg: die Hand stellt das Einrasten
+    first = add(doc, stages[0][0], module, height, at=start, de=de, shift=stages[0][2] / 2, **style)
     driven = None
     for i, (a, b, x) in enumerate(stages):  # Verschiebung (nur mit Achsabstand) halb und halb: keine spitzen Köpfe
-        drive = first if i == 0 else add(doc, a, module, height, at=_one(doc, driven).center, de=de)
+        drive = first if i == 0 else add(doc, a, module, height, at=_one(doc, driven).center, de=de, **style)
         gd = _one(doc, drive.Name)
         driven = add(doc, b, module, height, shift=x / 2, de=de,
-                     at=gd.center + V(center_distance(gd, _plain(b, module, x / 2)), 0, 0)).Name
+                     at=gd.center + V(center_distance(gd, _plain(b, module, x / 2)), 0, 0), **style).Name
     real = 1.0
     warn = []
     for a, b, x in stages:
@@ -779,7 +968,7 @@ def _one(doc, name):
 
 
 # --- F6 Drehverhalten: Drehmoment, Spiel, stoßen die Zähne beim Drehen? -----------------------------------------------
-UNIT = {"spur": math.pi / 180, "ring": math.pi / 180, "rack": 1e-3}  # Bogenmaß je Grad, Meter je mm (für die Leistung)
+UNIT = {"spur": math.pi / 180, "ring": math.pi / 180, "pulley": math.pi / 180, "rack": 1e-3}  # Bogenmaß je Grad, Meter je mm (für die Leistung)
 
 
 def _paths(gs, driver):
@@ -801,6 +990,8 @@ def _paths(gs, driver):
             ro = r * (k if n == a.name else 1 / k)
             if stacked(a, b):  # gleiche Welle
                 out[other.name] = (ro, meshes_, play)
+            elif not meshes(a, b):  # Riemen: kein Flankenspiel, aber eine Stufe mit Verlust
+                out[other.name] = (ro, meshes_ + 1, play * abs(ro / r))
             else:
                 j = this.obj.Backlash.Value + other.obj.Backlash.Value
                 new = j if other.rack else math.degrees(j / other.r)
@@ -841,7 +1032,7 @@ def interference(doc, name, samples=8, gs=None):
         return s
 
     for a, b, k in links(gs):
-        if stacked(a, b) or a.name not in ratio or not (a.own and b.own):
+        if not meshes(a, b) or a.name not in ratio or not (a.own and b.own):  # gestapelt, Riemen: berühren sich nicht
             continue
         sa, sb = (DesignSheet.world_shape(_bodies(g.comp)[0]) for g in (a, b))
         pitch = math.pi * a.m if a.rack else 360.0 / a.z
@@ -864,12 +1055,14 @@ def torque_text(nm, de=None, rack=False):
 
 
 def captions(doc, name, rpm, torque=0.0, efficiency=0.98, de=None):
-    """Kapsel je Teil beim Laufen: „↻ 15 U/min · 1,96 N·m“, an der Zahnstange „→ 12 mm/s · 80 N“ (Moment nur, wenn
-    eins am Antrieb anliegt)"""
+    """Kapsel je Teil beim Laufen: „↻ 15 U/min · 1,96 N·m · ✓ 2,4×“, an der Zahnstange „→ 12 mm/s · 80 N“ (Moment und
+    ob der Zahn hält (F7) nur, wenn eins am Antrieb anliegt)"""
     de = _de(de)
     gs = gears(doc)
     by = {g.name: g for g in gs}
+    held = strength(doc, name, torque, efficiency, gs) if torque > 0 else {}
     return {n: speed_text(s, de, by[n].rack) + (" · " + torque_text(t, de, by[n].rack) if torque > 0 else "")
+            + (" · " + strength_text(held[n][1], de) if n in held else "")
             for n, (s, t, _) in loads(doc, name, rpm, torque, efficiency, gs).items()}
 
 
@@ -902,3 +1095,90 @@ def check_text(doc, name, de=None):
     text = ("Zähne von %s und %s stoßen bei %s" if de else "Teeth of %s and %s collide at %s") % (
         by[a].label(), by[b].label(), where)
     return text, sorted({n for h in hits for n in h[:2]})
+
+
+# --- F7 Hält der Zahn? Zahnfußspannung nach Lewis --------------------------------------------------------------------
+# Formfaktor Y nach Lewis (20°, Normalverzahnung) über der Zähnezahl; Zahnstange und Hohlrad wie die Stange
+LEWIS = [(12, 0.245), (13, 0.261), (14, 0.277), (15, 0.290), (16, 0.296), (17, 0.303), (18, 0.309), (19, 0.314),
+         (20, 0.322), (21, 0.328), (22, 0.331), (24, 0.337), (26, 0.346), (28, 0.353), (30, 0.359), (34, 0.371),
+         (38, 0.384), (43, 0.397), (50, 0.409), (60, 0.422), (75, 0.435), (100, 0.447), (150, 0.460), (300, 0.472)]
+RACK_Y = 0.485
+# zulässige Biegespannung in MPa für gedruckte Räder, flach gedruckt (Schichten quer zur Achse): grob ein Drittel bis
+# die Hälfte der Zugfestigkeit in der Schichtebene. ponytail: Richtwerte aus Maker-Messungen, kein Datenblatt; quer
+# zu den Schichten gedruckt hält ein Zahn weniger als die Hälfte (siehe A2)
+ALLOWED = {"PLA": 25.0, "PETG": 20.0, "ABS": 17.0, "ASA": 18.0, "Nylon": 25.0, "TPU": 5.0}
+
+
+def lewis_y(z):
+    if z <= LEWIS[0][0]:
+        return LEWIS[0][1]
+    for (z0, y0), (z1, y1) in zip(LEWIS, LEWIS[1:]):
+        if z <= z1:
+            return y0 + (y1 - y0) * (z - z0) / (z1 - z0)
+    return LEWIS[-1][1]
+
+
+def material():
+    """Filament aus den Einstellungen der Druckschätzung (A1)"""
+    name = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetString("EstimateMaterial", "PLA")
+    return name if name in ALLOWED else "PLA"
+
+
+def tooth_stress(g, torque):
+    """Zahnfußspannung in MPa, wenn am Rad g das Moment torque (N·m) anliegt (Zahnstange: Kraft in N).
+    σ = F / (b · m · Y), F am Teilkreis. ponytail: schräge Zähne wie gerade gerechnet (etwas vorsichtig)"""
+    force = torque if g.rack else torque * 1000 / g.r
+    y = RACK_Y if g.kind in ("rack", "ring") else lewis_y(g.z)
+    return force / (g.h * g.m * y)
+
+
+def strength(doc, name, torque, efficiency=0.98, gs=None):
+    """{Name: (Spannung MPa, Sicherheit)} je Rad der Kette (Riemenscheiben nicht: dort trägt der Riemen)"""
+    gs = gs or gears(doc)
+    by = {g.name: g for g in gs}
+    allowed = ALLOWED[material()]
+    out = {}
+    for n, (_, t, _) in loads(doc, name, 30, torque, efficiency, gs).items():
+        g = by[n]
+        if g.kind == "pulley" or t <= 0:
+            continue
+        s = tooth_stress(g, t)
+        out[n] = (s, allowed / s if s > 0 else float("inf"))
+    return out
+
+
+def strength_text(factor, de=None):
+    """„✓ 2,4×“ hält, „≈ 1,2×“ knapp, „⚠ 0,6×“ bricht (Text sagt es, Farbe nie allein)"""
+    de = _de(de)
+    if factor >= 1.5:
+        return "✓ %s×" % _num(factor, de)
+    if factor >= 1.0:
+        return ("≈ %s× knapp" if de else "≈ %s× tight") % _num(factor, de)
+    return ("⚠ %s× bricht" if de else "⚠ %s× breaks") % _num(factor, de)
+
+
+def advice(doc, name, torque, efficiency=0.98, de=None):
+    """fürs Panel: das schwächste Rad und was es halten ließe (Dicke oder nächstes Modul, Sicherheit 1,5)"""
+    de = _de(de)
+    gs = gears(doc)
+    by = {g.name: g for g in gs}
+    if name not in by or torque <= 0:
+        return ""
+    res = strength(doc, name, torque, efficiency, gs)
+    if not res:
+        return ""
+    weakest = min(res, key=lambda n: res[n][1])
+    s, factor = res[weakest]
+    g = by[weakest]
+    text = ("Schwächstes Rad: %s %s (%s)" if de else "Weakest gear: %s %s (%s)") % (
+        g.label(), strength_text(factor, de), material())
+    if factor < 1.5:
+        need = g.h * 1.5 / factor  # Spannung fällt mit der Dicke
+        larger = [m for m in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0) if m > g.m]
+        fix = ("Dicke %s mm" if de else "thickness %s mm") % _num(math.ceil(need), de)
+        for m in larger:  # gleiche Zähne, größeres Modul: Kraft sinkt mit r, Spannung mit m
+            if factor * (m / g.m) ** 2 >= 1.5:
+                fix += (" oder Modul %s" if de else " or module %s") % _num(m, de)
+                break
+        text += (" · hält mit " if de else " · holds with ") + fix
+    return text

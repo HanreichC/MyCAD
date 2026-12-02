@@ -106,6 +106,22 @@ int main()
         assert(intent(s).kind == Intent::Kind::TipOver);
     }
     assert(intent("Kipphebel 20 mm").kind != Intent::Kind::TipOver);
+    // F8 Zahnräder per Satz
+    {
+        const Intent g = intent("Zahnrad 20 Zähne Modul 1,5");
+        assert(g.kind == Intent::Kind::Gear && g.count == 20 && g.value == 1.5);
+        assert(intent("gear 24 teeth").kind == Intent::Kind::Gear && intent("gear 24 teeth").value == 0);
+        const Intent r = intent("Übersetzung 1:4");
+        assert(r.kind == Intent::Kind::GearRatio && r.dims[0] == 1 && r.dims[1] == 4);
+        const Intent r2 = intent("ratio 1:3.5 module 2");
+        assert(r2.kind == Intent::Kind::GearRatio && r2.dims[1] == 3.5 && r2.value == 2);
+        const Intent r3 = intent("Untersetzung 4");
+        assert(r3.kind == Intent::Kind::GearRatio && r3.dims[0] == 1 && r3.dims[1] == 4);
+        assert(intent("Getriebe 1 zu 5").dims[1] == 5);
+        assert(intent("gears").kind == Intent::Kind::None);         // ohne Zahl: der Befehl Zahnräder
+        assert(intent("Zahnrad 3,5").kind == Intent::Kind::None);    // keine ganze Zähnezahl
+        assert(intent("Quader 40 x 30 x 10").kind == Intent::Kind::Box);
+    }
     assert(intent("rot").kind == Intent::Kind::None);  // Farbe allein ist keine Frage
     assert(intent("rotate").kind == Intent::Kind::None);
     assert(intent("Kanten 2 mm abrunden").kind == Intent::Kind::Fillet);

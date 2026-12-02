@@ -7,6 +7,7 @@
 /// Teilwort vor Tippfehler. Groß/klein und Umlaute zählen nicht ("bohrung" findet "Bohrung", "groesse" "Größe").
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstdlib>
 #include <string>
@@ -153,7 +154,9 @@ struct Intent
         Cylinder,     ///< 12.9 "Zylinder Ø20 x 30": dims = Durchmesser, Höhe
         Shell,        ///< 12.9 "Wand 2 mm": aushöhlen, value = Wanddicke
         Move,         ///< 12.9 "10 mm nach oben": dims = Verschiebung x, y, z
-        TipOver       ///< A3 "Kippt es?": steht das Design, um wie viel Grad lässt es sich neigen
+        TipOver,      ///< A3 "Kippt es?": steht das Design, um wie viel Grad lässt es sich neigen
+        Gear,         ///< F8 "Zahnrad 20 Zähne Modul 1": count = Zähne, value = Modul (0: wie im Baukasten)
+        GearRatio     ///< F8 "Übersetzung 1:4": dims = Antrieb, Abtrieb (Drehzahl Abtrieb = dims[0] / dims[1])
     };
     Kind kind = Kind::None;
     std::string size;     ///< ISO-Gewinde, z. B. "M3"; leer bei Durchmesser
@@ -165,6 +168,59 @@ struct Intent
     double pitch = 0;     ///< Lochkreis: Durchmesser; Reihe: Abstand (mm)
     double dims[3] = {};  ///< Grundkörper: Quader l, b, h; Zylinder Ø, h
 };
+
+/// F8 Zahnräder per Satz (gefaltet): "Zahnrad 20 Zähne Modul 1.5", "gear 24 teeth module 2", "Übersetzung 1:4",
+/// "ratio 1:3.5", "Getriebe 1 zu 5", "Untersetzung 4" (= 1 : 4)
+inline Intent gearIntent(const std::vector<std::string>& ws)
+{
+    const auto starts = [](const std::string& w, std::initializer_list<const char*> stems) {
+        return std::ranges::any_of(stems, [&w](const char* s) { return w.rfind(s, 0) == 0; });
+    };
+    bool gear = false, ratio = false, moduleNext = false;
+    double module = 0;
+    std::vector<double> nums;
+    for (const std::string& w : ws) {
+        if (starts(w, {"uebersetz", "untersetz", "ratio", "getriebe", "gearbox", "transmission"})) {
+            ratio = true;
+        }
+        else if (starts(w, {"zahnrad", "zahnraed", "stirnrad", "gear", "zaehne", "teeth", "zahn"})) {
+            gear = true;
+        }
+        else if (starts(w, {"modul"})) {  // "modul", "module"
+            moduleNext = true;
+        }
+        else {
+            for (size_t at = 0; at < w.size();) {  // "1:4" ist ein Wort
+                size_t end = w.find(':', at);
+                const std::string part = w.substr(at, end == std::string::npos ? std::string::npos : end - at);
+                at = end == std::string::npos ? w.size() : end + 1;
+                char* stop = nullptr;
+                const double v = std::strtod(part.c_str(), &stop);
+                if (stop != part.c_str() && *stop == 0 && v > 0) {
+                    if (moduleNext) {
+                        module = v;
+                    }
+                    else {
+                        nums.push_back(v);
+                    }
+                    moduleNext = false;
+                }
+            }
+        }
+    }
+    Intent out;
+    out.value = module;
+    if (ratio && !nums.empty()) {
+        out.kind = Intent::Kind::GearRatio;
+        out.dims[0] = nums.size() >= 2 ? nums[0] : 1;
+        out.dims[1] = nums.size() >= 2 ? nums[1] : nums[0];
+    }
+    else if (gear && !nums.empty() && nums[0] >= 6 && nums[0] <= 400 && nums[0] == std::floor(nums[0])) {
+        out.kind = Intent::Kind::Gear;
+        out.count = int(nums[0]);
+    }
+    return out;
+}
 
 /// 12.9 Grundkörper und Wand aus den Wörtern (gefaltet, "×" schon als " x "): "Quader 40 x 30 x 10", "Würfel 20",
 /// "box 40x30x10", "Zylinder Ø20 x 30", "cylinder d20 h30", "Wand 2 mm", "aushöhlen 1,5", "shell 2 mm"
@@ -483,6 +539,9 @@ inline Intent intent(const std::string& query)
         && has({"haengt", "depend", "abhaeng", "benutzt", "verwendet", "use", "nutzt"})) {
         question.kind = Intent::Kind::DependsOn;
         return question;
+    }
+    if (const Intent gear = gearIntent(ws); gear.kind != Intent::Kind::None) {
+        return gear;
     }
     if (const Intent body = bodyIntent(ws); body.kind != Intent::Kind::None) {
         return body;

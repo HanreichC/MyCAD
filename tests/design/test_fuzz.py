@@ -9,6 +9,7 @@ gezielter Tests niemand denkt (der Abhängigkeitskreis aus "Monitor Light" entst
     FUZZ_SEED=17 PATTERN=test_fuzz.py tests/design/run.sh                      → einen Fund nachstellen
     FUZZ_TRACE=1 …                                                             → jeden Schritt sofort ausgeben (Absturz)
     FUZZ_FILES=/pfad/a.mycad:/pfad/b.mycad PATTERN=test_fuzz.py …              → von echten Dateien aus (Kopie)
+    FUZZ_TABLE=5 …                                                             → mit einer älteren Schritt-Tabelle
 """
 import random
 import shutil
@@ -18,6 +19,7 @@ from design import *
 
 SEEDS = [int(os.environ["FUZZ_SEED"])] if os.environ.get("FUZZ_SEED") else range(int(os.environ.get("FUZZ_SEEDS", 12)))
 STEPS = int(os.environ.get("FUZZ_STEPS", 14))
+TABLE = int(os.environ.get("FUZZ_TABLE", 0)) or None
 FILES = [f for f in os.environ.get("FUZZ_FILES", "").split(":") if f]
 # Funde, die einmal abstürzten oder falsch rechneten: laufen immer mit (Seed, Schritte)
 # Funde laufen mit der Schritt-Tabelle, mit der sie gefunden wurden (Workflow.TABLES): eine neue Schrittart ändert die
@@ -271,6 +273,24 @@ class Workflow:
         f = G.add(self.doc, z, module=m, at=at, de=False, kind=kind)
         return "%s %s z%d m%g at %s" % (kind, f.Name, z, m, at)
 
+    def gear_helical(self):
+        """F3c: schräges oder Pfeil-Rad (auch Hohlrad, Zahnstange); rastet ein, die Hand stellt das Einrasten"""
+        import DesignGears as G
+        kind = self.rng.choice(["spur", "spur", "spur", "ring", "rack"])
+        z = {"spur": self.rng.choice(G.TEETH), "ring": self.rng.randint(48, 72), "rack": self.rng.randint(8, 24)}[kind]
+        beta, herring = self.rng.choice([15.0, 20.0, 25.0]), self.rng.random() < 0.5
+        f = G.add(self.doc, z, height=8, kind=kind, helix=beta, herringbone=herring, de=False)
+        return "helical %s %s z%d β%g%s" % (kind, f.Name, z, beta, " herringbone" if herring else "")
+
+    def gear_pulley(self):
+        """F3b: Riemenscheibe (die zweite bekommt gleich einen Riemen) oder Riemen auf/ab"""
+        import DesignGears as G
+        if self.rng.random() < 0.3:
+            return "belt toggle: " + G.belt_toggle(self.doc, de=False)
+        z = self.rng.randint(12, 48)
+        f = G.add(self.doc, z, kind="pulley", de=False)
+        return "pulley %s z%d" % (f.Name, z)
+
     def save_reload(self):
         before = volumes(self.doc)
         self.doc = save_and_reload(self.doc)
@@ -290,7 +310,11 @@ class Workflow:
     STEPS += [(gear, 2), (gear_drag, 2), (gear_turn, 2)]
     TABLES[3] = list(STEPS)  # 01.12.2026: Zahnrad-Baukasten (F1)
     STEPS += [(gear_part, 1)]
-    TABLES[4] = STEPS  # 01.12.2026: Zahnstange und Hohlrad (F3)
+    TABLES[4] = list(STEPS)  # 01.12.2026: Zahnstange und Hohlrad (F3)
+    STEPS += [(gear_helical, 1)]
+    TABLES[5] = list(STEPS)  # 01.12.2026: Schräg- und Pfeilverzahnung (F3c)
+    STEPS += [(gear_pulley, 1)]
+    TABLES[6] = STEPS  # 01.12.2026: Riemenscheiben und Riemen (F3b)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))
@@ -364,6 +388,10 @@ def output_problems(doc):
                 if v > 0.05:
                     problems.append("gears %s (z%d) and %s (z%d) mesh but overlap by %.3f mm³" % (a.name, a.z, b.name, b.z, v))
         json.dumps(G.listing(doc))
+        for a, b in G.belted(gs):  # Riemen: endliche Länge, mindestens um beide Scheiben herum
+            length = G.belt_length(a, b)
+            if not math.isfinite(length) or length < math.pi * (a.r + b.r):
+                problems.append("belt %s-%s: %r mm" % (a.name, b.name, length))
         for g in gs:
             if not G.summary(doc, g.name, de=False):
                 problems.append("gear %s has no summary" % g.name)
@@ -390,7 +418,10 @@ class Fuzz(DesignTest):
 
     def run_seed(self, seed, start=None, table=None):
         print("fuzz seed %d%s" % (seed, " on " + start if start else ""), flush=True)  # bricht der Prozess ab: welcher
+        import DesignCalibrate
+        DesignCalibrate.forget()  # jeder Seed für sich: was ein früherer gelernt hat, änderte sonst die Formen
         wf = Workflow(self.doc if start is None else App.openDocument(start), random.Random(seed))
+        table = table or TABLE
         if table:
             wf.table = Workflow.TABLES[table]
         if start is None:

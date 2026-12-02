@@ -2384,12 +2384,14 @@
    "tips": {
     "en": [
      "The holes know what they are: the Hole, Screw Here, Thread and Fit steps name the thread (M5 thread × 8 deep), the counterbore and the fit class (Ø20 H7 with its play). Positions are measured from the lower left corner of the view in which the hole is round.",
+     "Gears get a gear data table: module, teeth, pressure and helix angle, pitch, tip and root diameter, and the span over k teeth W with its backlash, to check a printed gear with a caliper. Racks list pitch and length, GT2 pulleys their diameters.",
      "MyCAD picks A4 or A3 and the largest standard scale that fits (5:1, 2:1, 1:1, 1:2 …). Views follow first-angle projection as usual in Europe: top view below the front view, left view to its right.",
      "To change the drawing, change the model and make the sheet again. The title block takes the design name, material, mass, today's date and the name of the last saved version (Ctrl+S).",
      "More holes than fit next to the views continue on a second sheet. The DXF writes one file per sheet, with layers for visible and hidden edges, center lines, dimensions and text."
     ],
     "de": [
      "Die Bohrungen wissen, was sie sind: Die Schritte Bohrung, Schraube hier, Gewinde und Passung nennen das Gewinde (M5 Gewinde × 8 tief), die Senkung und die Passungsklasse (Ø20 H7 mit seinem Spiel). Die Lage ist ab der Ecke unten links der Ansicht gemessen, in der die Bohrung rund ist.",
+     "Zahnräder bekommen eine Verzahnungstabelle: Modul, Zähne, Eingriffs- und Schrägungswinkel, Teil-, Kopf- und Fußkreis und die Zahnweite W über k Zähne samt Flankenspiel, um ein gedrucktes Rad mit dem Messschieber zu prüfen. Zahnstangen nennen Teilung und Länge, GT2-Riemenscheiben ihre Durchmesser.",
      "MyCAD wählt A4 oder A3 und den größten Normmaßstab, der passt (5:1, 2:1, 1:1, 1:2 …). Die Ansichten folgen der Projektionsmethode 1, wie in Europa üblich: Draufsicht unter der Vorderansicht, Seitenansicht von links rechts daneben.",
      "Um die Zeichnung zu ändern, änderst du das Modell und machst das Blatt neu. Das Schriftfeld nimmt den Namen des Designs, den Werkstoff, die Masse, das heutige Datum und den Namen der zuletzt gesicherten Version (Strg+S).",
      "Mehr Bohrungen, als neben die Ansichten passen, gehen auf einem zweiten Blatt weiter. Das DXF schreibt je Blatt eine Datei, mit Layern für sichtbare und verdeckte Kanten, Mittellinien, Maße und Text."
@@ -3678,6 +3680,14 @@
      [
       "Type",
       "Spur Gear, Gear Rack (straight, Teeth along its length, Back behind the teeth) or Ring Gear (teeth inside, Back is the rim outside; at least 6 teeth more than the gear in it)."
+     ],
+     [
+      "GT2 Pulley",
+      "For 6 mm GT2 belts (2 mm pitch): Teeth, Height (7 mm for the belt), Bore and Flanges, the rims on both sides."
+     ],
+     [
+      "Helix angle and Herringbone",
+      "Slanted teeth (under 45°) run quieter and carry more. Two gears that mesh outside need opposite angles, a gear and its ring or rack the same. Herringbone slants up to the middle and back. The module is measured across the gear (transverse)."
      ]
     ],
     "de": [
@@ -3704,6 +3714,14 @@
      [
       "Typ",
       "Stirnrad, Zahnstange (gerade, Zähne entlang, Rücken hinter den Zähnen) oder Hohlrad (Zähne innen, Rücken ist der Kranz außen; mindestens 6 Zähne mehr als das Rad darin)."
+     ],
+     [
+      "GT2-Riemenscheibe",
+      "Für 6 mm breite GT2-Riemen (2 mm Teilung): Zähne, Höhe (7 mm für den Riemen), Bohrung und Bordscheiben, die Ränder auf beiden Seiten."
+     ],
+     [
+      "Schrägungswinkel und Pfeil",
+      "Schräge Zähne (unter 45°) laufen ruhiger und tragen mehr. Zwei Räder, die außen ineinandergreifen, brauchen entgegengesetzte Winkel, ein Rad und sein Hohlrad oder seine Zahnstange denselben. Pfeil: bis zur Mitte schräg und zurück. Das Modul gilt quer zum Rad (Stirnmodul)."
      ]
     ]
    },
@@ -3771,6 +3789,7 @@
      "Grab a gear in the middle to move it. Near a gear with the same module it snaps in: right distance, a tooth in a gap. The capsule shows the ratio, for example “Snaps in · 1 : 2”.",
      "Drop a gear on the middle of another and it sits on top on the same axle and turns with it: that is how you build two stages.",
      "Rack and Ring are bricks too. A clicked rack lies under the last gear, a ring around it. Push a rack along on its toothed side and its gear turns; grab it at the back to move it. A gear inside a ring turns the same way as the ring.",
+     "Pulley lays a GT2 pulley; a second one gets a belt to the first right away. Drag a pulley and the distance snaps to whole belt teeth; the panel names the belt to order (length and teeth). Belt puts a belt on the last two pulleys or takes it off; dropped on a pulley it belts it to the nearest one. A pulley on top of a gear turns with it.",
      "Grab a gear at the rim to turn it; the whole train turns along. Or type a speed and click Turn: each gear shows its speed and direction, with a torque at the drive also its torque. Before it turns, MyCAD checks the real bodies over one tooth: if teeth collide, the two gears get a red ring and the panel says where.",
      "Or type a Ratio like 1:3.5 and click Lay Gears: MyCAD picks the tooth counts that hit it best (two stages past 1 : 6) and lays the gears snapped in next to the others. With a Centre distance it picks gears for that distance and makes up the rest with profile shift.",
      "Drag a gear back onto the panel to put it away. Close keeps everything."
@@ -3782,6 +3801,7 @@
      "Greif ein Rad in der Mitte, um es zu schieben. In der Nähe eines Rads mit gleichem Modul rastet es ein: richtiger Abstand, Zahn in Lücke. Die Kapsel zeigt die Übersetzung, etwa „Rastet ein · 1 : 2“.",
      "Leg ein Rad auf die Mitte eines anderen, dann sitzt es obendrauf auf derselben Achse und dreht fest mit: So baust du zwei Stufen.",
      "Stange und Hohlrad sind auch Steine. Eine angeklickte Zahnstange legt sich unter das letzte Rad, ein Hohlrad drumherum. Schieb eine Zahnstange an ihrer Zahnseite entlang, dann dreht ihr Rad; am Rücken gegriffen versetzt du sie. Ein Rad im Hohlrad dreht in dieselbe Richtung wie das Hohlrad.",
+     "Scheibe legt eine GT2-Riemenscheibe; eine zweite bekommt gleich einen Riemen zur ersten. Ziehst du eine Scheibe, rastet der Abstand auf ganze Riemenzähne; das Panel nennt den Riemen zum Bestellen (Länge und Zähne). Riemen legt einen Riemen um die beiden letzten Scheiben oder nimmt ihn ab; auf eine Scheibe gezogen verbindet er sie mit der nächsten. Eine Scheibe auf einem Rad dreht mit ihm.",
      "Greif ein Rad am Rand, um es zu drehen; die ganze Kette dreht mit. Oder tippe eine Drehzahl ein und klick auf Drehen: Jedes Rad zeigt seine Drehzahl und Richtung, mit einem Drehmoment am Antrieb auch sein Moment. Vor dem Drehen prüft MyCAD die echten Körper über einen Zahn: Stoßen Zähne, bekommen die beiden Räder einen roten Ring und das Panel sagt, wo.",
      "Oder tippe eine Übersetzung wie 1:3,5 ein und klick auf Räder legen: MyCAD sucht die Zähnezahlen, die sie am besten treffen (über 1 : 6 zweistufig), und legt die Räder eingerastet neben die anderen. Mit Achsabstand wählt es Räder für diesen Abstand und gleicht den Rest mit Profilverschiebung aus.",
      "Zieh ein Rad zurück aufs Panel, um es wegzulegen. Schließen behält alles."
@@ -3800,6 +3820,10 @@
      [
       "Thickness",
       "How thick new gears are."
+     ],
+     [
+      "Straight, Helical, Chevron",
+      "Teeth of new gears: straight, slanted by 20° or chevron (herringbone: slanted up to the middle and back, no axial push, popular for printing). Helical gears only snap to helical ones; the kit sets the hand itself: opposite between two gears, the same for a ring or rack."
      ],
      [
       "Gears",
@@ -3832,6 +3856,10 @@
       "Wie dick neue Räder werden."
      ],
      [
+      "Gerade, Schräg, Pfeil",
+      "Zähne neuer Räder: gerade, um 20° schräg oder als Pfeil (bis zur Mitte schräg und zurück, kein Schub entlang der Achse, beliebt beim Drucken). Schräge Räder rasten nur an schrägen ein; die Hand stellt der Baukasten selbst ein: zwischen zwei Rädern entgegengesetzt, zu Hohlrad und Zahnstange gleich."
+     ],
+     [
       "Zahnräder",
       "12 bis 60 Zähne; der Stein zeigt, wie groß das Rad ist. Stange (20 Zähne) und Hohlrad (60 Zähne): die Zähne änderst du danach in ihrem Zahnrad-Schritt."
      ],
@@ -3857,13 +3885,17 @@
     "en": [
      "Three gears that all mesh with each other jam, just like real ones. MyCAD says so in red instead of turning.",
      "The panel shows the play at the output: how far the last gear can wiggle while the drive is held. It comes from the backlash of each mesh and grows with the ratio.",
+     "Does the tooth hold? With a torque every gear shows a safety factor: ✓ holds, ≈ tight, ⚠ breaks (Lewis tooth root stress, filament from Settings › Print estimate). The panel names the weakest gear and what makes it hold: a thicker gear or the next module. Print gears flat; standing up they hold less than half.",
      "Every gear is a real part in its own component with an axle hole: print it, put it on the workshop sheet, change it later in its Gear step.",
+     "Ctrl+K understands gears too: “gear 20 teeth module 1.5” lays one, “ratio 1:4” lays the gears for it, in German “Zahnrad 20 Zähne” or “Übersetzung 1:4”.",
      "Gears made with Gear or a Code Step couple the same way when they sit at the right distance; you can turn them, but only kit gears can be moved."
     ],
     "de": [
      "Drei Räder, die alle ineinandergreifen, klemmen, genau wie echte. MyCAD sagt das in Rot, statt zu drehen.",
      "Das Panel zeigt das Spiel am Abtrieb: wie weit das letzte Rad wackeln kann, wenn der Antrieb festgehalten wird. Es kommt vom Flankenspiel jedes Eingriffs und wächst mit der Übersetzung.",
+     "Hält der Zahn? Mit einem Drehmoment zeigt jedes Rad seine Sicherheit: ✓ hält, ≈ knapp, ⚠ bricht (Zahnfußspannung nach Lewis, Filament aus Einstellungen › Druckschätzung). Das Panel nennt das schwächste Rad und was es halten lässt: ein dickeres Rad oder das nächste Modul. Räder flach drucken; stehend gedruckt halten sie weniger als die Hälfte.",
      "Jedes Rad ist ein echtes Teil in einer eigenen Komponente mit Achsloch: druck es, nimm es aufs Werkstattblatt, ändere es später in seinem Zahnrad-Schritt.",
+     "Strg+K versteht auch Zahnräder: „Zahnrad 20 Zähne Modul 1,5“ legt eins, „Übersetzung 1:4“ legt die Räder dafür, auf Englisch „gear 20 teeth“ oder „ratio 1:4“.",
      "Räder aus Zahnrad oder einem Code-Schritt koppeln genauso, wenn sie im richtigen Abstand sitzen; drehen lassen sie sich, schieben nur die aus dem Baukasten."
     ]
    }

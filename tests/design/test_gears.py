@@ -259,10 +259,219 @@ class RackAndRing(DesignTest):
         self.assertAlmostEqual(out[k.Name][0], -60 * 360 / 60 * 10 * math.pi / 180, places=6)  # 1 U/s im Uhrzeigersinn
         self.assertAlmostEqual(out[k.Name][1], 1.0 / 0.010 * 0.98, places=6)  # F = M / r
         self.assertAlmostEqual(out[k.Name][2], 0.4, places=9)  # Flankenspiel beider in mm
-        self.assertEqual(G.captions(self.doc, g.Name, 60, torque=1.0, de=False)[k.Name], "← 62.83 mm/s · 98 N")
+        self.assertTrue(G.captions(self.doc, g.Name, 60, torque=1.0, de=False)[k.Name].startswith("← 62.83 mm/s · 98 N · "))
         self.assertEqual(G.summary(self.doc, g.Name, de=False), "1 part moves with it")
         self.assertEqual(G.play_text(self.doc, g.Name, de=False), "Play at the output (Rack 20): 0.4 mm")
         self.assertTrue(G.step(self.doc, k.Name, 5, 2))  # die Stange als Antrieb: 5 mm/s
+
+
+class Helical(DesignTest):
+    """F3c: Schräg- und Pfeilverzahnung; die echten, verdrillten Körper überschneiden sich im Eingriff nicht"""
+
+    def assertTight(self, a, b):
+        a, b = by_name(self.doc, a.Name), by_name(self.doc, b.Name)
+        self.assertTrue(G.meshes(a, b), "%s and %s do not mesh" % (a.name, b.name))
+        self.assertAlmostEqual(G.phase_error(a, b), 0, places=6)
+        self.assertLess(shape(a).common(shape(b)).Volume, 0.05)
+
+    def test_shapes(self):
+        for kind, extra in (("Spur Gear", {}), ("Ring Gear", {"Teeth": 48}), ("Gear Rack", {"Teeth": 10})):
+            for herring in (False, True):
+                props = dict(Type=kind, Module=1, Height=8, HelixAngle=20, Herringbone=herring, **extra)
+                f = feature(self.doc, "Design::Primitive", **props)
+                b = new_body(f)
+                plain = feature(self.doc, "Design::Primitive", **dict(props, HelixAngle=0))
+                bp = new_body(plain)
+                self.doc.recompute()
+                self.assertNotIn("Invalid", f.State, (kind, herring))
+                self.assertTrue(b.Shape.isValid(), (kind, herring))
+                self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 8, places=4)
+                # verdrillt bleibt das Volumen gleich (die Zahnstange schert nur)
+                self.assertAlmostEqual(b.Shape.Volume, bp.Shape.Volume, delta=bp.Shape.Volume * 0.01, msg=(kind, herring))
+
+    def test_two_helical_gears_snap_with_opposite_hands(self):
+        a = G.add(self.doc, 20, height=8, helix=20, de=False)
+        b = G.add(self.doc, 30, height=8, helix=20, de=False)
+        self.assertAlmostEqual(by_name(self.doc, b.Name).beta, -20)  # die Hand stellt das Einrasten
+        self.assertTight(a, b)
+        G.turn(self.doc, a.Name, 23)
+        self.assertTight(a, b)
+        self.assertEqual(G.interference(self.doc, a.Name), [])
+
+    def test_herringbone_pair_and_ring_and_rack(self):
+        a = G.add(self.doc, 16, height=8, helix=25, herringbone=True, de=False)
+        b = G.add(self.doc, 24, height=8, helix=25, herringbone=True, de=False)
+        self.assertTight(a, b)
+        r = G.add(self.doc, 60, height=8, helix=25, herringbone=True, kind="ring", de=False)  # ums letzte Rad
+        self.assertAlmostEqual(by_name(self.doc, r.Name).beta, by_name(self.doc, b.Name).beta)  # innen: gleiche Hand
+        self.assertTight(b, r)
+
+    def test_helical_rack(self):
+        g = G.add(self.doc, 20, height=8, helix=20, de=False)
+        k = G.add(self.doc, 20, height=8, helix=20, kind="rack", de=False)
+        self.assertTight(g, k)
+        G.turn(self.doc, k.Name, 7.5)
+        self.assertTight(g, k)
+
+    def test_straight_and_helical_do_not_snap(self):
+        a = G.add(self.doc, 20, de=False)
+        b = G.add(self.doc, 20, helix=20, de=False)  # nichts Passendes: daneben, nicht hinein
+        self.assertFalse(G.meshes(by_name(self.doc, a.Name), by_name(self.doc, b.Name)))
+        res = G.place(self.doc, b.Name, V(20.3, 0, 0))
+        self.assertEqual(res["snap"], "")
+
+
+class Belts(DesignTest):
+    """F3b: GT2-Riemenscheiben; ein Riemen koppelt gleichsinnig, der Abstand rastet auf ganze Riemenzähne"""
+
+    def belts(self):
+        return [(a.name, b.name) for a, b in G.belted(G.gears(self.doc))]
+
+    def test_pulley_shape(self):
+        f = feature(self.doc, "Design::Primitive", Type="GT2 Pulley", Teeth=20, Height=7, Bore=5, Flanges=True)
+        b = new_body(f)
+        self.doc.recompute()
+        s = b.Shape
+        self.assertTrue(s.isValid())
+        od = 20 * 2 / math.pi - 0.508
+        self.assertAlmostEqual(s.BoundBox.ZLength, 9, places=6)  # 7 Zähne + 2 × 1 Bordscheibe
+        self.assertAlmostEqual(s.BoundBox.XLength, od + 3, places=4)
+        grooves = {(round(x.Surface.Center.x, 3), round(x.Surface.Center.y, 3)) for x in s.Faces
+                   if x.Surface.TypeId == "Part::GeomCylinder" and abs(x.Surface.Radius - 0.555) < 1e-6}
+        self.assertEqual(len(grooves), 20)  # je Rille ein Kreis (die Naht teilt manche in zwei Flächen)
+        self.assertEqual(Design.partName(f), "")
+
+    def test_second_pulley_gets_a_belt_on_whole_teeth(self):
+        a = G.add(self.doc, 20, kind="pulley", de=False)
+        b = G.add(self.doc, 40, kind="pulley", de=False)
+        self.assertEqual(self.belts(), [(b.Name, a.Name)])
+        ga, gb = by_name(self.doc, a.Name), by_name(self.doc, b.Name)
+        teeth = G.belt_length(ga, gb) / G.GT2
+        self.assertAlmostEqual(teeth, round(teeth), places=6)
+        t0 = gb.tooth
+        self.assertTrue(G.turn(self.doc, a.Name, 30))
+        self.assertAlmostEqual(math.degrees(G._angle(t0, by_name(self.doc, b.Name).tooth, V(0, 0, 1))), 15, places=6)
+        self.assertTrue(G.summary(self.doc, a.Name, de=False).startswith("1 gear turns with it · 1 : 2\nGT2 belt "))
+        out = G.loads(self.doc, a.Name, 60, torque=1.0)  # über den Riemen: halbe Drehzahl, doppeltes Moment (Fuzz, 02.12.)
+        self.assertAlmostEqual(out[b.Name][0], 30)
+        self.assertAlmostEqual(out[b.Name][1], 2 * 0.98)
+        self.assertEqual(G.strength(self.doc, a.Name, 1.0), {})  # Scheiben: der Riemen trägt, keine Zahnprüfung
+        item = [i for i in G.listing(self.doc) if i["name"] == b.Name][0]
+        self.assertGreater(len(item["belt"]), 20)
+        self.assertRegex(item["belttext"], r"^GT2 belt [\d.]+ mm · %d teeth$" % round(teeth))
+
+    def test_dragging_keeps_whole_teeth(self):
+        a = G.add(self.doc, 20, kind="pulley", de=False)
+        b = G.add(self.doc, 20, kind="pulley", de=False)
+        res = G.place(self.doc, b.Name, by_name(self.doc, b.Name).center + V(7.3, 2, 0))
+        self.assertTrue(res["belt"].startswith("GT2 belt "), res)
+        self.assertEqual(G.place_text(res, de=False), (res["belt"], False))
+        teeth = G.belt_length(by_name(self.doc, a.Name), by_name(self.doc, b.Name)) / G.GT2
+        self.assertAlmostEqual(teeth, round(teeth), places=6)
+
+    def test_belt_on_and_off(self):
+        a = G.add(self.doc, 20, kind="pulley", de=False)
+        b = G.add(self.doc, 30, kind="pulley", de=False)
+        self.assertEqual(G.belt_toggle(self.doc, de=False), "Belt taken off")
+        self.assertEqual(self.belts(), [])
+        said = G.belt_toggle(self.doc, at=by_name(self.doc, a.Name).center, de=False)
+        self.assertTrue(said.startswith("GT2 belt "), said)
+        self.assertEqual(self.belts(), [(a.Name, b.Name)])
+        self.assertEqual(G.belt_toggle(self.doc, at=V(500, 500, 0), de=False), "Drop the belt on a pulley")
+
+    def test_pulley_on_a_gear_and_removal(self):
+        g = G.add(self.doc, 20, de=False)
+        p = G.add(self.doc, 20, kind="pulley", de=False)
+        G.place(self.doc, p.Name, by_name(self.doc, g.Name).center)  # obendrauf: gleiche Welle
+        q = G.add(self.doc, 40, kind="pulley", de=False)
+        ratio, jam = G.train(G.gears(self.doc), by_name(self.doc, g.Name))
+        self.assertFalse(jam)
+        self.assertAlmostEqual(ratio[q.Name], 0.5)
+        G.remove(self.doc, p.Name)
+        self.assertEqual(self.belts(), [])
+        self.assertEqual(getattr(by_name(self.doc, q.Name).obj, "Belt", ""), "")
+
+    def test_belt_survives_save_and_reload(self):
+        a = G.add(self.doc, 20, kind="pulley", de=False)
+        b = G.add(self.doc, 36, kind="pulley", de=False)
+        names = a.Name, b.Name
+        self.doc = save_and_reload(self.doc)
+        self.assertEqual(self.belts(), [(names[1], names[0])])
+
+
+class Strength(DesignTest):
+    """F7: Hält der Zahn? Zahnfußspannung nach Lewis, Werkstoff aus der Druckschätzung"""
+
+    def setUp(self):
+        super().setUp()
+        self.p = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD")
+        self.was = self.p.GetString("EstimateMaterial", "PLA")
+        self.p.SetString("EstimateMaterial", "PLA")
+
+    def tearDown(self):
+        self.p.SetString("EstimateMaterial", self.was)
+        super().tearDown()
+
+    def test_form_factor(self):
+        self.assertAlmostEqual(G.lewis_y(20), 0.322)
+        self.assertAlmostEqual(G.lewis_y(25), (0.337 + 0.346) / 2)
+        self.assertAlmostEqual(G.lewis_y(8), 0.245)
+        self.assertAlmostEqual(G.lewis_y(1000), 0.472)
+
+    def test_stress_and_safety(self):
+        a, b = G.add(self.doc, 20, de=False), G.add(self.doc, 40, de=False)
+        ga = by_name(self.doc, a.Name)
+        self.assertAlmostEqual(G.tooth_stress(ga, 1.0), 100 / (6 * 1 * 0.322), places=6)  # F = 1 N·m / 10 mm
+        res = G.strength(self.doc, a.Name, 0.2)
+        self.assertAlmostEqual(res[a.Name][1], 25 / (20 / (6 * 0.322)), places=6)
+        self.assertGreater(res[b.Name][1], res[a.Name][1])  # das große Rad trägt leichter
+        self.assertEqual(G.strength_text(res[a.Name][1], de=False), "✓ 2.42×")
+        self.assertTrue(G.captions(self.doc, a.Name, 30, torque=0.2, de=False)[a.Name].endswith("· ✓ 2.42×"))
+
+    def test_advice_when_it_breaks(self):
+        a, b = G.add(self.doc, 20, de=False), G.add(self.doc, 40, de=False)
+        self.assertEqual(G.advice(self.doc, a.Name, 1.0, de=False),
+                         "Weakest gear: Gear 20 ⚠ 0.48× breaks (PLA) · holds with thickness 19 mm or module 2")
+        self.assertTrue(G.advice(self.doc, a.Name, 0.1, de=True).startswith("Schwächstes Rad: Gear 20 ✓ "))
+        self.p.SetString("EstimateMaterial", "TPU")
+        self.assertIn("(TPU)", G.advice(self.doc, a.Name, 0.1, de=False))
+        self.assertEqual(G.advice(self.doc, a.Name, 0, de=False), "")
+
+
+class Everywhere(DesignTest):
+    """F8: Zahnräder auf dem Werkstattblatt (Verzahnung, Zahnweite zum Nachmessen), Riemen in der Stückliste"""
+
+    def test_span_width(self):
+        import DesignSheet as S
+        self.assertEqual(S.span_width(1, 20, 20)[0], 3)
+        self.assertAlmostEqual(S.span_width(1, 20, 20)[1], 7.6604, places=3)  # Tabellenwert m 1, z 20
+        k, w = S.span_width(2, 40, 20, backlash=0.2)
+        self.assertEqual(k, 5)
+        self.assertAlmostEqual(w, 2 * math.cos(math.radians(20)) * (math.pi * 4.5 + 40 * (math.tan(math.radians(20))
+                                                                                       - math.radians(20)))
+                               - 0.2 * math.cos(math.radians(20)), places=9)
+
+    def test_sheet_lists_the_gear(self):
+        import DesignSheet as S
+        f = G.add(self.doc, 20, de=False)
+        g = by_name(self.doc, f.Name)
+        body = G._bodies(g.comp)[0]
+        pages = S.pages(self.doc, [body], de=False)
+        title, rows = pages[0].meta["gears"][0]
+        self.assertEqual(title, "Spur gear")
+        signs = dict(rows)
+        self.assertEqual(signs["m"], "1 mm module")
+        self.assertEqual(signs["z"], "20 teeth")
+        self.assertEqual(signs["W3"], "%s mm span over 3 teeth (caliper)" % S.Words(False).num(S.span_width(1, 20, 20, 0, f.Backlash.Value)[1]))
+        de = dict(S.pages(self.doc, [body], de=True)[0].meta["gears"][0][1])
+        self.assertTrue(de["W3"].endswith("Zahnweite über 3 Zähne (Messschieber)"), de["W3"])
+
+    def test_parts_list_counts_the_belt(self):
+        a = G.add(self.doc, 20, kind="pulley", de=False)
+        b = G.add(self.doc, 40, kind="pulley", de=False)
+        teeth = round(G.belt_length(by_name(self.doc, a.Name), by_name(self.doc, b.Name)) / G.GT2)
+        parts = Design.partsList(self.doc)
+        self.assertEqual(parts.get("GT2 belt closed 6 mm, %d teeth (%d mm)" % (teeth, 2 * teeth)), 1, parts)
 
 
 class Behaviour(DesignTest):
@@ -281,7 +490,7 @@ class Behaviour(DesignTest):
         self.assertAlmostEqual(out[d.Name][0], 10)
         self.assertAlmostEqual(out[d.Name][1], 6 * 0.98 ** 2)
         cap = G.captions(self.doc, a.Name, 60, torque=1.0, de=True)
-        self.assertEqual(cap[d.Name], "↻ 10 U/min · 5,76 N·m")
+        self.assertTrue(cap[d.Name].startswith("↻ 10 U/min · 5,76 N·m · "), cap[d.Name])  # dahinter: hält es? (F7)
         self.assertEqual(G.captions(self.doc, a.Name, 60, de=False)[b.Name], "↺ 30 rpm")
         self.assertEqual(G.torque_text(0.0042, de=False), "4.2 N·mm")
 

@@ -8,6 +8,8 @@ DXF = os.environ["OUT"] + ".sheet.dxf"
 
 
 def build():
+    if os.path.exists(DXF):  # vom letzten Lauf: sonst fragt der Dialog „Überschreiben?“ und der Test hängt
+        os.remove(DXF)
     make_body(rect(0, 0, 40, 30), 0, 8, "Plate")
 
 

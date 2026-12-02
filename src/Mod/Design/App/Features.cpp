@@ -146,7 +146,7 @@ const char* HoleEnums[] = {"Simple", "Counterbore", "Countersink", nullptr};
 const char* PrimitiveEnums[] = {"Box", "Cylinder", "Sphere", "Torus", "Coil", "Socket Head Screw", "Countersunk Screw",
                                 "Button Head Screw", "Hex Nut", "Washer", "Heat-Set Insert", "Ball Bearing", "Disc Magnet",
                                 "Block Magnet", "Aluminum Profile", "Spur Gear", "Print-in-Place Hinge", "Snap Hook",
-                                "Snap Hook Recess", "Gear Rack", "Ring Gear", nullptr};
+                                "Snap Hook Recess", "Gear Rack", "Ring Gear", "GT2 Pulley", "Planet Carrier", nullptr};
 const char* BearingEnums[] = {"623", "624", "625", "626", "608", "6000", "6001", "6200", nullptr};
 const char* ProfileEnums[] = {"2020", "2040", "3030", nullptr};
 const char* CenterEnums[] = {"Origin", "Body center", nullptr};
@@ -3019,6 +3019,33 @@ std::map<std::string, int> Design::partsList(App::Document* doc)
         // neuer Körper: er und seine Kopien; eingefügt in einen anderen Körper: ein Stück
         const auto& bodies = part->Bodies.getValues();
         count[name] += part->Operation.getValue() == 0 && !bodies.empty() ? total(bodies.front(), 1) : 1;
+    }
+    // F3b/F8: je Riemen ein geschlossener GT2-Riemen, Länge aus Achsabstand und Teilkreisen, auf ganze Zähne
+    const auto pulley = [](const App::DocumentObject* obj) {
+        auto p = freecad_cast<const Primitive*>(obj);
+        return p && std::string(p->Type.getValueAsString()) == "GT2 Pulley" && !p->isError() && !p->Suppressed.getValue()
+                   && !isRolledBack(p)
+               ? p
+               : nullptr;
+    };
+    for (auto obj : doc->getObjectsOfType(Primitive::getClassTypeId())) {
+        const Primitive* a = pulley(obj);
+        auto belt = a ? freecad_cast<App::PropertyString*>(a->getPropertyByName("Belt")) : nullptr;
+        const Primitive* b = belt && *belt->getValue() ? pulley(doc->getObject(belt->getValue())) : nullptr;
+        if (!b || b == a) {
+            continue;
+        }
+        const Base::Placement fa = gearFrame(a), fb = gearFrame(b);
+        Base::Vector3d axis;
+        fa.getRotation().multVec(Base::Vector3d(0, 0, 1), axis);
+        Base::Vector3d d = fb.getPosition() - fa.getPosition();
+        d -= axis * (d * axis);
+        const double c = d.Length(), d1 = a->Teeth.getValue() * 2.0 / M_PI, d2 = b->Teeth.getValue() * 2.0 / M_PI;
+        if (c < 1e-6) {
+            continue;
+        }
+        const long teeth = std::lround((2 * c + M_PI * (d1 + d2) / 2 + (d1 - d2) * (d1 - d2) / (4 * c)) / 2);
+        ++count["GT2 belt closed 6 mm, " + std::to_string(teeth) + " teeth (" + std::to_string(2 * teeth) + " mm)"];
     }
     for (auto obj : doc->getObjectsOfType(Fastener::getClassTypeId())) {
         auto f = static_cast<Fastener*>(obj);
@@ -7452,6 +7479,16 @@ Primitive::Primitive()
     ADD_PROPERTY_TYPE(Undercut, (1.0), "Parameters", App::Prop_None, "How far the hook reaches over the edge it holds");
     ADD_PROPERTY_TYPE(Back, (3.0), "Parameters", App::Prop_None,
                       "Rack: material behind the teeth. Ring gear: rim outside the teeth");
+    ADD_PROPERTY_TYPE(HelixAngle, (0.0), "Parameters", App::Prop_None,
+                      "Helix angle: 0 for straight teeth; two gears that mesh outside need opposite angles, a gear and its "
+                      "ring or rack the same");
+    ADD_PROPERTY_TYPE(Herringbone, (false), "Parameters", App::Prop_None,
+                      "Herringbone: the teeth slant up to the middle and back, no axial push");
+    ADD_PROPERTY_TYPE(Flanges, (true), "Parameters", App::Prop_None, "Rims on both sides that keep the belt on");
+    static const App::PropertyIntegerConstraint::Constraints planets = {2, 12, 1};
+    ADD_PROPERTY_TYPE(Planets, (3L), "Parameters", App::Prop_None, "Number of planet gears the carrier holds");
+    Planets.setConstraints(&planets);
+    ADD_PROPERTY_TYPE(PinDiameter, (4.6), "Parameters", App::Prop_None, "Pins the planets turn on (a little under their bore)");
     onChanged(&Type);
 }
 
@@ -7460,7 +7497,8 @@ namespace
 enum PrimitiveType : long
 {
     BoxType, CylinderType, SphereType, TorusType, CoilType, SocketScrew, CountersunkScrew, ButtonScrew, HexNut, Washer,
-    HeatSetInsert, BallBearing, DiscMagnet, BlockMagnet, AluProfile, SpurGear, Hinge, SnapHook, SnapRecess, GearRack, RingGear
+    HeatSetInsert, BallBearing, DiscMagnet, BlockMagnet, AluProfile, SpurGear, Hinge, SnapHook, SnapRecess, GearRack, RingGear,
+    GT2Pulley, PlanetCarrier
 };
 
 /// Scharnier zum Drucken in einem Stück, flach auf dem Bett: Achse entlang X auf Höhe r, Blatt A nach -Y, Blatt B nach
@@ -7529,12 +7567,58 @@ constexpr double HookStrainLimit = 0.025;  // PLA und PETG halten wiederholt etw
 /// ohne Verschiebung schneidet ein echtes Rad unter
 bool involuteTeeth(int z, double rb, double ra, double rf, double half, BRepBuilderAPI_MakeWire& wire);
 
+/// F3c: Profil (in der Ebene z = 0) um h nach +Z ziehen und dabei um twist (Bogenmaß, positiv links herum) drehen.
+/// Wie CadQuery twistExtrude: gerade Seele, eine Hilfsspirale gibt die Drehung vor; ohne Drehung ein Prisma
+TopoDS_Shape twisted(const TopoDS_Wire& profile, double h, double twist)
+{
+    if (std::abs(twist) < 1e-9) {
+        return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(profile).Face(), gp_Vec(0, 0, h)).Shape();
+    }
+    BRepBuilderAPI_MakeWire spine(BRepBuilderAPI_MakeEdge(gp::Origin(), gp_Pnt(0, 0, h)).Edge());
+    const TopoDS_Shape aux = Part::TopoShape().makeHelix(2 * M_PI * h / std::abs(twist), h, 1.0, 0, twist < 0);
+    TopExp_Explorer helix(aux, TopAbs_WIRE);
+    BRepOffsetAPI_MakePipeShell pipe(spine.Wire());
+    pipe.SetMode(TopoDS::Wire(helix.Current()), Standard_False);
+    pipe.Add(profile);
+    pipe.Build();
+    pipe.MakeSolid();
+    TopoDS_Shape shape = pipe.Shape();
+    BRepClass3d_SolidClassifier inside(shape);
+    inside.PerformInfinitePoint(Precision::Confusion());
+    if (inside.State() == TopAbs_IN) {  // innen und außen vertauscht
+        shape.Reverse();
+    }
+    return shape;
+}
+
+/// Zahnkranz von z0 bis z1 ziehen; Drehung um die Achse: rate·z (Schrägverzahnung, rate = tan β / r) bzw. beim
+/// Pfeilrad rate·z bis zur Mitte h/2 und zurück. Ohne rate ein Prisma
+TopoDS_Shape gearSolid(const TopoDS_Wire& profile, double z0, double z1, double h, double rate, bool herringbone)
+{
+    const auto turn = [&](double z) { return rate * (herringbone && z > h / 2 ? h - z : z); };
+    std::vector<std::pair<double, double>> pieces {{z0, z1}};
+    if (herringbone && std::abs(rate) > 1e-12) {
+        pieces = {{z0, h / 2}, {h / 2, z1}};
+    }
+    TopoDS_Shape out;
+    for (const auto& [a, b] : pieces) {
+        gp_Trsf rot, up;
+        rot.SetRotation(gp::OZ(), turn(a));
+        const TopoDS_Wire start = TopoDS::Wire(BRepBuilderAPI_Transform(profile, rot, Standard_True).Shape());
+        TopoDS_Shape piece = twisted(start, b - a, turn(b) - turn(a));
+        up.SetTranslation(gp_Vec(0, 0, a));
+        piece = BRepBuilderAPI_Transform(piece, up, Standard_True).Shape();
+        out = out.IsNull() ? piece : BRepAlgoAPI_Fuse(out, piece).Shape();
+    }
+    return out;
+}
+
 bool spurGear(double m, int z, double alphaDeg, double h, double bore, double shift, double backlash, TopoDS_Shape& shape,
-              std::string& error)
+              std::string& error, double betaDeg = 0, bool herringbone = false)
 {
     const double alpha = alphaDeg * M_PI / 180;
-    if (m <= 0 || h <= 0 || alpha <= 0 || alpha >= M_PI / 4) {
-        error = "Module and height must be greater than zero, the pressure angle between 0 and 45°";
+    if (m <= 0 || h <= 0 || alpha <= 0 || alpha >= M_PI / 4 || std::abs(betaDeg) >= 45) {
+        error = "Module and height must be greater than zero, the pressure and helix angles under 45°";
         return false;
     }
     const double r = m * z / 2, rb = r * std::cos(alpha), ra = r + m * (1 + shift), rf = r - m * (1.25 - shift);
@@ -7554,7 +7638,7 @@ bool spurGear(double m, int z, double alphaDeg, double h, double bore, double sh
         error = "With so few teeth the tips would be pointed; use more teeth";
         return false;
     }
-    shape = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(), gp_Vec(0, 0, h)).Shape();
+    shape = gearSolid(wire.Wire(), 0, h, h, std::tan(betaDeg * M_PI / 180) / r, herringbone);
     if (bore > 0) {
         shape = BRepAlgoAPI_Cut(shape, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -1), gp::DZ()), bore / 2, h + 2).Shape()).Shape();
     }
@@ -7565,11 +7649,11 @@ bool spurGear(double m, int z, double alphaDeg, double h, double bore, double sh
 /// Außenradius minus ein „Schneidrad“ mit Kopf r + 1,25 m (Fuß der Lücke) und Fuß r − m (Kopf der Ringzähne). Die
 /// Lücke ist am Teilkreis π m/2 + Spiel breit, Lückenmitten bei 2πk/z (wo das Außenrad Zähne hat)
 bool ringGear(double m, int z, double alphaDeg, double h, double back, double backlash, TopoDS_Shape& shape,
-              std::string& error)
+              std::string& error, double betaDeg = 0, bool herringbone = false)
 {
     const double alpha = alphaDeg * M_PI / 180;
-    if (m <= 0 || h <= 0 || alpha <= 0 || alpha >= M_PI / 4 || back <= 0 || backlash < 0) {
-        error = "Module, height and rim must be greater than zero, the pressure angle between 0 and 45°";
+    if (m <= 0 || h <= 0 || alpha <= 0 || alpha >= M_PI / 4 || back <= 0 || backlash < 0 || std::abs(betaDeg) >= 45) {
+        error = "Module, height and rim must be greater than zero, the pressure and helix angles under 45°";
         return false;
     }
     const double r = m * z / 2, rb = r * std::cos(alpha), ra = r + 1.25 * m, rf = r - m;
@@ -7579,10 +7663,11 @@ bool ringGear(double m, int z, double alphaDeg, double h, double back, double ba
         error = "A ring gear needs more teeth";
         return false;
     }
-    const TopoDS_Shape cutter = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire()).Face(), gp_Vec(0, 0, h + 2)).Shape();
-    gp_Trsf down;
-    down.SetTranslation(gp_Vec(0, 0, -1));
-    shape = BRepAlgoAPI_Cut(BRepPrimAPI_MakeCylinder(ra + back, h).Shape(), BRepBuilderAPI_Transform(cutter, down).Shape()).Shape();
+    // Schneidrad genau so hoch wie der Ring, Lücken schräg wie die Zähne des Rads darin (gleiche Hand). Ein verdrilltes
+    // Schneidrad mit Überstand (−1 … h + 1) ließ den Schnitt scheitern (Ergebnis −1 … h + 1), die deckungsgleichen
+    // Flächen schneidet OCCT dagegen sauber
+    const TopoDS_Shape cutter = gearSolid(wire.Wire(), 0, h, h, std::tan(betaDeg * M_PI / 180) / r, herringbone);
+    shape = BRepAlgoAPI_Cut(BRepPrimAPI_MakeCylinder(ra + back, h).Shape(), cutter).Shape();
     return true;
 }
 
@@ -7590,7 +7675,7 @@ bool ringGear(double m, int z, double alphaDeg, double h, double back, double ba
 /// y = −(1,25 m + back), Dicke h nach +Z. Zahnmitten bei (k + ½)·p, gerade Flanken unter α, Zahn auf der Teilgeraden
 /// p/2 − Spiel dick
 bool gearRack(double m, int n, double alphaDeg, double h, double back, double backlash, TopoDS_Shape& shape,
-              std::string& error)
+              std::string& error, double betaDeg = 0, bool herringbone = false)
 {
     const double alpha = alphaDeg * M_PI / 180, p = M_PI * m, t = std::tan(alpha);
     const double half = p / 4 - backlash / 2, tip = half - m * t, root = half + 1.25 * m * t;
@@ -7600,6 +7685,10 @@ bool gearRack(double m, int n, double alphaDeg, double h, double back, double ba
     }
     if (tip <= 0 || root >= p / 2) {
         error = "With this pressure angle and backlash the teeth would be pointed";
+        return false;
+    }
+    if (std::abs(betaDeg) >= 45) {
+        error = "The helix angle must be under 45°";
         return false;
     }
     const double yr = -1.25 * m, yb = yr - back;
@@ -7615,7 +7704,84 @@ bool gearRack(double m, int n, double alphaDeg, double h, double back, double ba
     poly.Add(gp_Pnt(n * p, yr, 0));
     poly.Add(gp_Pnt(n * p, yb, 0));
     poly.Close();
-    shape = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(0, 0, h)).Shape();
+    // schräg: die Zähne laufen je mm Höhe um tan β entlang der Stange (wie das Rad an der Berührstelle), Pfeil: bis zur
+    // Mitte hin, dann zurück
+    const double slope = std::tan(betaDeg * M_PI / 180);
+    const TopoDS_Face face = BRepBuilderAPI_MakeFace(poly.Wire()).Face();
+    if (!herringbone || std::abs(slope) < 1e-12) {
+        shape = BRepPrimAPI_MakePrism(face, gp_Vec(h * slope, 0, h)).Shape();
+        return true;
+    }
+    gp_Trsf mid;
+    mid.SetTranslation(gp_Vec(h / 2 * slope, 0, h / 2));
+    shape = BRepAlgoAPI_Fuse(BRepPrimAPI_MakePrism(face, gp_Vec(h / 2 * slope, 0, h / 2)).Shape(),
+                             BRepPrimAPI_MakePrism(TopoDS::Face(BRepBuilderAPI_Transform(face, mid, Standard_True).Shape()),
+                                                   gp_Vec(-h / 2 * slope, 0, h / 2)).Shape()).Shape();
+    return true;
+}
+
+/// F4 Steg eines Planetengetriebes: runde Platte der Dicke h, darauf n Zapfen (Durchmesser pin, Länge length) auf dem
+/// Bahnradius orbit bei 2πk/n, Bohrung in der Mitte. Die Planeten stecken auf den Zapfen, die Sonne läuft darüber frei
+bool planetCarrier(int n, double orbit, double h, double length, double pin, double bore, TopoDS_Shape& shape,
+                   std::string& error)
+{
+    if (n < 2 || orbit <= 0 || h <= 0 || length <= 0 || pin <= 0) {
+        error = "A planet carrier needs at least two pins, an orbit, a thickness and pins";
+        return false;
+    }
+    if (bore >= 2 * orbit - pin) {
+        error = "The bore is larger than the carrier";
+        return false;
+    }
+    TopoDS_Shape plate = BRepPrimAPI_MakeCylinder(orbit + pin / 2 + 3, h).Shape();
+    for (int k = 0; k < n; ++k) {
+        const double a = 2 * M_PI * k / n;
+        plate = BRepAlgoAPI_Fuse(plate, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(orbit * std::cos(a), orbit * std::sin(a), h - 0.01),
+                                                                        gp::DZ()), pin / 2, length + 0.01).Shape()).Shape();
+    }
+    if (bore > 0) {
+        plate = BRepAlgoAPI_Cut(plate, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -1), gp::DZ()), bore / 2, h + 2).Shape()).Shape();
+    }
+    shape = plate;
+    return true;
+}
+
+/// F3b GT2-Riemenscheibe (2 mm Teilung): Teilkreis z·2/π, außen 0,508 mm kleiner (Lage der Riemenzähne). Jede Rille
+/// ein Kreis r 0,555 mm, 0,75 mm tief (Zahn des GT2-Riemens). Zahnbreite h, darunter und darüber je 1 mm Bordscheibe
+/// (1,5 mm höher), Bohrung durch alles. ponytail: Rille als Kreis statt der genauen Gates-Kontur mit Kopfrundung;
+/// gedruckt läuft der Riemen darin, für Spritzguss-Genauigkeit die Kontur nachbilden
+bool gt2Pulley(int z, double h, double bore, bool flanges, TopoDS_Shape& shape, std::string& error)
+{
+    const double pd = z * 2.0 / M_PI, od = pd - 0.508, rg = 0.555, rc = od / 2 - 0.75 + rg;
+    if (z < 10 || h <= 0) {
+        error = "A GT2 pulley needs at least 10 teeth and a height";
+        return false;
+    }
+    if (bore >= od - 2 * 0.75 - 1) {
+        error = "The bore is larger than the pulley";
+        return false;
+    }
+    const double base = flanges ? 1.0 : 0.0;
+    TopoDS_Shape body = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, base), gp::DZ()), od / 2, h).Shape();
+    TopoDS_Compound grooves;
+    BRep_Builder builder;
+    builder.MakeCompound(grooves);
+    for (int k = 0; k < z; ++k) {  // Rillen bei (k + ½)·2π/z, Zahn der Scheibe bei 2πk/z (wie die Zähne der Räder)
+        const double a = 2 * M_PI * (k + 0.5) / z;
+        builder.Add(grooves, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(rc * std::cos(a), rc * std::sin(a), base - 1), gp::DZ()),
+                                                      rg, h + 2).Shape());
+    }
+    body = BRepAlgoAPI_Cut(body, grooves).Shape();
+    if (flanges) {
+        const double rim = od / 2 + 1.5;
+        body = BRepAlgoAPI_Fuse(body, BRepPrimAPI_MakeCylinder(rim, 1.0).Shape()).Shape();
+        body = BRepAlgoAPI_Fuse(body, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, base + h), gp::DZ()), rim, 1.0).Shape()).Shape();
+    }
+    if (bore > 0) {
+        body = BRepAlgoAPI_Cut(body, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -1), gp::DZ()), bore / 2, h + 2 * base + 2).Shape())
+                   .Shape();
+    }
+    shape = body;
     return true;
 }
 
@@ -7823,9 +7989,24 @@ void Primitive::onChanged(const App::Property* prop)
         for (App::Property* p : std::initializer_list<App::Property*> {&Module, &Teeth, &PressureAngle, &Rotation, &Backlash}) {
             p->setStatus(App::Property::Hidden, !gear);
         }
-        Bore.setStatus(App::Property::Hidden, t != SpurGear);
+        Bore.setStatus(App::Property::Hidden, t != SpurGear && t != GT2Pulley);
+        Flanges.setStatus(App::Property::Hidden, t != GT2Pulley);
+        Planets.setStatus(App::Property::Hidden, t != PlanetCarrier);
+        PinDiameter.setStatus(App::Property::Hidden, t != PlanetCarrier);
+        if (t == PlanetCarrier) {  // Platte: Dicke, Bahnradius der Zapfen, Zapfenlänge, Bohrung in der Mitte
+            for (App::Property* p : std::initializer_list<App::Property*> {&Height, &Radius, &Length, &Bore, &Rotation}) {
+                p->setStatus(App::Property::Hidden, false);
+            }
+        }
+        if (t == GT2Pulley) {  // Riemen: 2 mm Teilung, kein Modul, kein Eingriffswinkel
+            Teeth.setStatus(App::Property::Hidden, false);
+            Rotation.setStatus(App::Property::Hidden, false);
+            Height.setStatus(App::Property::Hidden, false);
+        }
         ProfileShift.setStatus(App::Property::Hidden, t != SpurGear);
         Back.setStatus(App::Property::Hidden, t != GearRack && t != RingGear);
+        HelixAngle.setStatus(App::Property::Hidden, !gear);
+        Herringbone.setStatus(App::Property::Hidden, !gear);
         if (gear) {
             Height.setStatus(App::Property::Hidden, false);  // Dicke des Rads
         }
@@ -7930,20 +8111,30 @@ bool Primitive::makeTool(Part::TopoShape& tool, std::string& error) const
                 break;
             case SpurGear:
                 if (!spurGear(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), h, Bore.getValue(),
-                               ProfileShift.getValue(), Backlash.getValue(), shape,
-                              error)) {
+                              ProfileShift.getValue(), Backlash.getValue(), shape, error, HelixAngle.getValue(),
+                              Herringbone.getValue())) {
                     return false;
                 }
                 break;
             case GearRack:
                 if (!gearRack(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), h, Back.getValue(),
-                              Backlash.getValue(), shape, error)) {
+                              Backlash.getValue(), shape, error, HelixAngle.getValue(), Herringbone.getValue())) {
+                    return false;
+                }
+                break;
+            case PlanetCarrier:
+                if (!planetCarrier(int(Planets.getValue()), r, h, l, PinDiameter.getValue(), Bore.getValue(), shape, error)) {
+                    return false;
+                }
+                break;
+            case GT2Pulley:
+                if (!gt2Pulley(int(Teeth.getValue()), h, Bore.getValue(), Flanges.getValue(), shape, error)) {
                     return false;
                 }
                 break;
             case RingGear:
                 if (!ringGear(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), h, Back.getValue(),
-                              Backlash.getValue(), shape, error)) {
+                              Backlash.getValue(), shape, error, HelixAngle.getValue(), Herringbone.getValue())) {
                     return false;
                 }
                 break;
