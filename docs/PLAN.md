@@ -775,16 +775,18 @@ Rendering-Workspace, Cloud-Zusammenarbeit, Windows/macOS, KI.
 
 **Reihenfolge** (Nutzen gegen Aufwand, Abhängigkeiten): vorher 12.5 Werkstattblatt (letzte Lücke der Analyse, erledigt 2026-12-01) →
 C12 → A1 → B7 → A4 + B10 + A3 (als Paket „Die Notiz rechnet rückwärts“) → F → A5 → C14 → B9 → E17 → D16 → C13 → B11 →
-B8 → D15 → A2 (größter Brocken zuletzt, wenn der Rest steht).
+B8 → D15 → A2 (größter Brocken zuletzt, wenn der Rest steht) → Reste aus F → Doku-Runde (siehe unten).
 
-**Doku-Runde zuerst am 03.12.2026, vor A5** (mit Christopher abgestimmt am 02.12.): Die neuen Funktionen aus Phase 15
-sind zwar je Punkt knapp beschrieben, aber nicht so, dass man sie ohne uns findet und versteht. Darum vor A5 ausführlich
-nachziehen:
+**Doku-Runde ganz am Schluss von Phase 15**, nach A2 und allem anderen Offenen (auch den Resten von F5 und F8), damit
+sie am Ende vollständig ist (mit Christopher abgestimmt am 02.12.). Die neuen Funktionen sind zwar je Punkt knapp
+beschrieben, aber nicht so, dass man sie ohne uns findet und versteht. Darum zum Abschluss ausführlich, für alle
+Punkte der Phase:
 - **GIFs neu** (`src/Gui/Shell/help/images/<Befehl>.gif`, aufgenommen in der echten Oberfläche): Design_GearKit (Räder
   ziehen, einrasten, drehen; Zahnstange, Hohlrad, Schräg/Pfeil, Riemen, Planet, Kegel, Schnecke, Zykloid, Halten,
   Festigkeit), Design_WorkshopSheet (12.5), Design_MeasurePrint (C12), Design_GridfinityPhoto (B7); Design_Gear
   erneuern (zeigt noch nicht Schräg-/Pfeilverzahnung, Kopffase und die neuen Typen); dazu die Strg+K-Sätze
-  („Zahnrad 20 Zähne“, „Übersetzung 1:4“, „Planetengetriebe 1:5“) und die rückwärts rechnende Notiz (A4, B10, A3).
+  („Zahnrad 20 Zähne“, „Übersetzung 1:4“, „Planetengetriebe 1:5“), die rückwärts rechnende Notiz (A4, B10, A3) und
+  jeder neue Befehl aus A5, C14, B9, E17, D16, C13, B11, B8, D15, A2.
 - **Hilfe in MyCAD** (`tools/help_content.py`, EN/DE): je Befehl aus Phase 15 ein ausführlicher Artikel mit Ablauf
   Schritt für Schritt, Beispielen, Grenzen (Kegelpaar 1:1,25 bis 1,25:1, Schnecke selbsthemmend unter 8°, Festigkeit
   nach Lewis als Abschätzung) und Verweisen untereinander; `--check` grün, Hilfe-GUI-Test.
