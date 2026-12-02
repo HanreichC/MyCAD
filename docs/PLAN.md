@@ -777,6 +777,23 @@ Rendering-Workspace, Cloud-Zusammenarbeit, Windows/macOS, KI.
 C12 → A1 → B7 → A4 + B10 + A3 (als Paket „Die Notiz rechnet rückwärts“) → F → A5 → C14 → B9 → E17 → D16 → C13 → B11 →
 B8 → D15 → A2 (größter Brocken zuletzt, wenn der Rest steht).
 
+**Doku-Runde zuerst am 03.12.2026, vor A5** (mit Christopher abgestimmt am 02.12.): Die neuen Funktionen aus Phase 15
+sind zwar je Punkt knapp beschrieben, aber nicht so, dass man sie ohne uns findet und versteht. Darum vor A5 ausführlich
+nachziehen:
+- **GIFs neu** (`src/Gui/Shell/help/images/<Befehl>.gif`, aufgenommen in der echten Oberfläche): Design_GearKit (Räder
+  ziehen, einrasten, drehen; Zahnstange, Hohlrad, Schräg/Pfeil, Riemen, Planet, Kegel, Schnecke, Zykloid, Halten,
+  Festigkeit), Design_WorkshopSheet (12.5), Design_MeasurePrint (C12), Design_GridfinityPhoto (B7); Design_Gear
+  erneuern (zeigt noch nicht Schräg-/Pfeilverzahnung, Kopffase und die neuen Typen); dazu die Strg+K-Sätze
+  („Zahnrad 20 Zähne“, „Übersetzung 1:4“, „Planetengetriebe 1:5“) und die rückwärts rechnende Notiz (A4, B10, A3).
+- **Hilfe in MyCAD** (`tools/help_content.py`, EN/DE): je Befehl aus Phase 15 ein ausführlicher Artikel mit Ablauf
+  Schritt für Schritt, Beispielen, Grenzen (Kegelpaar 1:1,25 bis 1,25:1, Schnecke selbsthemmend unter 8°, Festigkeit
+  nach Lewis als Abschätzung) und Verweisen untereinander; `--check` grün, Hilfe-GUI-Test.
+- **README**: Abschnitt zu Phase 15 mit Bildern, Zahnrad-Baukasten als eigener Punkt.
+- **Wiki** (`docs/wiki/`): Seite „Zahnräder“ (Baukasten, alle Typen, Kinematik, Halten, Festigkeit, Werkstattblatt),
+  Features.md um A1, A3, A4, B7, B10, C12 und 12.5 ergänzen.
+Älter, aber auch ohne GIF: Design_SnapRecess, Design_SketchComplete, Design_PrintSuggest, Design_PrintSplit,
+Design_PrintDown (gleich mit erledigen, wenn die Aufnahme ohnehin läuft).
+
 #### A. Konsequenzen sofort sehen
 
 | Nr. | Feature | Kern | Aufwand | Status |
