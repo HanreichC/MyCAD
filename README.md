@@ -129,6 +129,8 @@ And it is your parameter list. Write `Wall = 2 mm` and press Enter: that's a par
 
 And it checks and solves. A line `Rule: Wall >= 1.6 mm` (or *fits in 180 x 180 x 100*, *only M3, M4*, *Mass <= 120 g*, *Filament <= 50 g*, *Print time <= 2 h*, *Hole >= 3 mm*, *Overhang <= 50°*, *stands up to 15°*) is checked after every change and gets `→ ok` or `⚠` with what doesn't fit; a newly broken rule says so once, and *Why is this red?* lists it. A line `Goal: Mass = 80 g by Wall` finds the value of Wall that makes the part weigh 80 g and writes it into the Wall line. Height, width, depth, volume, filament, print time and tip angle work too. And Ctrl+K *Does it tip over?* tells you whether the part stands and how far it can lean before it falls.
 
+Not sure which value is right? **Variants** (next to Change Parameters) shows a parameter in steps side by side: 1.2, 1.6, 2.0 mm wall, each as a picture with print time, grams, mass and whether it prints without supports. Click the one you like and the parameter takes it. A configuration shows each of its sizes. Ctrl+K *Variants of Wall 1 to 3* does it in one go.
+
 Closed a note? It's still under **Notes** in the browser, double-click to open it again. Notes are saved in the design file, so they're still there next time you open it.
 
 ![Note](src/Gui/Shell/help/images/Design_Note.gif)

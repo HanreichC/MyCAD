@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Die Notiz rechnet rückwärts (Phase 15: A4 Zielwert, B10 Prüfregeln, A3 Kippt es?).
+"""Die Notiz rechnet rückwärts (Phase 15: A4 Zielwert, B10 Prüfregeln, A3 Kippt es?, A5 Varianten-Galerie).
 
 Regeln stehen als Zeilen in einer Notiz und gelten nach jeder Änderung:
     Regel: Wand ≥ 1,6 mm            Rule: Wall >= 1.6 mm
@@ -20,6 +20,9 @@ Größen: Masse, Filament, Druckzeit, Volumen, Höhe, Breite, Tiefe, Kippwinkel.
 
 Kippt es: Schwerpunkt aller sichtbaren Körper über der Standfläche (alles, was unten aufliegt, als konvexe Hülle); der
 Winkel, um den man das Ganze neigen kann, bis es kippt, je Richtung; der kleinste zählt.
+
+Varianten-Galerie: ein Parameter in Stufen (oder die Spalten einer Konfiguration) durchgerechnet, je mit Druckzeit,
+Filament, Masse und Ampel der Druckansicht; danach steht alles wie vorher, ein Klick übernimmt eine Stufe.
 """
 import math
 import re
@@ -357,6 +360,21 @@ def _parameter(doc, name):
     return None, None
 
 
+def _unit(q):
+    """(Wert, Einheit) für einen Ausdruck wie "2.5 mm": Längen in mm, Winkel in °, sonst in der Anzeige-Einheit (die
+    Anzeige schaltet bei großen Längen auf m, das ergäbe springende Stufen); ohne Einheit ("")"""
+    if not hasattr(q, "Unit"):
+        return float(q), ""
+    if q.Unit == App.Units.Unit():
+        return q.Value, ""
+    if q.Unit == App.Units.Length:
+        return q.Value, "mm"
+    if q.Unit == App.Units.Angle:
+        return q.Value, "°"
+    _, factor, unit = q.getUserPreferred()
+    return q.Value / factor, unit
+
+
 def solve(doc, goal, tol=1e-3, steps=40):
     """Wert des Parameters, bei dem measure() den Zielwert trifft. (Wert, erreicht, Messwert) oder ValueError"""
     what, target, name = goal
@@ -364,8 +382,7 @@ def solve(doc, goal, tol=1e-3, steps=40):
     if pset is None:
         raise ValueError(name)
     q = getattr(pset, prop)
-    unit = str(q).split(" ", 1)[1] if " " in str(q) else ""
-    start = q.Value if hasattr(q, "Value") else float(q)
+    start, unit = _unit(q)
     original = pset.ExpressionEngine
 
     def at(v):
@@ -494,3 +511,226 @@ def has_lines(doc):
         if o.TypeId == "Design::Note" and re.search(r"^\s*(Regel|Rule|Ziel|Goal)\s*:", o.Text, re.I | re.M):
             return True
     return False
+
+
+# --- A5 Varianten-Galerie ----------------------------------------------------------------------------------------
+
+NAME = r"[A-Za-z_À-ÿ][A-Za-z0-9_À-ÿ]*"  # wie NoteParameters::isName
+HEADER = re.compile(r"^(" + NAME + r")\s*:\s*([^=]*)$")
+request = None  # (Name, von, bis): hinterlegt von Strg+K "Varianten Wand 1 bis 3", das Panel holt es ab
+
+
+def _notes(doc):
+    return [o for o in doc.Objects if o.TypeId == "Design::Note"]
+
+
+def _write(note, text):
+    """Notiztext setzen und die Parameter daraus ableiten (wie nach dem Tippen in der Notiz)"""
+    import Design
+    note.Text = text
+    Design.syncNoteParameters(note)
+
+
+def fold(text):
+    """wie die Befehlssuche vergleicht: klein, ä → ae, ö → oe, ü → ue, ß → ss"""
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        text = text.lower().replace(a, b)
+    return text.lower()
+
+
+def configurations(doc):
+    """Konfigurationen der Notizen (Phase 11.7, wie NoteParameters::configurations): Kopfzeile "Größe: S | M | L",
+    Auswahlzeile "Größe = M" (ohne sie gilt die erste Spalte). [(Notiz, Name, Spalten, aktive Spalte)]"""
+    out = []
+    for note in _notes(doc):
+        lines = [strip_hint(line).strip() for line in note.Text.split("\n")]
+        for text in lines:
+            m = HEADER.match(text)
+            options = [o.strip() for o in m.group(2).split("|")] if m else []
+            if len(options) < 2 or not all(re.fullmatch(NAME, o) or o.isdigit() for o in options):
+                continue
+            active = options[0]
+            for other in lines:
+                chosen = re.fullmatch(re.escape(m.group(1)) + r"\s*=\s*(\S+)", other)
+                if chosen and chosen.group(1) in options:
+                    active = chosen.group(1)
+            out.append((note, m.group(1), options, active))
+    return out
+
+
+def choose(doc, name, option):
+    """Spalte option der Konfiguration name wählen: Auswahlzeile ersetzen oder unter die Kopfzeile schreiben"""
+    for note, n, options, _ in configurations(doc):
+        if n != name or option not in options:
+            continue
+        lines = note.Text.split("\n")
+        line = "%s = %s" % (n, option)
+        chosen = [i for i, t in enumerate(lines) if re.fullmatch(re.escape(n) + r"\s*=\s*\S+", strip_hint(t).strip())]
+        if chosen:
+            lines[chosen[0]] = line
+        else:
+            header = [i for i, t in enumerate(lines) if (HEADER.match(strip_hint(t).strip()) or [None, None])[1] == n][0]
+            lines.insert(header + 1, line)
+        _write(note, "\n".join(lines))
+        doc.recompute()
+        return True
+    raise ValueError(name)
+
+
+def gallery_choices(doc, de=None):
+    """was die Galerie zeigen kann, Parameter (aus Notizen oder dem Parameter-Fenster) und Konfigurationen:
+    [{"name", "kind": "parameter" | "configuration", "value", "unit", "text", "options"}]"""
+    import Design
+    de = german() if de is None else de
+    out = [{"name": n, "kind": "configuration", "value": active, "unit": "", "text": active, "options": options}
+           for _, n, options, active in configurations(doc)]
+    pset = Design.parameterSet(doc, False)
+    for prop in pset.PropertiesList if pset is not None else []:
+        if pset.getGroupOfProperty(prop) != "Parameters":
+            continue
+        value, unit = _unit(getattr(pset, prop))
+        out.append({"name": pset.getDocumentationOfProperty(prop) or prop, "kind": "parameter", "value": value,
+                    "unit": unit, "text": ("%s %s" % (_fmt(value, de, 3), unit)).strip(), "options": []})
+    return out
+
+
+def find_choice(doc, text, de=None):
+    """Name der Galerie-Auswahl, die zum (gefalteten) Wort aus der Suche passt: genau, sonst als Anfang; sonst None"""
+    names = [c["name"] for c in gallery_choices(doc, de)]
+    for test in (lambda n: fold(n) == fold(text), lambda n: fold(n).startswith(fold(text))):
+        hits = [n for n in names if test(n)]
+        if hits:
+            return hits[0]
+    return None
+
+
+def steps(value, lo=None, hi=None, count=5, whole=False):
+    """count Stufen von lo bis hi (ohne: ±50 % um value, bei 0 von −2 bis 2); ganze Zahlen (Anzahlen) ohne doppelte"""
+    if lo is None or hi is None:
+        span = abs(value) * 0.5 if value else 2.0
+        lo, hi = value - span, value + span
+    out = [lo + (hi - lo) * k / (count - 1) for k in range(count)] if count > 1 else [lo]
+    return sorted({float(round(v)) for v in out}) if whole else out
+
+
+def _facts(doc):
+    """was eine Stufe ausmacht: rechnet sie, Masse, Druckzeit und Filament (A1), Ampel der Druckansicht, Größe"""
+    import Design
+    import DesignCost
+    ok = not any("Invalid" in o.State for o in doc.Objects if o.isDerivedFrom("Design::Feature"))
+    overhang = thin = 0.0
+    for b in printed(doc):
+        r = Design.printCheck(b)  # wie die Druckansicht: rot hängt über, gelb ist zu dünn
+        overhang += r["overhang"]
+        thin += r["thin"]
+    t, g = DesignCost.estimate(doc)
+    bb = bounds(doc)
+    valid = bb.isValid()
+    return {"ok": ok, "mass": mass_g(doc), "time": t, "grams": g, "overhang": overhang, "thin": thin,
+            "light": "red" if not ok or overhang > 1e-3 else "yellow" if thin > 1e-3 else "green",
+            "size": [bb.XLength, bb.YLength, bb.ZLength] if valid else [0.0, 0.0, 0.0],
+            "radius": bb.DiagonalLength / 2 if valid else 0.0}
+
+
+def gallery(doc, name, values=None, shot=None, lo=None, hi=None, count=5):
+    """A5: name (Parameter oder Konfiguration) Stufe für Stufe durchrechnen; danach steht alles wie vorher (Notizen,
+    Parameter, Neuberechnung). values: Zahlen in der Einheit des Parameters (ohne: fünf Stufen ±50 %), bei einer
+    Konfiguration Spalten (ohne: alle). shot(i) nach jeder Neuberechnung (die Oberfläche macht dort ihr Bild).
+    Je Stufe {"value", "current", "ok", "mass", "time", "grams", "overhang", "thin", "light", "size", "radius"}"""
+    configs = {n: (options, active) for _, n, options, active in configurations(doc)}
+    pset, prop = (None, None) if name in configs else _parameter(doc, name)
+    if name not in configs and pset is None:
+        raise ValueError(name)
+    texts = {o.Name: o.Text for o in _notes(doc)}
+    if pset is not None:
+        q = getattr(pset, prop)
+        start, unit = _unit(q)
+        before = [e for path, e in pset.ExpressionEngine if path.strip(".") == prop]
+        if values is None:
+            values = steps(start, lo, hi, count, whole=not unit and float(start).is_integer())
+    else:
+        start = configs[name][1]
+        values = values or configs[name][0]
+    out = []
+    try:
+        for i, v in enumerate(values):
+            if pset is not None:
+                pset.setExpression(prop, ("%.6g %s" % (v, unit)).strip())
+                doc.recompute()
+            else:
+                choose(doc, name, v)
+            here = {"value": v, "current": v == start if pset is None else abs(v - start) <= 1e-9 * max(1, abs(start))}
+            here.update(_facts(doc))
+            out.append(here)
+            if shot:
+                shot(i)
+    finally:
+        if pset is not None:  # erst den Parameter (schreibt die Notizzeile neu), dann die Notizen wörtlich
+            pset.setExpression(prop, before[0] if before else None)
+            if not before:
+                setattr(pset, prop, q)
+        for o in _notes(doc):
+            if o.Text != texts[o.Name]:
+                _write(o, texts[o.Name])
+        doc.recompute()
+    return out
+
+
+def take(doc, name, value):
+    """den Wert einer Stufe übernehmen (die Notizzeile folgt)"""
+    if name in {n for _, n, _, _ in configurations(doc)}:
+        choose(doc, name, value)
+        return
+    pset, prop = _parameter(doc, name)
+    if pset is None:
+        raise ValueError(name)
+    _, unit = _unit(getattr(pset, prop))
+    pset.setExpression(prop, ("%.6g %s" % (value, unit)).strip())
+    doc.recompute()
+
+
+def variant_lines(v, unit="", de=None):
+    """Text unter dem Bild einer Stufe: Wert, Druck (A1), Masse, Ampel in Worten (die Farbe sagt es nie allein)"""
+    import DesignCost
+    de = german() if de is None else de
+    value = v["value"] if isinstance(v["value"], str) else ("%s %s" % (_fmt(v["value"], de, 3), unit)).strip()
+    if not v["ok"]:
+        return [value, "rechnet so nicht" if de else "does not compute"]
+    lines = [value, "≈ %s · %s" % (DesignCost.format_time(v["time"], de), DesignCost.format_grams(v["grams"], de))]
+    if v["mass"] > 0:
+        lines.append(("Masse %s" if de else "Mass %s") % DesignCost.format_grams(v["mass"], de))
+    area = lambda a: _fmt(a, de, 0 if a >= 10 else 1)
+    lines.append({"red": ("Überhang %s mm²" if de else "Overhang %s mm²") % area(v["overhang"]),
+                  "yellow": ("Dünn: %s mm²" if de else "Thin: %s mm²") % area(v["thin"]),
+                  "green": "Ohne Stützen" if de else "No supports"}[v["light"]])  # kurz: passt in die Kachel
+    return lines
+
+
+def gallery_view(doc, name, values=None, folder=None, px=240, de=None, lo=None, hi=None, count=5):
+    """fürs Panel: gallery() mit einem Bild je Stufe (folder/variant_<i>.png, Blick wie in der Ansicht, eingepasst,
+    durchsichtiger Grund) und Text. "scale" verkleinert die Bilder kleinerer Stufen, damit alle im selben Maßstab
+    stehen. ponytail: Einpassen umfasst alles Sichtbare, der Maßstab nur die Körper (Skizzen daneben verschieben ihn)"""
+    import os
+    import tempfile
+    import FreeCADGui
+    folder = folder or tempfile.mkdtemp(prefix="mycad-variants-")
+    view = FreeCADGui.getDocument(doc.Name).activeView()
+    camera = view.getCamera()
+    paths = []
+
+    def shot(i):
+        view.fitAll()
+        paths.append(os.path.join(folder, "variant_%d.png" % i))
+        view.saveImage(paths[-1], px, px, "Transparent")
+
+    try:
+        result = gallery(doc, name, values, shot, lo, hi, count)
+    finally:
+        view.setCamera(camera)
+    unit = next((c["unit"] for c in gallery_choices(doc, de) if c["name"] == name), "")
+    big = max((v["radius"] for v in result), default=0.0)
+    for v, path in zip(result, paths):
+        v["image"] = path
+        v["scale"] = v["radius"] / big if big > 0 else 1.0
+        v["lines"] = variant_lines(v, unit, de)
+    return result

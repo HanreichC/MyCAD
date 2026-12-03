@@ -6534,17 +6534,17 @@ namespace
 {
 constexpr const char* GearMime = "application/x-mycad-gear";
 
-/// DesignGears aufrufen: code sieht _d (das Dokument), G, App und json und setzt _r (Text)
-std::string gearsCall(App::Document* doc, const std::string& code)
+/// DesignGears (G) oder DesignNotes (N) aufrufen: code sieht _d (das Dokument), App und json und setzt _r (Text)
+std::string designCall(App::Document* doc, const std::string& code)
 {
     try {
         Base::PyGILStateLocker lock;
-        return Base::Interpreter().runStringWithKey(("import json, FreeCAD as App, DesignGears as G\n_d = App.getDocument('"
+        return Base::Interpreter().runStringWithKey(("import json, FreeCAD as App, DesignGears as G, DesignNotes as N\n_d = App.getDocument('"
                                                      + std::string(doc->getName()) + "')\n_r = ''\n" + code).c_str(),
                                                     "_r");
     }
     catch (const Base::Exception& e) {
-        Base::Console().log("Gears: %s\n", e.what());
+        Base::Console().log("Design: %s\n", e.what());
         return {};
     }
 }
@@ -6803,7 +6803,7 @@ public:
     /// 300 ms die ganze 3D-Ansicht und kostete Akku, H2)
     void refresh()
     {
-        const std::string json = gearsCall(doc, "_r = json.dumps(G.listing(_d))");
+        const std::string json = designCall(doc, "_r = json.dumps(G.listing(_d))");
         if (json == listing) {
             return;
         }
@@ -6942,7 +6942,7 @@ protected:
             return;
         }
         if (zone == Move) {
-            const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(
+            const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(designCall(
                 doc, "_t = G.place_text(G.place(_d, '" + grabbed.name + "', " + pyVector(at + offset)
                          + "))\n_r = json.dumps(list(_t))"))).array();
             label = r.size() == 2 ? r[0].toString() : QString();
@@ -6961,7 +6961,7 @@ protected:
             last = w;
             std::ostringstream s;
             s << std::setprecision(17) << delta;
-            const bool turned = gearsCall(doc, "_r = str(G.turn(_d, '" + grabbed.name + "', " + s.str() + "))") == "True";
+            const bool turned = designCall(doc, "_r = str(G.turn(_d, '" + grabbed.name + "', " + s.str() + "))") == "True";
             label = turned ? QString() : T("Jams: a loop turns against itself");
             bad = !turned;
         }
@@ -6975,7 +6975,7 @@ protected:
             return;
         }
         if (zone == Move && overPanel && overPanel(event->scenePos())) {
-            gearsCall(doc, "G.remove(_d, '" + grabbed.name + "')");  // zurück in den Kasten
+            designCall(doc, "G.remove(_d, '" + grabbed.name + "')");  // zurück in den Kasten
         }
         doc->recompute();
         doc->commitTransaction();
@@ -7445,7 +7445,7 @@ private:
              << ", height=" << height->value().getValue() << ", kind='" << kind.toStdString() << "'" << styleArgs()
              << (at.empty() ? "" : ", at=" + at) << ").Name";
         doc->openTransaction("Add Gear");
-        const std::string name = gearsCall(doc, call.str());
+        const std::string name = designCall(doc, call.str());
         doc->commitTransaction();
         if (!name.empty()) {
             driver = name;
@@ -7465,7 +7465,7 @@ private:
              << "    _r = json.dumps([_n, _r, False])\n"
              << "except ValueError as e:\n    _r = json.dumps(['', str(e), True])";
         doc->openTransaction("Lay Gears");
-        const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, call.str()))).array();
+        const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(designCall(doc, call.str()))).array();
         doc->commitTransaction();
         if (r.size() != 3) {
             return;
@@ -7500,7 +7500,7 @@ private:
         call << ")\n    _r = json.dumps([_n, _r, False])\n"
              << "except ValueError as e:\n    _r = json.dumps(['', str(e), True])";
         doc->openTransaction("Gears");
-        const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, call.str()))).array();
+        const QJsonArray r = QJsonDocument::fromJson(QByteArray::fromStdString(designCall(doc, call.str()))).array();
         doc->recompute();
         doc->commitTransaction();
         if (r.size() != 3) {
@@ -7525,7 +7525,7 @@ private:
         }
         animate(false);
         doc->openTransaction("Hold");
-        const std::string said = gearsCall(doc, "_r = G.toggle_held(_d, '" + driver + "')");
+        const std::string said = designCall(doc, "_r = G.toggle_held(_d, '" + driver + "')");
         doc->commitTransaction();
         if (overlay) {
             overlay->refresh();
@@ -7538,7 +7538,7 @@ private:
     {
         animate(false);
         doc->openTransaction("Belt");
-        const std::string said = gearsCall(doc, "_r = G.belt_toggle(_d" + (at.empty() ? std::string() : ", at=" + at) + ")");
+        const std::string said = designCall(doc, "_r = G.belt_toggle(_d" + (at.empty() ? std::string() : ", at=" + at) + ")");
         doc->recompute();
         doc->commitTransaction();
         if (overlay) {
@@ -7554,8 +7554,8 @@ private:
             return;
         }
         if (on) {
-            if (driver.empty() || gearsCall(doc, "_r = str(any(g.name == '" + driver + "' for g in G.gears(_d)))") != "True") {
-                driver = gearsCall(doc, "_g = G.gears(_d)\n_r = _g[0].name if _g else ''");
+            if (driver.empty() || designCall(doc, "_r = str(any(g.name == '" + driver + "' for g in G.gears(_d)))") != "True") {
+                driver = designCall(doc, "_g = G.gears(_d)\n_r = _g[0].name if _g else ''");
             }
             if (driver.empty()) {
                 QSignalBlocker block(turn);
@@ -7565,7 +7565,7 @@ private:
             // F6: erst prüfen, ob Zähne beim Drehen stoßen (echte Körper, eine Teilung in feinen Schritten)
             Gui::WaitCursor wait;
             const QJsonArray hit =
-                QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(
+                QJsonDocument::fromJson(QByteArray::fromStdString(designCall(
                     doc, "_r = json.dumps(G.check_text(_d, '" + driver + "'))"))).array();
             if (overlay) {
                 overlay->colliding.clear();
@@ -7604,7 +7604,7 @@ private:
     {
         std::ostringstream call;
         call << "_r = str(G.step(_d, '" << driver << "', " << rpm->value() << ", 0.04))";
-        if (gearsCall(doc, call.str()) != "True") {
+        if (designCall(doc, call.str()) != "True") {
             animate(false);
             status->setText(T("The train jams: a loop turns against itself"));
             return;
@@ -7621,7 +7621,7 @@ private:
         std::ostringstream call;
         call << std::setprecision(17) << "_r = json.dumps(G.captions(_d, '" << driver << "', " << rpm->value() << ", "
              << torque->value() << ", " << efficiency->value() / 100 << "))";
-        const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(gearsCall(doc, call.str()))).object();
+        const QJsonObject o = QJsonDocument::fromJson(QByteArray::fromStdString(designCall(doc, call.str()))).object();
         overlay->captions.clear();
         for (auto it = o.begin(); it != o.end(); ++it) {
             overlay->captions[it.key().toStdString()] = it.value().toString();
@@ -7630,16 +7630,16 @@ private:
     }
     void showStatus()
     {
-        const std::string text = driver.empty() ? std::string() : gearsCall(doc, "_r = G.summary(_d, '" + driver + "')");
+        const std::string text = driver.empty() ? std::string() : designCall(doc, "_r = G.summary(_d, '" + driver + "')");
         const bool jam = text.find("lemmt") != std::string::npos || text.find("jams") != std::string::npos
                          || text.find("sperrt") != std::string::npos || text.find("locks") != std::string::npos;
         // F6: Spiel am Abtrieb, wenn der Antrieb festgehalten wird
-        std::string play = driver.empty() || jam ? std::string() : gearsCall(doc, "_r = G.play_text(_d, '" + driver + "')");
+        std::string play = driver.empty() || jam ? std::string() : designCall(doc, "_r = G.play_text(_d, '" + driver + "')");
         if (!driver.empty() && !jam && torque->value() > 0) {  // F7: hält der schwächste Zahn? sonst was hilft
             std::ostringstream call;
             call << std::setprecision(17) << "_r = G.advice(_d, '" << driver << "', " << torque->value() << ", "
                  << efficiency->value() / 100 << ")";
-            const std::string held = gearsCall(doc, call.str());
+            const std::string held = designCall(doc, call.str());
             play = held.empty() ? play : play.empty() ? held : play + "\n" + held;
         }
         status->setText(QString::fromStdString(play.empty() ? text : text + "\n" + play));
@@ -7671,6 +7671,270 @@ void startGearKit(App::Document* doc)
 {
     Gui::Selection().clearSelection();
     Gui::Control().showDialog(new TaskGearKit(doc));
+}
+
+namespace
+{
+/// A5 Varianten-Galerie: ein Parameter (oder die Spalten einer Konfiguration) aus der Notiz in Stufen, je mit Bild,
+/// Druckzeit, Filament, Masse und Ampel der Druckansicht; ein Klick übernimmt die Stufe. Gerechnet wird in
+/// DesignNotes.gallery_view, danach steht das Design wie vorher
+class TaskVariants: public Gui::TaskView::TaskDialog
+{
+public:
+    explicit TaskVariants(App::Document* doc)
+        : doc(doc)
+        , de(Gui::Shell::language() == QLatin1String("German"))
+    {
+        auto w = new QWidget;
+        w->setWindowTitle(T("Variants"));
+        w->setObjectName(QStringLiteral("Variants"));
+        auto lay = new QVBoxLayout(w);
+        auto hint = new QLabel(T("Pick a parameter or a configuration from a note. MyCAD computes it in steps and shows "
+                                 "each one; click a picture to take that step."));
+        hint->setWordWrap(true);
+        lay->addWidget(hint);
+        choice = new QComboBox;
+        choice->setObjectName(QStringLiteral("VariantName"));
+        choice->setAccessibleName(T("Parameter"));
+        lay->addWidget(choice);
+        range = new QWidget;
+        auto form = new QFormLayout(range);
+        form->setContentsMargins(0, 0, 0, 0);
+        from = new QLineEdit;
+        from->setObjectName(QStringLiteral("VariantFrom"));
+        from->setAccessibleName(T("From"));
+        to = new QLineEdit;
+        to->setObjectName(QStringLiteral("VariantTo"));
+        to->setAccessibleName(T("To"));
+        form->addRow(T("From"), from);
+        form->addRow(T("To"), to);
+        auto count = Gui::Shell::segmented({QStringLiteral("4"), QStringLiteral("5"), QStringLiteral("6")}, 1,
+                                           [this](int i) { steps = 4 + i; });
+        count->setAccessibleName(T("Steps"));
+        form->addRow(T("Steps"), count);
+        lay->addWidget(range);
+        auto show = new QPushButton(T("Show Variants"));
+        show->setObjectName(QStringLiteral("VariantShow"));
+        show->setAutoDefault(false);
+        lay->addWidget(show);
+        status = new QLabel;
+        status->setObjectName(QStringLiteral("VariantStatus"));
+        status->setWordWrap(true);
+        Gui::Shell::setTextStyle(status, Gui::Shell::Text::Callout, 600);
+        lay->addWidget(status);
+        grid = new QGridLayout;
+        grid->setSpacing(8);
+        lay->addLayout(grid);
+        addTaskBox(w, false);
+
+        const QJsonArray all = QJsonDocument::fromJson(QByteArray::fromStdString(
+                                   designCall(doc, "_r = json.dumps(N.gallery_choices(_d))"))).array();
+        for (const auto& item : all) {
+            const QJsonObject c = item.toObject();
+            Choice entry {c[QLatin1String("name")].toString(), c[QLatin1String("kind")].toString() == QLatin1String("configuration"),
+                          c[QLatin1String("value")].toDouble(), c[QLatin1String("unit")].toString()};
+            QStringList options;
+            for (const auto& o : c[QLatin1String("options")].toArray()) {
+                options << o.toString();
+            }
+            choice->addItem(entry.name + QStringLiteral(" · ")
+                            + (entry.config ? options.join(QStringLiteral(" | ")) : c[QLatin1String("text")].toString()));
+            choices.push_back(entry);
+        }
+        if (choices.empty()) {
+            choice->setEnabled(false);
+            show->setEnabled(false);
+            range->setVisible(false);
+            status->setText(T("No parameters yet. Write one in a note, e.g. “Wall = 2 mm”, and use its name in a "
+                              "dimension."));
+            return;
+        }
+        QObject::connect(choice, qOverload<int>(&QComboBox::currentIndexChanged), w, [this] { prefill(); });
+        QObject::connect(show, &QPushButton::clicked, w, [this] { compute(); });
+        QObject::connect(from, &QLineEdit::returnPressed, w, [this] { compute(); });
+        QObject::connect(to, &QLineEdit::returnPressed, w, [this] { compute(); });
+        prefill();
+        // Strg+K "Varianten Wand 1 bis 3": die Suche hinterlegt, was sie verstanden hat (DesignNotes.request)
+        const QJsonArray asked = QJsonDocument::fromJson(QByteArray::fromStdString(designCall(
+            doc, "_q = N.__dict__.pop('request', None)\n_n = _q and N.find_choice(_d, _q[0])\n"
+                 "_r = json.dumps([_n, _q[1], _q[2]] if _n else None)"))).array();
+        if (!asked.isEmpty()) {
+            const auto it = std::ranges::find_if(choices, [&](const Choice& c) { return c.name == asked[0].toString(); });
+            choice->setCurrentIndex(int(it - choices.begin()));
+            if (asked[1].toDouble() != asked[2].toDouble()) {
+                from->setText(number(asked[1].toDouble()));
+                to->setText(number(asked[2].toDouble()));
+            }
+            QTimer::singleShot(0, w, [this] { compute(); });  // erst zeigen, dann rechnen
+        }
+    }
+    QDialogButtonBox::StandardButtons getStandardButtons() const override
+    {
+        return QDialogButtonBox::Close;
+    }
+
+private:
+    static constexpr int Picture = 120;  ///< Bildgröße in der Kachel (logische Pixel; gerendert doppelt)
+    struct Choice
+    {
+        QString name;
+        bool config = false;
+        double value = 0;
+        QString unit;
+    };
+
+    QString number(double v) const
+    {
+        const QString s = QString::number(v, 'g', 6);
+        return de ? QString(s).replace(QLatin1Char('.'), QLatin1Char(',')) : s;
+    }
+    void prefill()
+    {
+        const Choice& c = choices[size_t(choice->currentIndex())];
+        range->setVisible(!c.config);
+        const double span = c.value != 0 ? std::abs(c.value) * 0.5 : 2.0;  // wie DesignNotes.steps
+        from->setText(number(c.value - span));
+        to->setText(number(c.value + span));
+        clearTiles();
+        status->clear();
+    }
+    void clearTiles()
+    {
+        while (QLayoutItem* item = grid->takeAt(0)) {
+            delete item->widget();
+            delete item;
+        }
+        tiles.clear();
+    }
+    void compute()
+    {
+        clearTiles();
+        const Choice& c = choices[size_t(choice->currentIndex())];
+        std::ostringstream call;
+        call << std::setprecision(17) << "_r = json.dumps(N.gallery_view(_d, " << pyString(c.name);
+        if (!c.config) {
+            bool okFrom = false, okTo = false;
+            const double lo = QString(from->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&okFrom);
+            const double hi = QString(to->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&okTo);
+            if (!okFrom || !okTo) {
+                status->setText(T("Write two numbers for From and To, e.g. 1 and 3."));
+                return;
+            }
+            call << ", lo=" << lo << ", hi=" << hi << ", count=" << steps;
+        }
+        call << ", px=" << 2 * Picture << "))";
+        QJsonArray found;
+        {
+            Gui::WaitCursor wait;
+            found = QJsonDocument::fromJson(QByteArray::fromStdString(designCall(doc, call.str()))).array();
+        }
+        if (found.isEmpty()) {
+            status->setText(T("The variants could not be computed. Check the parameter in the note."));
+            return;
+        }
+        for (int i = 0; i < found.size(); ++i) {
+            addTile(found[i].toObject(), i);
+        }
+        QDir(QFileInfo(found[0].toObject()[QLatin1String("image")].toString()).absolutePath()).removeRecursively();
+        status->setText(T("Click a picture to take that step."));
+    }
+    void addTile(const QJsonObject& v, int i)
+    {
+        auto tile = new QToolButton;
+        tile->setObjectName(QStringLiteral("Variant%1").arg(i));
+        const qreal ratio = choice->devicePixelRatioF();
+        QPixmap pix(QSize(Picture, Picture) * ratio);
+        pix.setDevicePixelRatio(ratio);
+        pix.fill(Qt::transparent);
+        QPainter p(&pix);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        const QImage image(v[QLatin1String("image")].toString());
+        if (!image.isNull()) {  // kleinere Stufen kleiner: alle im selben Maßstab
+            const double s = std::clamp(v[QLatin1String("scale")].toDouble(1.0), 0.15, 1.0) * Picture;
+            p.drawImage(QRectF((Picture - s) / 2, (Picture - s) / 2, s, s), image);
+        }
+        const QString light = v[QLatin1String("light")].toString();  // Ampel als Punkt; die Worte stehen darunter
+        const auto& theme = Gui::Shell::theme();
+        p.setPen(Qt::NoPen);
+        p.setBrush(light == QLatin1String("red") ? theme.red : light == QLatin1String("yellow") ? theme.yellow : theme.green);
+        p.drawEllipse(QRectF(4, Picture - 14, 10, 10));
+        p.end();
+        QStringList lines;
+        for (const auto& line : v[QLatin1String("lines")].toArray()) {
+            lines << line.toString();
+        }
+        tile->setIcon(QIcon(pix));
+        tile->setIconSize(QSize(Picture, Picture));
+        tile->setText(lines.join(QLatin1Char('\n')));
+        tile->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        tile->setMinimumWidth(Picture + 16);
+        tile->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        const QJsonArray size = v[QLatin1String("size")].toArray();
+        QStringList dims;
+        for (const auto& d : size) {
+            dims << number(std::round(d.toDouble() * 10) / 10);
+        }
+        tile->setToolTip(dims.join(QStringLiteral(" × ")) + QStringLiteral(" mm"));
+        Gui::Shell::setTextStyle(tile, Gui::Shell::Text::Caption);
+        tiles.push_back(tile);
+        mark(tile, v[QLatin1String("current")].toBool(), lines);
+        const QJsonValue value = v[QLatin1String("value")];
+        QObject::connect(tile, &QToolButton::clicked, tile, [this, value, i] { take(value, i); });
+        grid->addWidget(tile, i / 2, i % 2);
+    }
+    /// die Stufe, die gerade gilt, trägt einen Rahmen in der Akzentfarbe (und sagt es dem Screenreader)
+    static void mark(QToolButton* tile, bool current, const QStringList& lines)
+    {
+        tile->setProperty("current", current);
+        tile->setAccessibleName(lines.join(QStringLiteral(", ")) + (current ? QStringLiteral(", ") + T("current") : QString()));
+        tile->setStyleSheet(Gui::Shell::themed(
+            current ? QStringLiteral("QToolButton { background: transparent; border: 2px solid @accent; border-radius: 12px; padding: 6px; }"
+                                     "QToolButton:hover, QToolButton:focus { border: 2px solid @focusRing; }")
+                    : QStringLiteral("QToolButton { background: transparent; border: 1px solid @separator; border-radius: 12px; padding: 7px; }"
+                                     "QToolButton:hover, QToolButton:focus { border: 2px solid @focusRing; padding: 6px; }")));
+    }
+    void take(const QJsonValue& value, int index)
+    {
+        Choice& c = choices[size_t(choice->currentIndex())];
+        std::ostringstream call;
+        call << std::setprecision(17) << "N.take(_d, " << pyString(c.name) << ", ";
+        if (value.isString()) {
+            call << pyString(value.toString());
+        }
+        else {
+            call << value.toDouble();
+        }
+        call << ")";
+        doc->openTransaction("Variant");
+        designCall(doc, call.str());
+        doc->commitTransaction();
+        if (!c.config) {
+            c.value = value.toDouble();
+        }
+        for (int i = 0; i < int(tiles.size()); ++i) {
+            mark(tiles[size_t(i)], i == index, tiles[size_t(i)]->text().split(QLatin1Char('\n')));
+        }
+        const QString shown = tiles[size_t(index)]->text().section(QLatin1Char('\n'), 0, 0);
+        status->setText(T("Took %1 = %2").arg(c.name, shown));
+    }
+
+    App::Document* doc;
+    bool de;
+    QComboBox* choice;
+    QWidget* range;
+    QLineEdit *from, *to;
+    QLabel* status;
+    QGridLayout* grid;
+    std::vector<Choice> choices;
+    std::vector<QToolButton*> tiles;
+    int steps = 5;
+};
+}  // namespace
+
+void startVariants(App::Document* doc)
+{
+    Gui::Control().showDialog(new TaskVariants(doc));
 }
 
 /// B7: Gridfinity-Behälter aus einem Foto der Werkzeuge (DesignGridfinity): neues Design, Umrisse aller Teile, Taschen
@@ -7970,6 +8234,10 @@ void CreateDesignCommands()
     mgr.addCommand(new DesignCommand("Design_Parameters", "Change Parameters",
                                      "Parameters: named values to use in any dimension field", "Std_VarSet", "",
                                      showParameters));
+    mgr.addCommand(new DesignCommand("Design_Variants", "Variants",
+                                     "Variants: a parameter of a note in steps side by side, each with print time, "
+                                     "grams and the print check; click one to take it",
+                                     "Design_Variants", "", startVariants));
     mgr.addCommand(new NoteCommand);
     mgr.addCommand(new ScribbleCommand);
     {

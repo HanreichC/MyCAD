@@ -28,7 +28,8 @@ REGRESSIONS = [(46, 25, 1),  # 01.12.2026: Press Pull nach Schnitten, elementHin
                (69, 9, 2),   # 01.12.2026: Passung in der Sitzung rot, nach dem Laden angewendet (offsetFaces)
                (15, 25, 7),  # 02.12.2026: Hohlrad um einen Planeten, der Steg lief trotzdem um (Eingriff verrutscht)
                (22, 25, 7),  # 02.12.2026: Zahnstange unter einem Planeten, dito
-               (32, 25, 7)]  # 02.12.2026: Riemenscheiben als Eingriff geprüft (Prüfung falsch, nicht MyCAD)
+               (32, 25, 7),  # 02.12.2026: Riemenscheiben als Eingriff geprüft (Prüfung falsch, nicht MyCAD)
+               (7, 25, 11)]  # 03.12.2026: Konfiguration nach dem Laden ohne Einheit ("12.11 | 11.31 mm")
 
 
 def bodies(doc):
@@ -208,6 +209,67 @@ class Workflow:
                               + [(False, 8, 8 - off / 2)], replace=True)
         return "printer learns holes %+.2f" % off
 
+    def parameter(self):
+        """A5-Vorbereitung: ein Maß (Extrudieren, Drücken/Ziehen, Rundung) hängt an einem Parameter einer Notiz,
+        manchmal mit Konfiguration S | M"""
+        f = self.pick([o for o in self.doc.Objects if o.TypeId in ("Design::Extrude", "Design::PressPull", "Design::Fillet")
+                       and not o.ExpressionEngine])
+        if not f:
+            return None
+        prop = "Size" if f.TypeId == "Design::Fillet" else "Distance"
+        k = len([o for o in self.doc.Objects if o.TypeId == "Design::Note"]) + 1
+        v = getattr(f, prop).Value
+        if self.rng.random() < 0.3:
+            text = "C%d: S | M\nP%d = %.4g mm | %.4g mm" % (k, k, v, v * self.rng.uniform(0.5, 1.5))
+        else:
+            text = "P%d = %.4g mm" % (k, v)
+        n = self.doc.addObject("Design::Note", "Note")
+        n.Text = text
+        Design.syncNoteParameters(n)
+        f.setExpression(prop, "Parameters.P%d" % k)
+        self.doc.recompute()
+        return "parameter P%d on %s.%s: %r" % (k, f.Name, prop, text)
+
+    def snapshot(self):
+        """was die Galerie nicht ändern darf: Körper, Notizen, Formeln, was rot ist"""
+        pset = Design.parameterSet(self.doc, False)
+        # Volumen und Fläche: exakt; jede Hüllbox schwankt nach Neuberechnung (lose, oder je nach vorhandenem Netz)
+        shapes = {b.Name: (round(b.Shape.Volume, 3), round(b.Shape.Area, 3)) for b in bodies(self.doc)}
+        return (shapes, sorted(o.Text for o in self.doc.Objects if o.TypeId == "Design::Note"),
+                sorted(pset.ExpressionEngine) if pset else [], sorted(o.Name for o in self.doc.Objects if "Invalid" in o.State))
+
+    def variants(self):
+        """A5: Galerie über einen Parameter oder eine Konfiguration; danach steht alles wie vorher. Manchmal wird eine
+        Stufe übernommen, dann gilt ihr Wert"""
+        import DesignNotes as N
+        c = self.pick(N.gallery_choices(self.doc, de=False))
+        if not c:
+            return None
+        before = self.snapshot()
+        values = None
+        if c["kind"] == "parameter":
+            v = c["value"]
+            lo, hi = sorted((v * self.rng.uniform(0.2, 1.0), v * self.rng.uniform(1.0, 2.5))) if v else (-2.0, 2.0)
+            values = N.steps(v, lo, hi, self.rng.choice([4, 5, 6]))
+        out = N.gallery(self.doc, c["name"], values)
+        after = self.snapshot()
+        if before != after:
+            raise AssertionError("variants of %s changed the design: %s -> %s" % (c["name"], before, after))
+        for s in out:
+            if not all(math.isfinite(x) for x in (s["time"], s["grams"], s["mass"], s["overhang"], s["thin"], s["radius"])):
+                raise AssertionError("variants of %s: step %r" % (c["name"], s))
+            N.variant_lines(s, c["unit"], de=False)
+        if sum(s["current"] for s in out) > 1:
+            raise AssertionError("variants of %s: more than one current step" % c["name"])
+        if self.rng.random() < 0.3:
+            s = self.pick(out)
+            N.take(self.doc, c["name"], s["value"])
+            got = next(x for x in N.gallery_choices(self.doc, de=False) if x["name"] == c["name"])["value"]
+            if got != s["value"] if c["kind"] == "configuration" else abs(got - s["value"]) > 1e-5 * max(1, abs(s["value"])):  # take schreibt %.6g
+                raise AssertionError("took %r of %s, it is %r" % (s["value"], c["name"], got))
+            return "variants %s: %d steps, took %r" % (c["name"], len(out), s["value"])
+        return "variants %s: %d steps" % (c["name"], len(out))
+
     def gear(self):
         """F1: Rad aus dem Baukasten, eingerastet ans zuletzt gelegte oder irgendwohin"""
         import DesignGears as G
@@ -368,7 +430,9 @@ class Workflow:
     STEPS += [(gear_worm, 1)]
     TABLES[9] = list(STEPS)  # 02.12.2026: Schnecke und Rad (F3d)
     STEPS += [(gear_cycloid, 1)]
-    TABLES[10] = STEPS  # 02.12.2026: Zykloidgetriebe (F5)
+    TABLES[10] = list(STEPS)  # 02.12.2026: Zykloidgetriebe (F5)
+    STEPS += [(parameter, 2), (variants, 2)]
+    TABLES[11] = STEPS  # 03.12.2026: Parameter in der Notiz, Varianten-Galerie (A5)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))
@@ -426,6 +490,12 @@ def output_problems(doc):
             problems.append("stability: %r" % (s,))
     except Exception as e:
         problems.append("stability failed: %s: %s" % (type(e).__name__, e))
+    try:  # A5: was die Galerie zur Wahl stellt, geht als JSON ans Panel
+        import json
+        import DesignNotes
+        json.dumps(DesignNotes.gallery_choices(doc, de=False))
+    except Exception as e:
+        problems.append("variant choices failed: %s: %s" % (type(e).__name__, e))
     try:  # F1 Zahnräder: Räder im Eingriff mit Zahn in Lücke überlappen nie (solange niemand ihren Körper änderte)
         import json
         import DesignGears as G

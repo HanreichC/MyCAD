@@ -230,6 +230,8 @@ Worth knowing:
   parameter line.
 - **Does it tip over?** in Ctrl+K: stands or not, and how far it can lean, from the center of mass and what it
   stands on.
+- **Variants:** a parameter (or the sizes of a configuration) in 4–6 steps side by side, each a picture with print
+  time, grams, mass and the Print View check; click one to take it. Ctrl+K `Variants of Wall 1 to 3`.
 
   ![Note](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Note.gif)
 

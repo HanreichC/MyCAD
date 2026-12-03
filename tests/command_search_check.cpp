@@ -170,6 +170,19 @@ int main()
     assert(intent("Verschieben").kind == Intent::Kind::None);
     assert(intent("Quader 40 x 30 x 10").kind == Intent::Kind::Box);  // x als Mal-Zeichen bleibt beim Quader
 
+    // A5 Varianten-Galerie: Name gefaltet, von und bis; "Varianten Wand 2" ist keine Wand von 2 mm
+    i = intent("Varianten Wand 1 bis 3 mm");
+    assert(i.kind == Intent::Kind::Variants && i.name == "wand" && i.dims[0] == 1 && i.dims[1] == 3);
+    i = intent("variants of wall from 0,8 to 2.4");
+    assert(i.kind == Intent::Kind::Variants && i.name == "wall" && i.dims[0] == 0.8 && i.dims[1] == 2.4);
+    i = intent("Galerie Größe");
+    assert(i.kind == Intent::Kind::Variants && i.name == "groesse" && i.dims[0] == 0 && i.dims[1] == 0);
+    i = intent("Varianten Winkel -10 bis 10");
+    assert(i.kind == Intent::Kind::Variants && i.name == "winkel" && i.dims[0] == -10 && i.dims[1] == 10);
+    i = intent("Varianten");
+    assert(i.kind == Intent::Kind::Variants && i.name.empty());
+    assert(intent("variants it's").name.empty());  // nur a–z, 0–9, _ als Name (geht als Python-Text weiter)
+
     std::puts("command search ok");
     return 0;
 }

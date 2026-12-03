@@ -157,8 +157,10 @@ struct Intent
         TipOver,      ///< A3 "Kippt es?": steht das Design, um wie viel Grad lässt es sich neigen
         Gear,         ///< F8 "Zahnrad 20 Zähne Modul 1": count = Zähne, value = Modul (0: wie im Baukasten)
         GearRatio,    ///< F8 "Übersetzung 1:4": dims = Antrieb, Abtrieb (Drehzahl Abtrieb = dims[0] / dims[1])
-        Planetary     ///< F4 "Planetengetriebe 1:5": dims wie GearRatio (ohne Zahl 1 : 5)
+        Planetary,    ///< F4 "Planetengetriebe 1:5": dims wie GearRatio (ohne Zahl 1 : 5)
+        Variants      ///< A5 "Varianten Wand 1 bis 3": name gefaltet (leer: ohne Vorauswahl), dims[0..1] von, bis
     };
+    std::string name;     ///< A5: Parameter- oder Konfigurationsname, gefaltet, nur a–z, 0–9, _
     Kind kind = Kind::None;
     std::string size;     ///< ISO-Gewinde, z. B. "M3"; leer bei Durchmesser
     double diameter = 0;  ///< mm, wenn kein M-Maß
@@ -227,6 +229,49 @@ inline Intent gearIntent(const std::vector<std::string>& ws)
     else if (gear && !nums.empty() && nums[0] >= 6 && nums[0] <= 400 && nums[0] == std::floor(nums[0])) {
         out.kind = Intent::Kind::Gear;
         out.count = int(nums[0]);
+    }
+    return out;
+}
+
+/// A5 Varianten-Galerie per Satz (gefaltet): "Varianten Wand", "Varianten Wand 1 bis 3 mm", "variants of wall from 1
+/// to 3", "Galerie Größe". Das erste Wort, das keine Zahl und kein Füllwort ist, ist der Name; die ersten zwei Zahlen
+/// sind von und bis (in der Einheit des Parameters)
+inline Intent variantIntent(const std::vector<std::string>& ws)
+{
+    const auto stem = [](const std::string& w) {
+        return w.rfind("variant", 0) == 0 || w.rfind("galerie", 0) == 0 || w.rfind("galler", 0) == 0;
+    };
+    Intent out;
+    if (!std::ranges::any_of(ws, stem)) {
+        return out;
+    }
+    static const std::vector<std::string> filler {"von", "vom", "fuer", "der", "die", "das", "den", "dem", "des", "bis",
+        "zwischen", "und", "mit", "in", "zeig", "zeige", "stufen", "from", "to", "for", "of", "the", "between", "and",
+        "with", "show", "steps", "mm", "cm", "m", "grad", "deg", "a", "an"};
+    std::vector<double> nums;
+    for (const std::string& w : ws) {
+        if (stem(w) || std::ranges::find(filler, w) != filler.end()) {
+            continue;
+        }
+        std::string number = w;  // "~2" ist −2 (intent() schützt das Vorzeichen vor words())
+        if (!number.empty() && number[0] == '~') {
+            number[0] = '-';
+        }
+        char* stop = nullptr;
+        const double v = std::strtod(number.c_str(), &stop);
+        if (stop != number.c_str() && (*stop == 0 || std::string(stop) == "mm" || std::string(stop) == "cm")) {
+            nums.push_back(v);
+        }
+        else if (out.name.empty() && std::ranges::all_of(w, [](char c) {
+                     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+                 })) {
+            out.name = w;
+        }
+    }
+    out.kind = Intent::Kind::Variants;
+    if (nums.size() >= 2) {
+        out.dims[0] = nums[0];
+        out.dims[1] = nums[1];
     }
     return out;
 }
@@ -548,6 +593,9 @@ inline Intent intent(const std::string& query)
         && has({"haengt", "depend", "abhaeng", "benutzt", "verwendet", "use", "nutzt"})) {
         question.kind = Intent::Kind::DependsOn;
         return question;
+    }
+    if (const Intent variants = variantIntent(ws); variants.kind != Intent::Kind::None) {  // vor "Wand 2 mm"
+        return variants;
     }
     if (const Intent gear = gearIntent(ws); gear.kind != Intent::Kind::None) {
         return gear;

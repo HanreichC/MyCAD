@@ -4245,7 +4245,8 @@ void Design::refreshNoteValues(App::Document* doc)
 
 void Design::parameterChanged(App::DocumentObject* set, const char* name)
 {
-    if (syncingNotes || !set) {
+    // Beim Laden steht die Notiz schon richtig in der Datei; der Wert kommt vor seinem Ausdruck und hätte keine Einheit
+    if (syncingNotes || !set || set->getDocument()->testStatus(App::Document::Restoring)) {
         return;
     }
     App::Property* prop = set->getPropertyByName(name);

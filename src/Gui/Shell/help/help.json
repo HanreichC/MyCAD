@@ -7395,6 +7395,78 @@
    }
   },
   {
+   "id": "Design_Variants",
+   "group": "utilities",
+   "icon": "Design_Variants",
+   "commands": [],
+   "title": {
+    "en": "Variants",
+    "de": "Varianten"
+   },
+   "keywords": {
+    "en": [
+     "variants",
+     "gallery",
+     "compare",
+     "what if",
+     "steps",
+     "try values",
+     "configuration",
+     "side by side"
+    ],
+    "de": [
+     "Varianten",
+     "Galerie",
+     "vergleichen",
+     "was wäre wenn",
+     "Stufen",
+     "Werte ausprobieren",
+     "Konfiguration",
+     "nebeneinander"
+    ]
+   },
+   "summary": {
+    "en": "Shows a parameter in steps side by side: 1.2, 1.6, 2.0 mm wall, each as a picture with print time, grams, mass and the Print View check in words. Click the one you like and the parameter takes its value. Configurations (Size: S | M | L) show each column.",
+    "de": "Zeigt einen Parameter in Stufen nebeneinander: 1,2, 1,6, 2,0 mm Wand, jede als Bild mit Druckzeit, Gramm, Masse und der Prüfung der Druckansicht in Worten. Klick auf die, die dir gefällt, und der Parameter übernimmt ihren Wert. Konfigurationen (Größe: S | M | L) zeigen jede Spalte."
+   },
+   "steps": {
+    "en": [
+     "Give the design a parameter, for example the line Wall = 2 mm in a note, and use Wall in a dimension.",
+     "In the toolbar at the top, click UTILITIES ▾ and choose Variants.",
+     "Pick the parameter. From and To start at half and one and a half times its value; change them if you like and choose 4, 5 or 6 steps.",
+     "Click Show Variants. MyCAD computes each step, takes a picture and puts everything back as it was.",
+     "Click a picture to take that step. The note line follows; Ctrl+Z takes it back."
+    ],
+    "de": [
+     "Gib dem Design einen Parameter, zum Beispiel die Zeile Wand = 2 mm in einer Notiz, und nimm Wand in einem Maß.",
+     "Klicke in der Werkzeugleiste oben auf WERKZEUGE ▾ und wähle Varianten.",
+     "Wähl den Parameter. Von und Bis stehen zuerst beim halben und anderthalbfachen Wert; ändere sie, wenn du willst, und wähle 4, 5 oder 6 Stufen.",
+     "Klicke auf Varianten zeigen. MyCAD rechnet jede Stufe, macht ein Bild und stellt danach alles wieder her, wie es war.",
+     "Klick auf ein Bild übernimmt diese Stufe. Die Zeile in der Notiz folgt; Strg+Z nimmt es zurück."
+    ]
+   },
+   "see": [
+    "Design_Parameters",
+    "note_rules",
+    "print_estimate",
+    "Design_PrintView"
+   ],
+   "tips": {
+    "en": [
+     "All pictures share one scale: a smaller step looks smaller. The dot in the corner is the Print View check: green needs no supports, yellow has thin walls, red overhangs or does not compute. The words below say the same.",
+     "The frame marks the step that applies now. Hover a picture for its outer size.",
+     "Faster from Ctrl+K: Variants of Wall 1 to 3 mm, or Varianten Wand 1 bis 3. The numbers are in the parameter's unit.",
+     "A parameter that holds a formula (Width = Wall * 20) gets a plain number when you take a step."
+    ],
+    "de": [
+     "Alle Bilder haben denselben Maßstab: Eine kleinere Stufe sieht kleiner aus. Der Punkt in der Ecke ist die Prüfung der Druckansicht: grün braucht keine Stützen, gelb hat dünne Wände, rot hängt über oder rechnet nicht. Die Worte darunter sagen dasselbe.",
+     "Der Rahmen zeigt die Stufe, die gerade gilt. Fährst du über ein Bild, steht dort sein Außenmaß.",
+     "Schneller aus Strg+K: Varianten Wand 1 bis 3, oder Variants of Wall 1 to 3 mm. Die Zahlen sind in der Einheit des Parameters.",
+     "Ein Parameter mit Formel (Breite = Wand * 20) bekommt eine einfache Zahl, wenn du eine Stufe übernimmst."
+    ]
+   }
+  },
+  {
    "id": "Design_Note",
    "group": "utilities",
    "icon": "Design_Note",

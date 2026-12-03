@@ -49,6 +49,17 @@ def click(w):
     QtTest.QTest.mouseClick(view().viewport(), QtCore.Qt.LeftButton, QtCore.Qt.NoModifier, p)
 
 
+def press(w):
+    """wie ein Mensch: ist das Panel länger als das Fenster, erst dorthin scrollen, dann klicken"""
+    p = w.parentWidget()
+    while p is not None and not isinstance(p, QtWidgets.QScrollArea):
+        p = p.parentWidget()
+    if p is not None:
+        p.ensureWidgetVisible(w)
+        QtWidgets.QApplication.processEvents()
+    click(w)
+
+
 # --- Aufnahme als GIF (Erklär-Clips der Hilfe, tools/help_images.py) ------------------------------------------------
 _rec = {}
 

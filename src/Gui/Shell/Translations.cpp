@@ -921,6 +921,31 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
          "Ein Bolzenring braucht mindestens 4 Bolzen, die sich nicht berühren, einen Bolzenkreis, eine Dicke und einen Kranz"},
         {"The eccentricity is too large for these pins", "Die Exzentrizität ist für diese Bolzen zu groß"},
         {"A cycloidal drive runs from 1:6 to 1:40", "Ein Zykloidgetriebe geht von 1:6 bis 1:40"},
+        // A5 Varianten-Galerie
+        {"Variants: a parameter of a note in steps side by side, each with print time, grams and the print check; "
+         "click one to take it",
+         "Varianten: ein Parameter der Notiz in Stufen nebeneinander, je mit Druckzeit, Gramm und Druckprüfung; ein Klick "
+         "übernimmt die Stufe"},
+        {"Pick a parameter or a configuration from a note. MyCAD computes it in steps and shows each one; click a picture "
+         "to take that step.",
+         "Wähle einen Parameter oder eine Konfiguration aus einer Notiz. MyCAD rechnet ihn in Stufen durch und zeigt jede; "
+         "ein Klick auf ein Bild übernimmt diese Stufe."},
+        {"Parameter", "Parameter"},
+        {"From", "Von"},
+        {"To", "Bis"},
+        {"Steps", "Stufen"},
+        {"Show Variants", "Varianten zeigen"},
+        {"No parameters yet. Write one in a note, e.g. “Wall = 2 mm”, and use its name in a dimension.",
+         "Noch keine Parameter. Schreib einen in eine Notiz, z. B. „Wand = 2 mm“, und nimm seinen Namen in einem Maß."},
+        {"Write two numbers for From and To, e.g. 1 and 3.", "Trag bei Von und Bis zwei Zahlen ein, z. B. 1 und 3."},
+        {"The variants could not be computed. Check the parameter in the note.",
+         "Die Varianten ließen sich nicht rechnen. Prüf den Parameter in der Notiz."},
+        {"Click a picture to take that step.", "Ein Klick auf ein Bild übernimmt diese Stufe."},
+        {"current", "aktuell"},
+        {"Took %1 = %2", "Übernommen: %1 = %2"},
+        {"Show variants of a parameter", "Varianten eines Parameters zeigen"},
+        {"Variants of %1 from %2 to %3", "Varianten: %1 von %2 bis %3"},
+        {"Variants of %1", "Varianten: %1"},
         {"Worm and wheel for the ratio below (or 1:20); a single-start worm locks itself",
          "Schnecke und Rad für die Übersetzung unten (oder 1:20); eine eingängige Schnecke ist selbsthemmend"},
         {"A worm needs a module, 1 to 6 starts, a length of at least one pitch and a pressure angle under 45°",

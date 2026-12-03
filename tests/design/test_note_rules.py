@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Die Notiz rechnet rückwärts: Regeln (B10) mit Hinweis dahinter, Ziele (A4) ändern den Parameter, bis die Größe
-stimmt, Kippt es? (A3) aus Schwerpunkt und Standfläche"""
+stimmt, Kippt es? (A3) aus Schwerpunkt und Standfläche, Varianten-Galerie (A5)"""
 from design import *
+import DesignCost
 import DesignNotes as N
 
 
@@ -164,6 +165,106 @@ class Goals(DesignTest):
         self.assertIn("⚠ no parameter Nope in a note", lines[1])
         self.assertIn("⚠ not reachable, closest:", lines[2])
         self.assertNoErrors()
+
+
+class Variants(DesignTest):
+    """A5 Varianten-Galerie: Stufen durchrechnen, danach steht alles wie vorher; eine Stufe übernehmen"""
+
+    def tall(self, text="Tall = 10 mm"):
+        n = note(self.doc, text)
+        f, b = extrude(self.doc, sketch(self.doc, rect(0, 0, 20, 20)), 10)
+        f.setExpression("Distance", "Parameters.Tall")
+        self.doc.recompute()
+        return n, f, b
+
+    def test_steps(self):
+        self.assertEqual(N.steps(10), [5, 7.5, 10, 12.5, 15])
+        self.assertEqual(N.steps(0), [-2, -1, 0, 1, 2])
+        self.assertEqual(N.steps(4, whole=True), [2, 3, 4, 5, 6])
+        self.assertEqual(N.steps(3, whole=True), [2, 3, 4])  # 1,5 … 4,5 gerundet, ohne doppelte
+        self.assertEqual(N.steps(0, 1, 3, count=4), [1, 1 + 2 / 3, 1 + 4 / 3, 3])
+
+    def test_parameter_in_steps_and_everything_back(self):
+        n, f, b = self.tall()
+        text = n.Text
+        out = N.gallery(self.doc, "Tall")
+        self.assertEqual([v["value"] for v in out], [5, 7.5, 10, 12.5, 15])
+        self.assertEqual([v["current"] for v in out], [False, False, True, False, False])
+        for v in out:
+            self.assertTrue(v["ok"])
+            self.assertAlmostEqual(v["size"][2], v["value"], places=6)
+            self.assertEqual(v["light"], "green")  # steht auf dem Bett, nichts hängt über
+        self.assertLess(out[0]["grams"], out[-1]["grams"])
+        self.assertLess(out[0]["time"], out[-1]["time"])
+        self.assertLess(out[0]["radius"], out[-1]["radius"])
+        self.assertEqual(n.Text, text)
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 10, places=6)
+        self.assertEqual(N.variant_lines(out[0], "mm", de=False)[:2], ["5 mm", "≈ %s · %s" % (
+            DesignCost.format_time(out[0]["time"]), DesignCost.format_grams(out[0]["grams"]))])
+        self.assertNoErrors()
+
+    def test_take_a_step(self):
+        n, f, b = self.tall()
+        N.take(self.doc, "Tall", 12.5)
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 12.5, places=6)
+        self.assertTrue(n.Text.startswith("Tall = 12.5 mm"), n.Text)
+
+    def test_a_step_that_does_not_compute(self):
+        n, f, b = self.tall()
+        out = N.gallery(self.doc, "Tall", [0, 10])
+        self.assertFalse(out[0]["ok"])
+        self.assertEqual(out[0]["light"], "red")
+        self.assertEqual(N.variant_lines(out[0], "mm", de=True), ["0 mm", "rechnet so nicht"])
+        self.assertTrue(out[1]["ok"])
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 10, places=6)
+        self.assertNoErrors()
+
+    def test_configuration_columns(self):
+        n = note(self.doc, "Größe: S | M | L\nBreite = 20 mm | 30 mm | 40 mm")
+        f, b = extrude(self.doc, sketch(self.doc, rect(0, 0, 20, 20)), 10)
+        f.setExpression("Distance", "Parameters.Breite")
+        self.doc.recompute()
+        text = n.Text
+        self.assertEqual([(c["name"], c["kind"], c["options"], c["value"]) for c in N.gallery_choices(self.doc, de=False)
+                          if c["kind"] == "configuration"], [("Größe", "configuration", ["S", "M", "L"], "S")])
+        out = N.gallery(self.doc, "Größe")
+        self.assertEqual([(v["value"], v["current"]) for v in out], [("S", True), ("M", False), ("L", False)])
+        self.assertEqual([round(v["size"][2], 6) for v in out], [20, 30, 40])
+        self.assertEqual(n.Text, text)  # keine Auswahlzeile übrig
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 20, places=6)
+        N.take(self.doc, "Größe", "L")
+        self.assertIn("Größe = L", n.Text)
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 40, places=6)
+        self.assertEqual(N.find_choice(self.doc, "groesse"), "Größe")
+        self.assertEqual(N.find_choice(self.doc, "brei"), "Breite")
+        self.assertIsNone(N.find_choice(self.doc, "nope"))
+        self.assertNoErrors()
+
+    def test_parameter_without_note_keeps_no_formula(self):
+        pset = Design.parameterSet(self.doc, True)
+        pset.addProperty("App::PropertyQuantity", "Depth", "Parameters", "Depth")
+        pset.setExpression("Depth", "8 mm")  # wie das Parameter-Fenster, dann ohne Formel: nur der Wert bleibt
+        self.doc.recompute()
+        pset.setExpression("Depth", None)
+        f, b = extrude(self.doc, sketch(self.doc, rect(0, 0, 20, 20)), 10)
+        f.setExpression("Distance", "Parameters.Depth")
+        self.doc.recompute()
+        out = N.gallery(self.doc, "Depth", [4, 12])
+        self.assertEqual([round(v["size"][2], 6) for v in out], [4, 12])
+        self.assertEqual([e for p, e in pset.ExpressionEngine if p.strip(".") == "Depth"], [])
+        self.assertAlmostEqual(pset.Depth.Value, 8)
+        self.assertAlmostEqual(b.Shape.BoundBox.ZLength, 8, places=6)
+        with self.assertRaises(ValueError):
+            N.gallery(self.doc, "Nope")
+
+    def test_words_under_the_picture(self):
+        base = {"value": 2.5, "ok": True, "time": 600, "grams": 12.0, "mass": 0.0, "overhang": 0.0, "thin": 0.0}
+        self.assertEqual(N.variant_lines(dict(base, light="green"), "mm", de=True),
+                         ["2,5 mm", "≈ 10 min · 12 g", "Ohne Stützen"])
+        self.assertEqual(N.variant_lines(dict(base, light="red", overhang=123.4, mass=15.0), "mm", de=False),
+                         ["2.5 mm", "≈ 10 min · 12 g", "Mass 15 g", "Overhang 123 mm²"])
+        self.assertEqual(N.variant_lines(dict(base, value="M", light="yellow", thin=4.3), de=True)[-1],
+                         "Dünn: 4,3 mm²")
 
 
 if __name__ == "__main__":

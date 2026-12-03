@@ -21,17 +21,6 @@ def chip(z):
     return [b for b in visible(QtWidgets.QToolButton) if b.objectName() == "Gear%d" % z][0]
 
 
-def press(w):
-    """wie ein Mensch: ist das Panel länger als das Fenster, erst dorthin scrollen, dann klicken"""
-    p = w.parentWidget()
-    while p is not None and not isinstance(p, QtWidgets.QScrollArea):
-        p = p.parentWidget()
-    if p is not None:
-        p.ensureWidgetVisible(w)
-        QtWidgets.QApplication.processEvents()
-    click(w)
-
-
 def status():
     return [w for w in visible(QtWidgets.QLabel) if w.objectName() == "GearStatus"][0].text()
 

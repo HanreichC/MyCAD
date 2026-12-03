@@ -180,3 +180,12 @@ class Configurations(DesignTest):
         self.choose(n, "L")
         doc = save_and_reload(self.doc)
         self.assertAlmostEqual(Design.parameterSet(doc, False).Breite.Value, 40)
+
+    def test_reload_keeps_the_unit_of_the_active_column(self):
+        # Fuzz-Fund: beim Laden kam der Wert vor seinem Ausdruck, die Notiz wurde zu "P1 = 12.11 | 11.31 mm"
+        n = note(self.doc, "C1: S | M\nP1 = 12.11 mm | 11.31 mm")
+        f, b = extrude(self.doc, sketch(self.doc, rect(0, 0, 10, 10)), 1)
+        f.setExpression("Distance", "Parameters.P1")
+        self.doc.recompute()
+        doc = save_and_reload(self.doc)
+        self.assertEqual(doc.getObject("Note").Text, "C1: S | M\nP1 = 12.11 mm | 11.31 mm")

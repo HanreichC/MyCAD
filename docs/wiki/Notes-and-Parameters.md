@@ -58,6 +58,25 @@ Wall = 2 mm
 - Changing the size on the model changes only the value of the chosen configuration in the note.
 - ⚠ marks a line with the wrong number of values, or a choice that isn't in the list.
 
+## Variants: try values side by side
+
+UTILITIES → **Variants** (next to Change Parameters) shows one parameter in steps, each as a picture with its print
+time, grams, mass and the Print View check in words:
+
+1. Pick the parameter (or a configuration). From and To start at half and one and a half times its value; choose 4,
+   5 or 6 steps.
+2. **Show Variants** computes each step, takes a picture and then puts everything back as it was.
+3. Click a picture to take that step: the parameter (and its line in the note) gets the value. Ctrl+Z takes it back.
+
+- All pictures share one scale, so a smaller step looks smaller. The frame marks the step that applies now; hover a
+  picture for its outer size.
+- The dot in the corner is the Print View check: green needs no supports, yellow has thin walls, red overhangs or does
+  not compute. The words under the picture say the same (*No supports*, *Thin: 4 mm²*, *Overhang 120 mm²*).
+- A configuration shows each of its columns (S, M, L); taking one writes `Size = M` into the note.
+- From Ctrl+K: `Variants of Wall 1 to 3` or `Varianten Wand 1 bis 3` opens the gallery with that range and computes it
+  right away. The numbers are in the parameter's unit.
+- A parameter that holds a formula gets a plain number when you take a step.
+
 ## Change Parameters
 
 The classic way (UTILITIES → **Change Parameters**): a table with name, expression and value. **Add** creates a new

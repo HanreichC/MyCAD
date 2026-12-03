@@ -1157,7 +1157,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
         {QStringLiteral("PRINT"),
          {"Design_PrintView", "Design_PrintSuggest", "Design_PrintDown", "Design_PrintSplit", "Design_Fit", "Design_PrinterTest", "Design_MeasurePrint", "Design_Export", "Design_Print"}},
         {QStringLiteral("UTILITIES"),
-         {"MyCAD_Search", "Design_Parameters", "Design_PartsList", "Design_Appearance", "Design_Scribble", "Design_RedPen", "Design_Note"}},
+         {"MyCAD_Search", "Design_Parameters", "Design_Variants", "Design_PartsList", "Design_Appearance", "Design_Scribble", "Design_RedPen", "Design_Note"}},
     };
     static const std::vector<const char*> none;
     auto it = all.find(key);
@@ -4509,6 +4509,8 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
                                   "hole table", "blueprint", "techdraw", "datenblatt", "bemassung"}},
         {"Design_Import", {"einfuegen", "step", "dxf", "svg", "insert"}},
         {"Design_Note", {"notiz", "post-it", "rechnen", "taschenrechner", "calculator"}},
+        {"Design_Variants", {"varianten", "variante", "galerie", "vergleichen", "stufen", "ausprobieren", "was waere wenn",
+                             "variants", "gallery", "compare", "steps", "what if", "konfiguration", "configuration"}},
         {"Design_Scribble", {"stift", "pen", "idee", "zeichnen", "skizzieren", "handschrift"}},
         {"Design_Joint", {"gelenk", "verbindung", "baugruppe", "assembly"}},
         {"Design_NewComponent", {"komponente", "teil", "part", "baugruppe"}},
@@ -4761,6 +4763,31 @@ void refreshSearch()
                                 text = QString::fromUtf8(e.what());
                             }
                             shellHint(T("Does it tip over?"), text);
+                        },
+                        1000});
+    }
+    // A5 "Varianten Wand 1 bis 3": Galerie öffnen, Parameter vorgewählt und gleich gerechnet (DesignNotes.request)
+    if (const auto v = CommandSearch::intent(query); v.kind == CommandSearch::Intent::Kind::Variants) {
+        const QLocale loc;
+        const QString name = QString::fromStdString(v.name);
+        const QString text = name.isEmpty() ? T("Show variants of a parameter")
+                             : v.dims[0] != v.dims[1]
+                                 ? T("Variants of %1 from %2 to %3").arg(name, loc.toString(v.dims[0]), loc.toString(v.dims[1]))
+                                 : T("Variants of %1").arg(name);
+        hits.push_back({"intent", text, T("Enter"), commandIcon(QStringLiteral("Design_Variants"), QIcon()),
+                        [v] {
+                            if (!App::GetApplication().getActiveDocument()) {
+                                return;
+                            }
+                            if (!v.name.empty()) {  // Name nur aus a–z, 0–9, _ (variantIntent)
+                                std::ostringstream code;
+                                code.precision(17);
+                                code << "import DesignNotes\nDesignNotes.request = ('" << v.name << "', " << v.dims[0]
+                                     << ", " << v.dims[1] << ")";
+                                Base::PyGILStateLocker lock;
+                                Base::Interpreter().runString(code.str().c_str());
+                            }
+                            Gui::Application::Instance->commandManager().runCommandByName("Design_Variants");
                         },
                         1000});
     }
@@ -6510,7 +6537,7 @@ void Gui::Shell::install()
                  "#CONSTRUCT", "Design_OffsetPlane|Design_AnglePlane|Design_Midplane|Design_Plane|Design_Axis|Design_Point",
                  "#ASSEMBLE", "Design_NewComponent", "Design_Joint",
                  "#INSPECT", "Design_Measure", "Design_Section", "Design_PrintView", "Std_ViewFitAll",
-                 "#UTILITIES", "MyCAD_Search", "Design_Parameters", "Design_Appearance", "Design_Scribble|Design_RedPen", "Design_Note"});
+                 "#UTILITIES", "MyCAD_Search", "Design_Parameters|Design_Variants", "Design_Appearance", "Design_Scribble|Design_RedPen", "Design_Note"});
     state.sketchBar =
         toolbar({"#CREATE", "Sketcher_CreateLine", "Sketcher_CreatePolyline", "Sketcher_CompCreateRectangles",
                  "Sketcher_CompCreateConic", "Sketcher_CompCreateArc", "Sketcher_CompSlot",
