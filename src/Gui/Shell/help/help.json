@@ -7050,7 +7050,8 @@
     ]
    },
    "see": [
-    "Design_Section"
+    "Design_Section",
+    "Design_Compare"
    ],
    "tips": {
     "en": [
@@ -7069,6 +7070,70 @@
      }
     }
    ]
+  },
+  {
+   "id": "Design_Compare",
+   "group": "inspect",
+   "icon": "Design_Compare",
+   "commands": [],
+   "title": {
+    "en": "Size Comparison",
+    "de": "Größenvergleich"
+   },
+   "keywords": {
+    "en": [
+     "size comparison",
+     "scale",
+     "how big",
+     "hand",
+     "battery",
+     "phone",
+     "coin",
+     "credit card",
+     "ruler"
+    ],
+    "de": [
+     "Größenvergleich",
+     "Maßstab",
+     "wie groß",
+     "Hand",
+     "Batterie",
+     "Handy",
+     "Münze",
+     "Kreditkarte",
+     "Zollstock"
+    ]
+   },
+   "summary": {
+    "en": "Puts familiar things next to the model at real size, so you see at a glance how big it will be: a hand, an AA battery, a phone, a 1 euro coin, a credit card, a folding rule.",
+    "de": "Stellt bekannte Dinge in echter Größe neben das Modell, damit du auf einen Blick siehst, wie groß es wird: eine Hand, eine AA-Batterie, ein Handy, eine 1-€-Münze, eine Kreditkarte, einen Zollstock."
+   },
+   "steps": {
+    "en": [
+     "In the toolbar at the top, click INSPECT ▾ and choose Size Comparison.",
+     "Tick the things you want to see. They stand in a row to the right of the model, on its underside, and the view zooms so everything fits.",
+     "Untick a thing to take it away. Close the panel and they are all gone."
+    ],
+    "de": [
+     "Klicke in der Werkzeugleiste oben auf PRÜFEN ▾ und wähle Größenvergleich.",
+     "Hak die Dinge an, die du sehen willst. Sie stehen in einer Reihe rechts neben dem Modell, auf seiner Unterseite, und die Ansicht zoomt so, dass alles hineinpasst.",
+     "Nimm den Haken weg, um ein Ding wegzunehmen. Schließ das Panel, und alle sind wieder weg."
+    ]
+   },
+   "see": [
+    "Design_Measure",
+    "Std_ViewFitAll"
+   ],
+   "tips": {
+    "en": [
+     "They are only in the view: not in the design, not in an export, not in the parts list. You can click through them onto the model.",
+     "Real sizes: the hand is 19 cm from wrist to fingertip, the battery 50.5 × 14.5 mm, the phone 147 × 71.5 mm, the coin 23.25 mm, the card 85.6 × 54 mm, the folding rule 20 cm with a mark every centimetre."
+    ],
+    "de": [
+     "Sie sind nur in der Ansicht: nicht im Design, nicht im Export, nicht in der Stückliste. Du kannst durch sie hindurch aufs Modell klicken.",
+     "Echte Maße: die Hand 19 cm vom Handgelenk bis zur Fingerspitze, die Batterie 50,5 × 14,5 mm, das Handy 147 × 71,5 mm, die Münze 23,25 mm, die Karte 85,6 × 54 mm, der Zollstock 20 cm mit einem Strich je Zentimeter."
+    ]
+   }
   },
   {
    "id": "Design_Section",

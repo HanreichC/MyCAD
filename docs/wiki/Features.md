@@ -88,7 +88,7 @@ Combine · Split Body · Move · Align · Scale
 
 **Construct:** Offset Plane · Plane at Angle · Midplane · Plane · Axis · Point
 
-**Inspect:** Measure · Section Analysis · **Check References**
+**Inspect:** Measure · **Size Comparison** · Section Analysis · **Check References**
 
 **Print:** **Print View** · Suggest Orientation · Choose Bottom Face · Split for Printing · Fit · **Printer Test** ·
 Export · Print
@@ -331,6 +331,8 @@ Worth knowing:
 
   ![Measure](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Measure.gif)
 
+- **Size Comparison** (next to Measure): a hand, an AA battery, a phone, a 1 euro coin, a credit card or a folding
+  rule at real size next to the model, only in the view (not exported, not in the parts list).
 - **Appearance** sets the matching **physical material** (density) too; your own choice stays.
 - **Section Analysis**, **Print View**.
 

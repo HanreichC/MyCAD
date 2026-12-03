@@ -7937,6 +7937,65 @@ void startVariants(App::Document* doc)
     Gui::Control().showDialog(new TaskVariants(doc));
 }
 
+namespace
+{
+/// C14 Größenvergleich: Hand, AA-Batterie, Handy, 1-€-Münze, Kreditkarte, Zollstock halbtransparent neben das Modell
+/// (DesignCompare, nur in der Ansicht: nicht im Export, nicht in der Stückliste). Sie stehen, solange das Panel offen
+/// ist; Schließen räumt sie weg, so bleibt nichts an einer alten Stelle stehen
+class TaskCompare: public Gui::TaskView::TaskDialog
+{
+public:
+    explicit TaskCompare(App::Document* doc)
+        : doc(doc)
+    {
+        auto w = new QWidget;
+        w->setWindowTitle(T("Size Comparison"));
+        w->setObjectName(QStringLiteral("Compare"));
+        auto lay = new QVBoxLayout(w);
+        auto hint = new QLabel(T("Put familiar things next to the model, at real size. They are only in the view: not "
+                                 "exported, not in the parts list."));
+        hint->setWordWrap(true);
+        lay->addWidget(hint);
+        auto chips = new QGridLayout;
+        chips->setSpacing(6);
+        const QJsonArray kinds = QJsonDocument::fromJson(QByteArray::fromStdString(designCall(
+            doc, "import DesignCompare as C\n_r = json.dumps([(k, C.name(k)) for k in C.KINDS])"))).array();
+        int n = 0;
+        for (const auto& item : kinds) {
+            const QString kind = item.toArray()[0].toString();
+            auto chip = new QCheckBox(item.toArray()[1].toString());  // Mehrfachauswahl: Checkbox (MyStyle 9.3)
+            chip->setObjectName(QStringLiteral("Compare_") + kind);
+            QObject::connect(chip, &QCheckBox::toggled, w, [this, kind](bool) {
+                designCall(this->doc, "import DesignCompare as C\nC.toggle(_d, " + pyString(kind) + ")");
+            });
+            chips->addWidget(chip, n / 2, n % 2);
+            ++n;
+        }
+        lay->addLayout(chips);
+        addTaskBox(w, false);
+    }
+    ~TaskCompare() override
+    {
+        if (App::GetApplication().getDocument(name.c_str())) {  // weg damit; das Dokument kann schon zu sein
+            designCall(doc, "import DesignCompare as C\nC.show(_d, [])");
+        }
+    }
+    QDialogButtonBox::StandardButtons getStandardButtons() const override
+    {
+        return QDialogButtonBox::Close;
+    }
+
+private:
+    App::Document* doc;
+    std::string name {doc->getName()};
+};
+}  // namespace
+
+void startCompare(App::Document* doc)
+{
+    Gui::Control().showDialog(new TaskCompare(doc));
+}
+
 /// B7: Gridfinity-Behälter aus einem Foto der Werkzeuge (DesignGridfinity): neues Design, Umrisse aller Teile, Taschen
 /// mit Spiel und Griffmulde, Maße in einer Notiz. Ohne Foto (Abbrechen im Dateidialog) passiert nichts
 class GridfinityCommand: public DesignCommand
@@ -8238,6 +8297,10 @@ void CreateDesignCommands()
                                      "Variants: a parameter of a note in steps side by side, each with print time, "
                                      "grams and the print check; click one to take it",
                                      "Design_Variants", "", startVariants));
+    mgr.addCommand(new DesignCommand("Design_Compare", "Size Comparison",
+                                     "Size comparison: a hand, a battery, a phone, a coin, a credit card or a folding rule "
+                                     "next to the model at real size, only in the view",
+                                     "Design_Compare", "", startCompare));
     mgr.addCommand(new NoteCommand);
     mgr.addCommand(new ScribbleCommand);
     {

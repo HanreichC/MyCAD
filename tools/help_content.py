@@ -1629,7 +1629,23 @@ A("Design_Measure", "inspect", "Design_Measure", ("Measure", "Messen"),
    ("Close the panel with Close at the top of the panel or Esc.", "Schließe das Panel oben mit Schließen oder mit Esc.")],
   tips=[("Without the tool: select two faces, edges or points (Ctrl+click) and a small card below them shows their distance, or their angle if they touch. A cylinder or circle alone shows its diameter. Click the value to make it a parameter: type a name, Enter.",
          "Ohne Werkzeug: Wähle zwei Flächen, Kanten oder Punkte (Strg+Klick), dann zeigt eine kleine Karte darunter ihren Abstand, oder ihren Winkel, wenn sie sich berühren. Ein Zylinder oder Kreis allein zeigt seinen Durchmesser. Klicke auf den Wert, um daraus einen Parameter zu machen: Namen tippen, Enter.")],
-  see=["Design_Section"])
+  see=["Design_Section", "Design_Compare"])
+
+A("Design_Compare", "inspect", "Design_Compare", ("Size Comparison", "Größenvergleich"),
+  (["size comparison", "scale", "how big", "hand", "battery", "phone", "coin", "credit card", "ruler"],
+   ["Größenvergleich", "Maßstab", "wie groß", "Hand", "Batterie", "Handy", "Münze", "Kreditkarte", "Zollstock"]),
+  ("Puts familiar things next to the model at real size, so you see at a glance how big it will be: a hand, an AA battery, a phone, a 1 euro coin, a credit card, a folding rule.",
+   "Stellt bekannte Dinge in echter Größe neben das Modell, damit du auf einen Blick siehst, wie groß es wird: eine Hand, eine AA-Batterie, ein Handy, eine 1-€-Münze, eine Kreditkarte, einen Zollstock."),
+  [tool("INSPECT", ("Measure", "Messen"), ("Size Comparison", "Größenvergleich")),
+   ("Tick the things you want to see. They stand in a row to the right of the model, on its underside, and the view zooms so everything fits.",
+    "Hak die Dinge an, die du sehen willst. Sie stehen in einer Reihe rechts neben dem Modell, auf seiner Unterseite, und die Ansicht zoomt so, dass alles hineinpasst."),
+   ("Untick a thing to take it away. Close the panel and they are all gone.",
+    "Nimm den Haken weg, um ein Ding wegzunehmen. Schließ das Panel, und alle sind wieder weg.")],
+  tips=[("They are only in the view: not in the design, not in an export, not in the parts list. You can click through them onto the model.",
+         "Sie sind nur in der Ansicht: nicht im Design, nicht im Export, nicht in der Stückliste. Du kannst durch sie hindurch aufs Modell klicken."),
+        ("Real sizes: the hand is 19 cm from wrist to fingertip, the battery 50.5 × 14.5 mm, the phone 147 × 71.5 mm, the coin 23.25 mm, the card 85.6 × 54 mm, the folding rule 20 cm with a mark every centimetre.",
+         "Echte Maße: die Hand 19 cm vom Handgelenk bis zur Fingerspitze, die Batterie 50,5 × 14,5 mm, das Handy 147 × 71,5 mm, die Münze 23,25 mm, die Karte 85,6 × 54 mm, der Zollstock 20 cm mit einem Strich je Zentimeter.")],
+  see=["Design_Measure", "Std_ViewFitAll"])
 
 A("Design_Section", "inspect", "Design_Section", ("Section Analysis", "Schnittanalyse"),
   (["section", "cut view", "inside", "cross section", "look inside"], ["Schnitt", "Schnittansicht", "innen", "Querschnitt", "hineinschauen"]),

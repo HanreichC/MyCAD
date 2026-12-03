@@ -946,6 +946,16 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
         {"Show variants of a parameter", "Varianten eines Parameters zeigen"},
         {"Variants of %1 from %2 to %3", "Varianten: %1 von %2 bis %3"},
         {"Variants of %1", "Varianten: %1"},
+        // C14 Größenvergleich
+        {"Size Comparison", "Größenvergleich"},
+        {"Size comparison: a hand, a battery, a phone, a coin, a credit card or a folding rule next to the model at real "
+         "size, only in the view",
+         "Größenvergleich: eine Hand, eine Batterie, ein Handy, eine Münze, eine Kreditkarte oder ein Zollstock in echter "
+         "Größe neben dem Modell, nur in der Ansicht"},
+        {"Put familiar things next to the model, at real size. They are only in the view: not exported, not in the parts "
+         "list.",
+         "Stell bekannte Dinge in echter Größe neben das Modell. Sie sind nur in der Ansicht: nicht im Export, nicht in "
+         "der Stückliste."},
         {"Worm and wheel for the ratio below (or 1:20); a single-start worm locks itself",
          "Schnecke und Rad für die Übersetzung unten (oder 1:20); eine eingängige Schnecke ist selbsthemmend"},
         {"A worm needs a module, 1 to 6 starts, a length of at least one pitch and a pressure angle under 45°",

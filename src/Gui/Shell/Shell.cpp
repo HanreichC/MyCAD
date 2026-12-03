@@ -1152,7 +1152,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
         {QStringLiteral("CONSTRUCT"),
          {"Design_OffsetPlane", "Design_AnglePlane", "Design_Midplane", "Design_Plane", "Design_Axis", "Design_Point"}},
         {QStringLiteral("ASSEMBLE"), {"Design_NewComponent", "Design_Joint"}},
-        {QStringLiteral("INSPECT"), {"Design_Measure", "Design_Section", "Design_CheckReferences", "Std_ViewFitAll"}},
+        {QStringLiteral("INSPECT"), {"Design_Measure", "Design_Compare", "Design_Section", "Design_CheckReferences", "Std_ViewFitAll"}},
         // alles für den Druck an einer Stelle (heute verteilt auf Prüfen, Datei und Strg+K)
         {QStringLiteral("PRINT"),
          {"Design_PrintView", "Design_PrintSuggest", "Design_PrintDown", "Design_PrintSplit", "Design_Fit", "Design_PrinterTest", "Design_MeasurePrint", "Design_Export", "Design_Print"}},
@@ -4509,6 +4509,9 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
                                   "hole table", "blueprint", "techdraw", "datenblatt", "bemassung"}},
         {"Design_Import", {"einfuegen", "step", "dxf", "svg", "insert"}},
         {"Design_Note", {"notiz", "post-it", "rechnen", "taschenrechner", "calculator"}},
+        {"Design_Compare", {"groessenvergleich", "vergleich", "massstab", "wie gross", "muenze", "batterie", "handy",
+                            "kreditkarte", "zollstock", "hand", "size comparison", "scale", "how big", "coin", "battery",
+                            "phone", "credit card", "ruler"}},
         {"Design_Variants", {"varianten", "variante", "galerie", "vergleichen", "stufen", "ausprobieren", "was waere wenn",
                              "variants", "gallery", "compare", "steps", "what if", "konfiguration", "configuration"}},
         {"Design_Scribble", {"stift", "pen", "idee", "zeichnen", "skizzieren", "handschrift"}},
@@ -6536,7 +6539,7 @@ void Gui::Shell::install()
                  "Design_Shell", "Design_Draft", "Design_Combine|Design_SplitBody", "Design_Move|Design_Align|Design_Scale",
                  "#CONSTRUCT", "Design_OffsetPlane|Design_AnglePlane|Design_Midplane|Design_Plane|Design_Axis|Design_Point",
                  "#ASSEMBLE", "Design_NewComponent", "Design_Joint",
-                 "#INSPECT", "Design_Measure", "Design_Section", "Design_PrintView", "Std_ViewFitAll",
+                 "#INSPECT", "Design_Measure|Design_Compare", "Design_Section", "Design_PrintView", "Std_ViewFitAll",
                  "#UTILITIES", "MyCAD_Search", "Design_Parameters|Design_Variants", "Design_Appearance", "Design_Scribble|Design_RedPen", "Design_Note"});
     state.sketchBar =
         toolbar({"#CREATE", "Sketcher_CreateLine", "Sketcher_CreatePolyline", "Sketcher_CompCreateRectangles",

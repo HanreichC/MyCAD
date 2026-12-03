@@ -51,7 +51,7 @@ Every closed region in a sketch is its own profile. Draw two circles inside each
 
 **Construct:** Offset Plane · Plane at Angle · Midplane · Plane · Axis · Point
 
-**Inspect:** Measure · Section Analysis · Check References
+**Inspect:** Measure · Size Comparison · Section Analysis · Check References
 
 **Print:** Print View · Suggest Orientation · Choose Bottom Face · Split for Printing · Fit · Printer Test · Export · Print
 
