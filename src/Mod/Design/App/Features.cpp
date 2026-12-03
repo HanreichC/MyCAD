@@ -147,7 +147,7 @@ const char* HoleEnums[] = {"Simple", "Counterbore", "Countersink", nullptr};
 const char* PrimitiveEnums[] = {"Box", "Cylinder", "Sphere", "Torus", "Coil", "Socket Head Screw", "Countersunk Screw",
                                 "Button Head Screw", "Hex Nut", "Washer", "Heat-Set Insert", "Ball Bearing", "Disc Magnet",
                                 "Block Magnet", "Aluminum Profile", "Spur Gear", "Print-in-Place Hinge", "Snap Hook",
-                                "Snap Hook Recess", "Gear Rack", "Ring Gear", "GT2 Pulley", "Planet Carrier", "Bevel Gear", "Worm", "Cycloid Disc", "Pin Ring", nullptr};
+                                "Snap Hook Recess", "Gear Rack", "Ring Gear", "GT2 Pulley", "Planet Carrier", "Bevel Gear", "Worm", "Cycloid Disc", "Pin Ring", "Living Hinge", "Flexure", "Kerf Bend", nullptr};
 const char* BearingEnums[] = {"623", "624", "625", "626", "608", "6000", "6001", "6200", nullptr};
 const char* ProfileEnums[] = {"2020", "2040", "3030", nullptr};
 const char* CenterEnums[] = {"Origin", "Body center", nullptr};
@@ -7497,6 +7497,9 @@ Primitive::Primitive()
                       "Pitch cone angle; for a pair at 90°: arctan(teeth / teeth of the other gear)");
     ADD_PROPERTY_TYPE(TipChamfer, (0.0), "Parameters", App::Prop_None,
                       "Chamfer on the tooth tips at top and bottom, so a squashed first layer does not jam the mesh");
+    ADD_PROPERTY_TYPE(BendLength, (3.0), "Parameters", App::Prop_None, "Length of the thin part that bends");
+    ADD_PROPERTY_TYPE(BendAngle, (180.0), "Parameters", App::Prop_None, "How far it bends");
+    ADD_PROPERTY_TYPE(RowSpacing, (2.0), "Parameters", App::Prop_None, "Distance between the rows of slits");
     onChanged(&Type);
 }
 
@@ -7506,7 +7509,7 @@ enum PrimitiveType : long
 {
     BoxType, CylinderType, SphereType, TorusType, CoilType, SocketScrew, CountersunkScrew, ButtonScrew, HexNut, Washer,
     HeatSetInsert, BallBearing, DiscMagnet, BlockMagnet, AluProfile, SpurGear, Hinge, SnapHook, SnapRecess, GearRack, RingGear,
-    GT2Pulley, PlanetCarrier, BevelGear, Worm, CycloidDisc, PinRing
+    GT2Pulley, PlanetCarrier, BevelGear, Worm, CycloidDisc, PinRing, LivingHinge, Flexure, KerfBend
 };
 
 /// Scharnier zum Drucken in einem Stück, flach auf dem Bett: Achse entlang X auf Höhe r, Blatt A nach -Y, Blatt B nach
@@ -7566,7 +7569,77 @@ double hookStrain(double l, double t, double y)
 {
     return 1.5 * t * y / (l * l);
 }
-constexpr double HookStrainLimit = 0.025;  // PLA und PETG halten wiederholt etwa 2,5 % (PLA bricht ab rund 4 %)
+/// zulässige Dehnung beim wiederholten Biegen für das Filament aus den Einstellungen (Druckschätzung A1, dasselbe wie
+/// die Zahnfestigkeit). ponytail: Richtwerte aus Maker-Messungen, kein Datenblatt; PP und TPU werden beim ersten Biegen
+/// verstreckt und halten dann viel mehr. Wechselt das Filament, gilt es beim nächsten Neuberechnen
+double allowedStrain()
+{
+    static const std::map<std::string, double> limit = {{"PLA", 0.025}, {"PETG", 0.04}, {"ABS", 0.04}, {"ASA", 0.04},
+                                                        {"Nylon", 0.08}, {"PP", 0.25}, {"TPU", 0.5}};
+    const auto it = limit.find(App::GetApplication()
+                                   .GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD")
+                                   ->GetASCII("EstimateMaterial", "PLA"));
+    return it == limit.end() ? 0.025 : it->second;  // PLA bricht ab rund 4 %
+}
+
+/// B9 Dehnung eines dünnen Stücks (Dicke t, Länge g), das sich gleichmäßig um angle (Grad) biegt: Bogen mit Radius
+/// g/θ, außen gedehnt um t/2 / Radius
+double bendStrain(double t, double g, double angle)
+{
+    return t * angle * M_PI / 180 / (2 * g);
+}
+
+/// B9 Filmscharnier (upright = false): zwei Blätter, je w breit (Y), l lang (X), h dick, dazwischen auf dem Bett ein
+/// Film t dick und g lang; flach gedruckt, die ersten Schichten laufen durch. Festkörpergelenk (upright = true): zwei
+/// Blöcke, dazwischen ein stehendes Blatt t dick (X) über die ganze Höhe, es biegt sich um Z. Mitte im Ursprung.
+/// ponytail: ohne Rundung am Übergang Film/Blatt (dort reißt es zuerst); Fase oder Radius, wenn es im Alltag bricht
+TopoDS_Shape flexHinge(double l, double w, double h, double t, double g, bool upright)
+{
+    const double span = 2 * w + g;
+    TopoDS_Shape shape = BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(-l / 2, -span / 2, 0), l, w, h).Shape(),
+                                          BRepPrimAPI_MakeBox(gp_Pnt(-l / 2, g / 2, 0), l, w, h).Shape()).Shape();
+    const TopoDS_Shape thin = upright ? BRepPrimAPI_MakeBox(gp_Pnt(-t / 2, -span / 2, 0), t, span, h).Shape()
+                                      : BRepPrimAPI_MakeBox(gp_Pnt(-l / 2, -span / 2, 0), l, span, t).Shape();
+    BRepAlgoAPI_Fuse fuse(shape, thin);
+    fuse.Build();
+    ShapeUpgrade_UnifySameDomain unify(fuse.Shape());
+    unify.Build();
+    return unify.Shape();
+}
+
+/// B9 Biegeschnitte für den Laser: Reihen von Schlitzen quer zur Biegung (entlang Y, Platte w breit), Reihenabstand
+/// pitch, über die Länge l (entlang X) des Musters; jede zweite Reihe um eine halbe Teilung versetzt und an den Rändern
+/// offen. Stege zwischen den Schlitzen bridge, Schlitze slit breit, durch die Platte (Dicke h, unter der Ebene).
+/// ponytail: Schlitz als schmaler Spalt (zwei Linien im DXF), Steg fest 3 mm, Schlitze höchstens 25 mm lang
+TopoDS_Shape kerfPattern(double l, double w, double h, double pitch, std::string& error)
+{
+    constexpr double bridge = 3, slit = 0.3, longest = 25;
+    const int n = std::max(1, int(std::ceil((w - bridge) / (longest + bridge))));  // Schlitze in einer vollen Reihe
+    const double s = (w - (n + 1) * bridge) / n;
+    if (s < bridge || pitch <= slit || l < pitch) {
+        error = "The plate is too narrow or the rows too close for a kerf pattern";
+        return {};
+    }
+    TopoDS_Compound slits;
+    BRep_Builder builder;
+    builder.MakeCompound(slits);
+    const int rows = int(std::floor(l / pitch + 1e-9)) + 1;
+    for (int i = 0; i < rows; ++i) {
+        const double x = -(rows - 1) * pitch / 2 + i * pitch;
+        for (int k = 0; k <= n; ++k) {
+            // volle Reihe: n Schlitze zwischen Stegen; versetzte Reihe: je Steg ein Schlitz, am Rand abgeschnitten
+            double y0 = i % 2 == 0 ? -w / 2 + bridge + k * (s + bridge) : -w / 2 + bridge / 2 + k * (s + bridge) - s / 2;
+            double y1 = y0 + s;
+            if (i % 2 == 0 && k == n) {
+                break;
+            }
+            y0 = std::max(y0, -w / 2 - 1);
+            y1 = std::min(y1, w / 2 + 1);
+            builder.Add(slits, BRepPrimAPI_MakeBox(gp_Pnt(x - slit / 2, y0, -h - 0.1), slit, y1 - y0, h + 0.2).Shape());
+        }
+    }
+    return slits;
+}
 
 /// Stirnrad mit Evolventen-Flanken: Teilkreis m·z/2 um den Ursprung, Kopf m darüber, Fuß 1,25·m darunter, Dicke h
 /// nach +Z. Flanken als Kurve durch Punkte der Evolvente, Kopf und Fuß als Kreisbögen: glatte Flächen statt Facetten.
@@ -8237,6 +8310,56 @@ void Primitive::onChanged(const App::Property* prop)
             Width.setStatus(App::Property::Hidden, false);
         }
         Radius.setStatus(App::Property::Hidden, Radius.testStatus(App::Property::Hidden) && t != Hinge);  // Knöchel
+        // B9: Blätter bzw. Blöcke (Länge, Breite, Höhe), das dünne Stück (Dicke, Biegelänge) und wie weit es sich biegt;
+        // Biegeschnitte: Plattenbreite und -dicke, Innenradius, Winkel, Reihenabstand; die Länge folgt daraus
+        const bool flex = t == LivingHinge || t == Flexure;
+        for (App::Property* p : std::initializer_list<App::Property*> {&Length, &Width, &Height, &Thickness}) {
+            p->setStatus(App::Property::Hidden, p->testStatus(App::Property::Hidden) && !flex);
+        }
+        BendLength.setStatus(App::Property::Hidden, !flex);
+        BendAngle.setStatus(App::Property::Hidden, !flex && t != KerfBend);
+        RowSpacing.setStatus(App::Property::Hidden, t != KerfBend);
+        if (t == KerfBend) {
+            for (App::Property* p : std::initializer_list<App::Property*> {&Length, &Width, &Height, &Radius, &Rotation}) {
+                p->setStatus(App::Property::Hidden, false);
+            }
+        }
+        Length.setStatus(App::Property::ReadOnly, t == KerfBend);
+    }
+    // Biegeschnitte auf der Fläche einer Platte: mittig, Schlitze quer zur längeren Seite, so breit wie die Fläche und
+    // so tief, wie die Platte dick ist (die Ebene einer Fläche hat ihren Ursprung irgendwo, meist an einer Ecke)
+    gp_Ax3 ax;
+    if (Type.getValue() == KerfBend && prop == &Plane && !isRestoring() && Plane.getValue() && !Plane.getSubValues().empty()
+        && planeAxes(Plane, ax)) {
+        const auto opts = Part::ShapeOption::ResolveLink | Part::ShapeOption::Transform;
+        const Part::TopoShape face = Part::Feature::getTopoShape(Plane.getValue(), opts | Part::ShapeOption::NeedSubElement,
+                                                                 Plane.getSubValues().front().c_str());
+        const Part::TopoShape plate = Part::Feature::getTopoShape(Plane.getValue(), opts);
+        if (!face.isNull() && !plate.isNull()) {
+            gp_Trsf local;
+            local.SetTransformation(ax);  // global → Ebene der Fläche
+            Bnd_Box f, p;
+            BRepBndLib::AddOptimal(BRepBuilderAPI_Transform(face.getShape(), local, Standard_True).Shape(), f, false, false);
+            BRepBndLib::AddOptimal(BRepBuilderAPI_Transform(plate.getShape(), local, Standard_True).Shape(), p, false, false);
+            double x0, y0, z0, x1, y1, z1, a, b, depth, c, d, e;
+            f.Get(x0, y0, z0, x1, y1, z1);
+            p.Get(a, b, depth, c, d, e);
+            const bool across = x1 - x0 >= y1 - y0;
+            PositionX.setValue((x0 + x1) / 2);
+            PositionY.setValue((y0 + y1) / 2);
+            Rotation.setValue(across ? 0.0 : 90.0);
+            Width.setValue(across ? y1 - y0 : x1 - x0);
+            if (depth < -1e-6) {
+                Height.setValue(-depth);
+            }
+        }
+    }
+    // Biegeschnitte: das Muster ist so lang wie der Außenbogen der Biegung, θ · (Innenradius + Plattendicke)
+    if (Type.getValue() == KerfBend && (prop == &Type || prop == &Radius || prop == &BendAngle || prop == &Height)) {
+        const double length = BendAngle.getValue() * M_PI / 180 * (Radius.getValue() + Height.getValue());
+        if (std::abs(Length.getValue() - length) > 1e-9) {
+            Length.setValue(length);
+        }
     }
     Feature::onChanged(prop);
 }
@@ -8392,6 +8515,22 @@ bool Primitive::makeTool(Part::TopoShape& tool, std::string& error) const
                 }
                 shape = snapHook(l, Thickness.getValue(), Undercut.getValue(), w);
                 break;
+            case LivingHinge:
+            case Flexure: {
+                const double t = Thickness.getValue(), g = BendLength.getValue();
+                if (t <= 0 || g <= 0 || w <= 0 || t >= (Type.getValue() == Flexure ? l : h)) {
+                    error = "Thickness and bend length must be greater than zero, the thin part thinner than the blocks";
+                    return false;
+                }
+                shape = flexHinge(l, w, h, t, g, Type.getValue() == Flexure);
+                break;
+            }
+            case KerfBend:  // Länge des Musters aus Radius und Winkel (onChanged), unter der Ebene durch die Platte
+                shape = kerfPattern(l, w, h, RowSpacing.getValue(), error);
+                if (shape.IsNull()) {
+                    return false;
+                }
+                break;
             case SnapRecess: {  // 12.7: Fenster für die Rastnase eines Hakens mit denselben Maßen und derselben Lage;
                 // die Unterkante liegt an der Halteseite der Nase (dort rastet sie ein), sonst rundum das Spiel
                 const double t = Thickness.getValue(), y = Undercut.getValue(), c = Clearance.getValue();
@@ -8459,16 +8598,32 @@ App::DocumentObjectExecReturn* Primitive::compute()
         return new App::DocumentObjectExecReturn(error);
     }
     // Schnapphaken: zu kurzer Balken bricht beim Einrasten. Bauen, aber warnen und die Länge vorschlagen, die hält
-    // (Dehnung am Fuß 1,5·t·y/l², HookStrainLimit). Fester Satz, damit er übersetzt wird; die Zahl steht im Vorschlag
+    // (Dehnung am Fuß 1,5·t·y/l², allowedStrain je Filament). Fester Satz, damit er übersetzt wird; die Zahl steht im Vorschlag
     static const std::string tooStiff = "The hook bends too much and may break; make the beam longer or the catch smaller";
     const bool bends = Type.getValue() == SnapHook
-        && hookStrain(Length.getValue(), Thickness.getValue(), Undercut.getValue()) > HookStrainLimit;
+        && hookStrain(Length.getValue(), Thickness.getValue(), Undercut.getValue()) > allowedStrain();
     if (bends) {
-        const double longer = std::ceil(std::sqrt(1.5 * Thickness.getValue() * Undercut.getValue() / HookStrainLimit));
+        const double longer = std::ceil(std::sqrt(1.5 * Thickness.getValue() * Undercut.getValue() / allowedStrain()));
         suggest("Use length " + mm(longer) + " mm", "Length", longer);
         Warning.setValue(tooStiff);
     }
     else if (Warning.getValue() == tooStiff) {
+        Warning.setValue("");
+    }
+    // B9 Filmscharnier, Festkörpergelenk: genauso, Vorschlag ist die Biegelänge, bei der die Dehnung gerade reicht
+    static const std::string hingeBends =
+        "The hinge bends too much for this filament and may break; make the bend longer or print it in PP or TPU";
+    static const std::string flexureBends =
+        "The flexure bends too much for this filament and may break; make the blade longer or thinner";
+    const long t = Type.getValue();
+    const bool flex = (t == LivingHinge || t == Flexure)
+        && bendStrain(Thickness.getValue(), BendLength.getValue(), BendAngle.getValue()) > allowedStrain();
+    if (flex) {
+        const double longer = std::ceil(bendStrain(Thickness.getValue(), 1, BendAngle.getValue()) / allowedStrain() * 10) / 10;
+        suggest("Use bend length " + mm(longer) + " mm", "BendLength", longer);
+        Warning.setValue(t == LivingHinge ? hingeBends : flexureBends);
+    }
+    else if (Warning.getValue() == hingeBends || Warning.getValue() == flexureBends) {
         Warning.setValue("");
     }
     return applyTool(tool);

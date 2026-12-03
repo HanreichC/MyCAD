@@ -88,6 +88,8 @@ Fit, printable threads, gears, hinges, snap recesses and the Print View use thes
 - **Snap Hook** (CREATE): a flexing beam with a catch. MyCAD checks the bending and offers a beam length that holds.
   **Snap Recess** cuts the matching window into the part over the catch, with play, and follows the hook. Print the
   beam lying down.
+- **Living Hinge** and **Flexure** (CREATE): a thin film that folds or an upright blade that swings, checked against
+  the filament in Settings › 3D Printing (PP and TPU fold flat, PLA only on a long, gentle film).
 - **Gear** (CREATE): involute spur gears with backlash from your printer profile.
 - **Standard Part** and **Parts List**: screws, nuts, heat-set inserts, bearings and magnets as bodies, then a list of
   what to buy.

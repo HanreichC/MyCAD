@@ -4203,7 +4203,8 @@
    },
    "see": [
     "Design_Hinge",
-    "Design_Fit"
+    "Design_Fit",
+    "Design_LivingHinge"
    ],
    "options": {
     "en": [
@@ -4262,6 +4263,270 @@
      }
     }
    ]
+  },
+  {
+   "id": "Design_LivingHinge",
+   "group": "create",
+   "icon": "Design_LivingHinge",
+   "commands": [
+    "Design_LivingHinge"
+   ],
+   "title": {
+    "en": "Living Hinge",
+    "de": "Filmscharnier"
+   },
+   "keywords": {
+    "en": [
+     "living hinge",
+     "film hinge",
+     "flip top",
+     "lid",
+     "fold",
+     "PP",
+     "polypropylene",
+     "bend"
+    ],
+    "de": [
+     "Filmscharnier",
+     "Klappdeckel",
+     "Deckel",
+     "falten",
+     "PP",
+     "Polypropylen",
+     "biegen"
+    ]
+   },
+   "summary": {
+    "en": "Makes two leaves joined by a thin film that folds, like the lid of a shampoo bottle. MyCAD checks whether your filament bends that far without breaking.",
+    "de": "Erstellt zwei Blätter, verbunden durch einen dünnen Film, der sich falten lässt, wie der Deckel einer Shampooflasche. MyCAD prüft, ob dein Filament das aushält, ohne zu brechen."
+   },
+   "steps": {
+    "en": [
+     "Optional: click a plane or a flat face to place it there (otherwise it lies on the floor, XY).",
+     "In the toolbar at the top, click CREATE ▾ and choose Living Hinge.",
+     "A panel opens on the right; the model shows a live preview of the result.",
+     "Set the leaves (Length, Width, Height), the film (Thickness, Bend length) and how far it folds (Bend angle), then click OK.",
+     "If the film would stretch more than your filament takes, a warning appears with a button for a bend length that holds."
+    ],
+    "de": [
+     "Optional: Klicke eine Ebene oder flache Fläche an, um es dorthin zu legen (sonst liegt es auf dem Boden, XY).",
+     "Klicke in der Werkzeugleiste oben auf ERSTELLEN ▾ und wähle Filmscharnier.",
+     "Rechts öffnet sich ein Panel; das Modell zeigt das Ergebnis gleich als Vorschau.",
+     "Stelle die Blätter (Länge, Breite, Höhe), den Film (Dicke, Biegelänge) und wie weit er sich faltet (Biegewinkel) ein und klicke auf OK.",
+     "Würde der Film stärker gedehnt, als dein Filament aushält, erscheint eine Warnung mit einem Knopf für eine Biegelänge, die hält."
+    ]
+   },
+   "see": [
+    "Design_Flexure",
+    "Design_Hinge",
+    "Design_SnapHook"
+   ],
+   "options": {
+    "en": [
+     [
+      "Thickness",
+      "Thickness of the film. Two or three layers, 0.4 to 0.6 mm."
+     ],
+     [
+      "Bend length",
+      "Length of the film between the leaves. Longer bends more gently."
+     ],
+     [
+      "Bend angle",
+      "How far it folds; 180° closes a lid flat."
+     ]
+    ],
+    "de": [
+     [
+      "Dicke",
+      "Dicke des Films. Zwei bis drei Schichten, 0,4 bis 0,6 mm."
+     ],
+     [
+      "Biegelänge",
+      "Länge des Films zwischen den Blättern. Länger biegt sanfter."
+     ],
+     [
+      "Biegewinkel",
+      "Wie weit er sich faltet; 180° klappt einen Deckel flach zu."
+     ]
+    ]
+   },
+   "tips": {
+    "en": [
+     "The check uses the filament from Settings › 3D Printing. PP and TPU fold 180° on a short film; PLA only on a long, gentle one: PLA breaks after a few folds.",
+     "Print it flat as it lies, with the lines of the first layers running across the film, and fold it once right after printing while it is still warm.",
+     "The check is a guide: the film stretches by Thickness × angle / (2 × Bend length)."
+    ],
+    "de": [
+     "Die Prüfung nimmt das Filament aus Einstellungen › 3D-Druck. PP und TPU falten sich auf einem kurzen Film um 180°; PLA nur auf einem langen, sanften: PLA bricht nach ein paar Mal.",
+     "Druck es flach, so wie es liegt, die Bahnen der ersten Schichten quer über den Film, und falte es gleich nach dem Druck einmal, solange es noch warm ist.",
+     "Die Prüfung ist ein Richtwert: Der Film dehnt sich um Dicke × Winkel / (2 × Biegelänge)."
+    ]
+   }
+  },
+  {
+   "id": "Design_Flexure",
+   "group": "create",
+   "icon": "Design_Flexure",
+   "commands": [
+    "Design_Flexure"
+   ],
+   "title": {
+    "en": "Flexure",
+    "de": "Festkörpergelenk"
+   },
+   "keywords": {
+    "en": [
+     "flexure",
+     "compliant",
+     "flex joint",
+     "leaf spring",
+     "no pin",
+     "gripper"
+    ],
+    "de": [
+     "Festkörpergelenk",
+     "nachgiebig",
+     "Biegegelenk",
+     "Blattfeder",
+     "ohne Stift",
+     "Greifer"
+    ]
+   },
+   "summary": {
+    "en": "Makes two blocks joined by a thin upright blade. The blade bends a few degrees and springs back, without a pin and without play.",
+    "de": "Erstellt zwei Blöcke, verbunden durch ein dünnes stehendes Blatt. Das Blatt biegt sich ein paar Grad und federt zurück, ohne Stift und ohne Spiel."
+   },
+   "steps": {
+    "en": [
+     "In the toolbar at the top, click CREATE ▾ and choose Flexure.",
+     "A panel opens on the right; the model shows a live preview of the result.",
+     "Set the blocks (Length, Width, Height), the blade (Thickness, Bend length) and how far it swings each way (Bend angle), then click OK.",
+     "If it would bend too far for your filament, a warning appears with a button for a longer blade."
+    ],
+    "de": [
+     "Klicke in der Werkzeugleiste oben auf ERSTELLEN ▾ und wähle Festkörpergelenk.",
+     "Rechts öffnet sich ein Panel; das Modell zeigt das Ergebnis gleich als Vorschau.",
+     "Stelle die Blöcke (Länge, Breite, Höhe), das Blatt (Dicke, Biegelänge) und wie weit es zu jeder Seite schwenkt (Biegewinkel) ein und klicke auf OK.",
+     "Würde es sich für dein Filament zu weit biegen, erscheint eine Warnung mit einem Knopf für ein längeres Blatt."
+    ]
+   },
+   "see": [
+    "Design_LivingHinge",
+    "Design_SnapHook"
+   ],
+   "tips": {
+    "en": [
+     "The blade stands upright over the full height, so it prints without supports and the layers run along it.",
+     "A thickness of two nozzle widths (0.8 mm) is a good start. Thinner swings further but holds less."
+    ],
+    "de": [
+     "Das Blatt steht über die ganze Höhe, so druckt es ohne Stützen, und die Schichten laufen entlang.",
+     "Eine Dicke von zwei Düsenbreiten (0,8 mm) ist ein guter Anfang. Dünner schwenkt weiter, hält aber weniger."
+    ]
+   }
+  },
+  {
+   "id": "Design_KerfBend",
+   "group": "create",
+   "icon": "Design_KerfBend",
+   "commands": [
+    "Design_KerfBend"
+   ],
+   "title": {
+    "en": "Kerf Bend",
+    "de": "Biegeschnitte"
+   },
+   "keywords": {
+    "en": [
+     "kerf bend",
+     "kerf",
+     "laser",
+     "bend plywood",
+     "living hinge laser",
+     "flex wood"
+    ],
+    "de": [
+     "Biegeschnitte",
+     "Kerf",
+     "Laser",
+     "Holz biegen",
+     "Sperrholz biegen",
+     "Biegeholz"
+    ]
+   },
+   "summary": {
+    "en": "Cuts rows of slits into a plate so that a laser-cut plate of wood or acrylic can bend. The pattern is as long as the bend needs.",
+    "de": "Schneidet Reihen von Schlitzen in eine Platte, damit sich eine gelaserte Platte aus Holz oder Acryl biegen lässt. Das Muster wird so lang, wie die Biegung braucht."
+   },
+   "steps": {
+    "en": [
+     "Click the top face of the plate.",
+     "In the toolbar at the top, click CREATE ▾ and choose Kerf Bend.",
+     "A panel opens on the right; the model shows a live preview of the result.",
+     "The pattern sits in the middle of the face, its slits across the longer side, as wide as the face and through the plate. Set the inner Radius and the Bend angle; Length follows.",
+     "Move it with Position X and Y, turn it with Rotation, then click OK."
+    ],
+    "de": [
+     "Klicke die Oberseite der Platte an.",
+     "Klicke in der Werkzeugleiste oben auf ERSTELLEN ▾ und wähle Biegeschnitte.",
+     "Rechts öffnet sich ein Panel; das Modell zeigt das Ergebnis gleich als Vorschau.",
+     "Das Muster sitzt mittig auf der Fläche, die Schlitze quer zur längeren Seite, so breit wie die Fläche und durch die Platte. Stell den Innenradius (Radius) und den Biegewinkel ein; die Länge folgt daraus.",
+     "Verschieb es mit Position X und Y, dreh es mit Drehung und klicke auf OK."
+    ]
+   },
+   "see": [
+    "Design_LivingHinge",
+    "Design_Export"
+   ],
+   "options": {
+    "en": [
+     [
+      "Radius",
+      "Inner radius of the bend."
+     ],
+     [
+      "Bend angle",
+      "How far the plate bends."
+     ],
+     [
+      "Row spacing",
+      "Distance between the rows of slits. Closer bends more easily but is weaker."
+     ],
+     [
+      "Length",
+      "Length of the pattern: the outer arc of the bend, angle × (Radius + plate thickness)."
+     ]
+    ],
+    "de": [
+     [
+      "Radius",
+      "Innenradius der Biegung."
+     ],
+     [
+      "Biegewinkel",
+      "Wie weit sich die Platte biegt."
+     ],
+     [
+      "Reihenabstand",
+      "Abstand zwischen den Schlitzreihen. Enger biegt leichter, ist aber schwächer."
+     ],
+     [
+      "Länge",
+      "Länge des Musters: der äußere Bogen der Biegung, Winkel × (Radius + Plattendicke)."
+     ]
+    ]
+   },
+   "tips": {
+    "en": [
+     "Every other row is shifted by half and open at the edges; 3 mm bridges hold the plate together.",
+     "Export the plate as DXF for the laser."
+    ],
+    "de": [
+     "Jede zweite Reihe ist um die Hälfte versetzt und an den Rändern offen; 3 mm breite Stege halten die Platte zusammen.",
+     "Exportiere die Platte als DXF für den Laser."
+    ]
+   }
   },
   {
    "id": "Design_PartsList",

@@ -1363,7 +1363,7 @@ RACK_Y = 0.485
 # zulässige Biegespannung in MPa für gedruckte Räder, flach gedruckt (Schichten quer zur Achse): grob ein Drittel bis
 # die Hälfte der Zugfestigkeit in der Schichtebene. ponytail: Richtwerte aus Maker-Messungen, kein Datenblatt; quer
 # zu den Schichten gedruckt hält ein Zahn weniger als die Hälfte (siehe A2)
-ALLOWED = {"PLA": 25.0, "PETG": 20.0, "ABS": 17.0, "ASA": 18.0, "Nylon": 25.0, "TPU": 5.0}
+ALLOWED = {"PLA": 25.0, "PETG": 20.0, "ABS": 17.0, "ASA": 18.0, "Nylon": 25.0, "TPU": 5.0, "PP": 10.0}
 
 
 def lewis_y(z):

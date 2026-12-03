@@ -2257,7 +2257,10 @@ private:
         }
         if (create) {
             faceBody = target;  // Skizze auf dieser Körperfläche: ohne Durchdringung Join daran (autoJoinCut)
-            setOperation(target ? Design::Feature::Op::Join : Design::Feature::Op::NewBody, target);
+            // Biegeschnitte kommen schon als Cut (startPrimitive): an der gewählten Platte so lassen
+            const bool cut = feature->op() == Design::Feature::Op::Cut;
+            setOperation(target ? (cut ? Design::Feature::Op::Cut : Design::Feature::Op::Join) : Design::Feature::Op::NewBody,
+                         target);
         }
         else {
             // Beim Bearbeiten bleibt der Ziel-Body fest; Join/Cut/Intersect lassen sich umschalten.

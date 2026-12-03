@@ -328,6 +328,38 @@ class Workflow:
         self.doc.recompute()
         return "turn gear %s %.1f°%s" % (g.name, deg, "" if turned else " (jams)")
 
+    def flex(self):
+        """B9: Filmscharnier oder Festkörpergelenk als eigener Körper (die Warnung kommt genau dann, wenn die Dehnung
+        über dem Wert für PLA liegt), oder Biegeschnitte von oben in einen Körper (nimmt nur weg, bleibt gültig)"""
+        kind = self.rng.choice(["Living Hinge", "Flexure", "Kerf Bend", "Kerf Bend"])
+        if kind != "Kerf Bend":
+            t, g, angle = self.rng.uniform(0.3, 1.2), self.rng.uniform(1, 30), self.rng.uniform(5, 180)
+            f = feature(self.doc, "Design::Primitive", Type=kind, Length=self.rng.uniform(4, 40),
+                        Width=self.rng.uniform(4, 30), Height=self.rng.uniform(1.5, 10), Thickness=t, BendLength=g,
+                        BendAngle=angle, PositionX=self.rng.uniform(-60, 60), PositionY=self.rng.uniform(-60, 60))
+            new_body(f)
+            self.doc.recompute()
+            if "Invalid" not in f.State and ("may break" in f.Warning) != (t * math.radians(angle) / (2 * g) > 0.025):
+                raise AssertionError("%s %s: warning %r at strain %.3f" % (kind, f.Name, f.Warning,
+                                                                          t * math.radians(angle) / (2 * g)))
+            return "%s %s t%.2f g%.1f %.0f° %s" % (kind, f.Name, t, g, angle, "warns" if f.Warning else "holds")
+        b = self.pick(bodies(self.doc))
+        tops = ["Face%d" % i for i, face in enumerate(b.Shape.Faces, 1) if face.Surface.TypeId == "Part::GeomPlane"
+                and abs(face.normalAt(0, 0).z - 1) < 1e-6] if b else []
+        if not tops:
+            return None
+        before = b.Shape.Volume
+        f = feature(self.doc, "Design::Primitive", Design.componentOf(b), Type=kind, Radius=self.rng.uniform(2, 40),
+                    BendAngle=self.rng.uniform(20, 180), RowSpacing=self.rng.uniform(0.5, 4))
+        f.Plane = Design.stableRef(b, self.pick(tops))
+        f.Operation = "Cut"
+        Design.attachToBodies(f, [b])
+        self.doc.recompute()
+        if "Invalid" not in f.State and b.Shape.Volume > before + 1e-6:
+            raise AssertionError("kerf %s added material to %s: %.3f -> %.3f" % (f.Name, b.Name, before, b.Shape.Volume))
+        return "kerf %s in %s R%.1f %.0f° rows %.1f%s" % (f.Name, b.Name, f.Radius.Value, f.BendAngle.Value,
+                                                         f.RowSpacing.Value, " refused" if "Invalid" in f.State else "")
+
     def gear_part(self):
         """F3: Zahnstange oder Hohlrad aus dem Baukasten, am letzten Stirnrad oder irgendwo"""
         import DesignGears as G
@@ -432,7 +464,9 @@ class Workflow:
     STEPS += [(gear_cycloid, 1)]
     TABLES[10] = list(STEPS)  # 02.12.2026: Zykloidgetriebe (F5)
     STEPS += [(parameter, 2), (variants, 2)]
-    TABLES[11] = STEPS  # 03.12.2026: Parameter in der Notiz, Varianten-Galerie (A5)
+    TABLES[11] = list(STEPS)  # 03.12.2026: Parameter in der Notiz, Varianten-Galerie (A5)
+    STEPS += [(flex, 2)]
+    TABLES[12] = STEPS  # 03.12.2026: Filmscharnier, Festkörpergelenk, Biegeschnitte (B9)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))

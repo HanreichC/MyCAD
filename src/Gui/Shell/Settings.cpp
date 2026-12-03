@@ -1612,7 +1612,7 @@ void Gui::Shell::showSettings()
     }
     // A1: Schätzung von Druckzeit und Gramm (DesignCost): Filament, Füllung und einmal mit dem eigenen Slicer abgleichen
     auto filament = new QComboBox;
-    for (const char* m : {"PLA", "PETG", "ABS", "ASA", "TPU", "Nylon"}) {
+    for (const char* m : {"PLA", "PETG", "ABS", "ASA", "TPU", "Nylon", "PP"}) {
         filament->addItem(QString::fromLatin1(m));
     }
     filament->setCurrentText(QString::fromStdString(myParams()->GetASCII("EstimateMaterial", "PLA")));

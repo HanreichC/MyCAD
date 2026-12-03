@@ -508,6 +508,12 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
         {"Use distance %1 mm", "Abstand %1 mm nehmen"},
         {"Use thickness %1 mm", "Dicke %1 mm nehmen"},
         {"Use length %1 mm", "Länge %1 mm nehmen"},
+        {"Use bend length %1 mm", "Biegelänge %1 mm nehmen"},
+        {"The hinge bends too much for this filament and may break; make the bend longer or print it in PP or TPU",
+         "Das Scharnier biegt sich für dieses Filament zu stark und kann brechen; mach die Biegelänge länger oder druck es "
+         "in PP oder TPU"},
+        {"The flexure bends too much for this filament and may break; make the blade longer or thinner",
+         "Das Gelenk biegt sich für dieses Filament zu stark und kann brechen; mach das Blatt länger oder dünner"},
         {"The hook bends too much and may break; make the beam longer or the catch smaller",
          "Der Haken biegt sich zu stark und kann brechen; mach den Balken länger oder die Rastnase flacher"},
         {"Use axis %1", "Achse %1 nehmen"},
@@ -1118,6 +1124,32 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
          "Das Scharnier ist für so viele Knöchel und dieses Spiel zu klein"},
         {"Length, thickness and undercut must be greater than zero, the beam longer than the hook",
          "Länge, Dicke und Hinterschnitt müssen größer als null sein, der Balken länger als der Haken"},
+        // B9 Biegegelenke und Biegeschnitte
+        {"Living Hinge", "Filmscharnier"},
+        {"Flexure", "Festkörpergelenk"},
+        {"Kerf Bend", "Biegeschnitte"},
+        {"Living Hinge: two leaves joined by a thin film that folds; MyCAD checks that your filament bends that far "
+         "without breaking",
+         "Filmscharnier: zwei Blätter, verbunden durch einen dünnen Film, der sich falten lässt; MyCAD prüft, ob dein "
+         "Filament das aushält, ohne zu brechen"},
+        {"Flexure: two blocks joined by a thin upright blade that swings a few degrees, without a pin; MyCAD checks the "
+         "bending",
+         "Festkörpergelenk: zwei Blöcke, verbunden durch ein dünnes stehendes Blatt, das ein paar Grad schwenkt, ohne "
+         "Stift; MyCAD prüft die Biegung"},
+        {"Kerf Bend: rows of slits that let a laser-cut plate bend; select the plate's face, the pattern is as long as "
+         "the bend needs",
+         "Biegeschnitte: Reihen von Schlitzen, mit denen sich eine gelaserte Platte biegen lässt; Fläche der Platte "
+         "wählen, das Muster wird so lang, wie die Biegung braucht"},
+        {"Bend length", "Biegelänge"},
+        {"Bend angle", "Biegewinkel"},
+        {"Length of the thin part that bends", "Länge des dünnen Stücks, das sich biegt"},
+        {"How far it bends", "Wie weit es sich biegt"},
+        {"Row spacing", "Reihenabstand"},
+        {"Distance between the rows of slits", "Abstand zwischen den Schlitzreihen"},
+        {"Thickness and bend length must be greater than zero, the thin part thinner than the blocks",
+         "Dicke und Biegelänge müssen größer als null sein, das dünne Stück dünner als die Blöcke"},
+        {"The plate is too narrow or the rows too close for a kerf pattern",
+         "Die Platte ist zu schmal oder die Reihen liegen zu eng für Biegeschnitte"},
         // 12.7b Zahnrad
         {"Gear", "Zahnrad"},
         {"Gear: spur gear with involute teeth; two gears mesh at a distance of module × (teeth 1 + teeth 2) / 2",

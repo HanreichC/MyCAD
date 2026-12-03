@@ -81,7 +81,7 @@ The other sketch tools:
 
 | Section | Tools |
 |---|---|
-| CREATE | Sketch · Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Hinge · Snap Hook · Snap Recess · Hole · Screw Here · Thread · Pattern · Mirror · Photo to Sketch · Code Step |
+| CREATE | Sketch · Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Hinge · Living Hinge · Flexure · Snap Hook · Snap Recess · Kerf Bend · Hole · Screw Here · Thread · Pattern · Mirror · Photo to Sketch · Code Step |
 | MODIFY | Press Pull · Fillet · Chamfer · Shell · Draft · Fit · Remove Face · Replace Face · Split Face · Combine · Split Body · Move · Align · Scale |
 | CONSTRUCT | Offset Plane · Plane at Angle · Midplane · Plane · Axis · Point |
 | ASSEMBLE | New Component · Joint |

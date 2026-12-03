@@ -1288,6 +1288,27 @@ void startPrimitive(App::Document* doc, long type, const std::function<void(Desi
         feature->Length.setValue(12.0);
         feature->Width.setValue(8.0);
     }
+    else if (type == 27) {  // B9 Filmscharnier: Blätter 30 × 15 × 2, Film 0,5 dick und 3 lang, klappt um 180°
+        feature->Length.setValue(30.0);
+        feature->Width.setValue(15.0);
+        feature->Height.setValue(2.0);
+        feature->Thickness.setValue(0.5);
+    }
+    else if (type == 28) {  // B9 Festkörpergelenk: Blöcke 6 × 10 × 8, Blatt 0,8 dick (zwei Bahnen) und 10 lang, ±15°
+        feature->Length.setValue(6.0);
+        feature->Width.setValue(10.0);
+        feature->Height.setValue(8.0);
+        feature->Thickness.setValue(0.8);
+        feature->BendLength.setValue(10.0);
+        feature->BendAngle.setValue(15.0);
+    }
+    else if (type == 29) {  // B9 Biegeschnitte: 3 mm Platte, 60 breit, 90° um 10 mm innen, Reihen alle 2 mm; schneidet
+        feature->Width.setValue(60.0);
+        feature->Height.setValue(3.0);
+        feature->Radius.setValue(10.0);
+        feature->BendAngle.setValue(90.0);
+        feature->Operation.setValue(2L);  // Cut
+    }
     if (plane) {
         feature->Plane.setValue(plane, std::vector<std::string> {element});
     }
@@ -8218,6 +8239,18 @@ void CreateDesignCommands()
     mgr.addCommand(new DesignCommand("Design_SnapHook", "Snap Hook",
                                      "Snap Hook: a flexing beam with a catch; MyCAD checks that it bends without breaking",
                                      "Part_Box", "", [](App::Document* doc) { startPrimitive(doc, 17); }));
+    mgr.addCommand(new DesignCommand("Design_LivingHinge", "Living Hinge",
+                                     "Living Hinge: two leaves joined by a thin film that folds; MyCAD checks that your "
+                                     "filament bends that far without breaking",
+                                     "Part_Box", "", [](App::Document* doc) { startPrimitive(doc, 27); }));
+    mgr.addCommand(new DesignCommand("Design_Flexure", "Flexure",
+                                     "Flexure: two blocks joined by a thin upright blade that swings a few degrees, "
+                                     "without a pin; MyCAD checks the bending",
+                                     "Part_Box", "", [](App::Document* doc) { startPrimitive(doc, 28); }));
+    mgr.addCommand(new DesignCommand("Design_KerfBend", "Kerf Bend",
+                                     "Kerf Bend: rows of slits that let a laser-cut plate bend; select the plate's face, "
+                                     "the pattern is as long as the bend needs",
+                                     "Part_Box", "", [](App::Document* doc) { startPrimitive(doc, 29); }));
     mgr.addCommand(new DesignCommand("Design_WorkshopSheet", "Workshop Sheet",
                                      "Workshop Sheet: a PDF or DXF drawing with the views, main dimensions, a table of the "
                                      "holes, threads and fits, and a title block, for whoever makes the part",

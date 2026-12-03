@@ -703,6 +703,9 @@ public:
     App::PropertyLength TipChamfer;          ///< F3e Stirnrad: Fase an den Zahnköpfen oben und unten (Druck)
     App::PropertyAngle PitchAngle;           ///< F3d Kegelrad: halber Kegelwinkel des Teilkegels (Paar 90°: atan(z1/z2))
     App::PropertyLength Eccentricity;        ///< F5 Zykloidscheibe: Versatz ihrer Mitte gegen den Bolzenring
+    App::PropertyLength BendLength;          ///< B9 Filmscharnier/Festkörpergelenk: Länge des dünnen Stücks, das sich biegt
+    App::PropertyAngle BendAngle;            ///< B9 so weit biegt es sich (Biegeschnitte: Winkel der Biegung)
+    App::PropertyLength RowSpacing;          ///< B9 Biegeschnitte: Abstand der Schlitzreihen
 
     /// Normteil: Bezeichnung für die Stückliste ("ISO 4762 M3 × 12"), leer bei Grundkörpern
     std::string partName() const;

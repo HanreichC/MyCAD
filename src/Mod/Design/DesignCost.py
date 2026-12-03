@@ -13,7 +13,7 @@ Alles in den Einstellungen MyCAD/…: EstimateMaterial, EstimateInfill (%), Esti
 """
 import FreeCAD as App
 
-MATERIALS = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "Nylon": 1.14}  # g/cm³
+MATERIALS = {"PLA": 1.24, "PETG": 1.27, "ABS": 1.04, "ASA": 1.07, "TPU": 1.21, "Nylon": 1.14, "PP": 0.90}  # g/cm³
 WALLS = 2 * 0.45      # zwei Umfänge à 0,45 mm
 SHELL = 0.8           # Deckel und Boden: vier Schichten à 0,2 mm
 LAYER = 0.2

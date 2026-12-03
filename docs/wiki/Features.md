@@ -80,7 +80,7 @@ or search for it with Ctrl+K).
 ## Solids
 
 **Create:** Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil ·
-**Standard Part** · **Gear** · **Gears** · **Hinge** · **Snap Hook** · **Snap Recess** · Hole · **Screw Here** · Thread · Pattern ·
+**Standard Part** · **Gear** · **Gears** · **Hinge** · **Living Hinge** · **Flexure** · **Snap Hook** · **Snap Recess** · **Kerf Bend** · Hole · **Screw Here** · Thread · Pattern ·
 Mirror · **Photo to Sketch** · **Code Step**
 
 **Modify:** Press Pull · **Fit** · **Remove Face** · Replace Face · Split Face · Fillet · Chamfer · Shell · Draft ·
@@ -180,6 +180,12 @@ Worth knowing:
   window into the part it clicks into, with play, following the hook.
 
   ![Snap Hook](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_SnapHook.gif)
+
+- **Living Hinge** (a thin film between two leaves, folds up to 180°) and **Flexure** (an upright blade between two
+  blocks, swings a few degrees without a pin): both check the strain for the filament in Settings › 3D Printing and
+  offer a bend length that holds.
+- **Kerf Bend** for the laser: rows of slits through a plate, centred on the face you pick, as long as the outer arc
+  of the bend (angle × (inner radius + plate thickness)).
 
 - **Code Step:** a timeline step from a few lines of Python (`box`, `cylinder`, `union`, `cut` …), sizes from your notes.
   Code never runs by itself: you read it and click **Run**.
