@@ -26,6 +26,24 @@ it reads without color vision too:
 
   ![Print View](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_PrintView.gif)
 
+## Milled instead of printed
+
+Switch the legend from **3D Print** to **CNC** (saved with the design) and the Print View becomes the **Milling View**
+for a 3-axis mill that works from above. The face on the table is the bottom face you chose.
+
+| Pattern | Meaning |
+|---|---|
+| hatched red | the tool cannot reach it from above: undercuts, holes across |
+| cross-hatched yellow | narrower than the tool (Ø6 mm by default): narrow slots, small holes |
+| striped purple | deeper than the tool cuts (4 × its diameter by default) |
+| orange line | sharp inner corner: a round tool leaves its radius there |
+| dotted green | lies on the table |
+
+- **Make machinable** in the legend lists each body with sharp inner corners. **Round** rounds them a little more than
+  the tool radius (6 mm tool: R 3.3); **Add Dogbones** cuts a round relief into each corner instead, so a square part
+  still fits into the pocket. Both are one Fillet step (**Dogbone for milling** in its panel); Ctrl+Z takes it back.
+- Tool diameter and cutting depth are in **Settings › CNC Milling**.
+
 ## Lay it down, cut it up
 
 - **Suggest Orientation** (legend, or PRINT): tries every flat face and each axis as the bottom and takes the lay with

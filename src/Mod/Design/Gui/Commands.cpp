@@ -8281,7 +8281,8 @@ void CreateDesignCommands()
                                      "Red Pen: write corrections straight on the model, e.g. R2 next to an edge or M5 on a face",
                                      nullptr, "", startRedPen));
     mgr.addCommand(new DesignCommand("Design_PrintView", "Print View",
-                                     "Print View: shows overhangs, faces on the bed and thin walls; click again to hide",
+                                     "Print View: shows overhangs, faces on the bed and thin walls, or for CNC milling "
+                                     "what the tool cannot reach; click again to hide",
                                      "Std_ViewIvIssueCamPos", "", [](App::Document*) {
                                          DesignGui::setPrintView(!DesignGui::printView());
                                      }));

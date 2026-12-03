@@ -135,6 +135,8 @@ public:
     void onChanged(const App::Property* prop) override;
     /// Druckansicht dieses Körpers neu aufbauen bzw. ausblenden
     void refreshPrintOverlay();
+    /// Fräsansicht (E17): scharfe Innenecken bei der letzten Prüfung (0 sonst)
+    int sharpCorners = 0;
     /// Material je Fläche des Körpers, aus dem dieser entsteht (Teilen): gilt bis zur ersten eigenen Form für dessen Form
     void takeFaceMaterials(const ViewProviderBody& from)
     {

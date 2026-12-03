@@ -360,6 +360,36 @@ class Workflow:
         return "kerf %s in %s R%.1f %.0f° rows %.1f%s" % (f.Name, b.Name, f.Radius.Value, f.BendAngle.Value,
                                                          f.RowSpacing.Value, " refused" if "Invalid" in f.State else "")
 
+    def mill(self):
+        """E17: Fräsansicht eines Körpers mit zufälligem Fräser (die markierten Flächen sind nie mehr als die
+        Oberfläche, Ecken sind Kanten der Form), dann die scharfen Innenecken runden oder freistellen: geht der Schritt
+        ohne Warnung, bleibt keine scharfe Innenecke; Runden gibt Material dazu, Dogbone nimmt weg"""
+        b = self.pick(bodies(self.doc))
+        if not b or not b.Shape.Solids:
+            return None
+        Design.setProcess(self.doc, "CNC")
+        tool, ratio = self.rng.uniform(1, 10), self.rng.uniform(1, 6)
+        r = Design.millCheck(b, V(0, 0, 1), tool, ratio)
+        marked = r["unreachable"] + r["narrow"] + r["deep"]
+        if marked > b.Shape.Area * 1.01 + 1e-6 or min(r["unreachable"], r["narrow"], r["deep"]) < 0:
+            raise AssertionError("mill %s marks %.1f mm² of %.1f mm²: %s" % (b.Name, marked, b.Shape.Area, r))
+        if any(int(n[4:]) > len(b.Shape.Edges) for n in r["corners"]):
+            raise AssertionError("mill %s: corners %s, the shape has %d edges" % (b.Name, r["corners"], len(b.Shape.Edges)))
+        corners = Design.millCheck(b)["corners"]
+        text = "mill %s Ø%.1f ×%.1f: %d corners" % (b.Name, tool, ratio, len(corners))
+        if not corners or self.rng.random() < 0.4:
+            return text
+        dogbone, before = self.rng.random() < 0.5, b.Shape.Volume
+        f = Design.millCorners(b, dogbone)
+        self.doc.recompute()
+        if "Invalid" in f.State or f.Warning:
+            return text + (", dogbone" if dogbone else ", round") + " refused"
+        left = Design.millCheck(b)["corners"]
+        if left or (b.Shape.Volume > before + 1e-6 if dogbone else b.Shape.Volume < before - 1e-6):
+            raise AssertionError("%s %s on %s: corners left %s, volume %.3f -> %.3f" % (
+                "dogbone" if dogbone else "round", f.Name, b.Name, left, before, b.Shape.Volume))
+        return text + (", dogbone " if dogbone else ", round ") + f.Name
+
     def gear_part(self):
         """F3: Zahnstange oder Hohlrad aus dem Baukasten, am letzten Stirnrad oder irgendwo"""
         import DesignGears as G
@@ -466,7 +496,9 @@ class Workflow:
     STEPS += [(parameter, 2), (variants, 2)]
     TABLES[11] = list(STEPS)  # 03.12.2026: Parameter in der Notiz, Varianten-Galerie (A5)
     STEPS += [(flex, 2)]
-    TABLES[12] = STEPS  # 03.12.2026: Filmscharnier, Festkörpergelenk, Biegeschnitte (B9)
+    TABLES[12] = list(STEPS)  # 03.12.2026: Filmscharnier, Festkörpergelenk, Biegeschnitte (B9)
+    STEPS += [(mill, 2)]
+    TABLES[13] = STEPS  # 03.12.2026: Fertigungsart CNC, Fräsansicht, Innenecken (E17)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))

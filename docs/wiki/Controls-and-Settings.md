@@ -87,6 +87,7 @@ searchable in English and German.
 - **3D printing:** Export resolution (coarse / normal / fine), 3D print clearance (tight / normal / loose, for Fit,
   gears, hinges and snap recesses), Overhang angle and Minimum wall (for Print View), Print bed size, and the results
   of the **Printer Test** (Make Test Piece, then click the hole, overhang and wall that printed well)
+- **CNC milling:** Tool diameter (6 mm) and Cutting depth (4 × the diameter), for the Milling View
 
 **Navigation:** style, view options, rotation and zoom speed, trackpad gestures
 

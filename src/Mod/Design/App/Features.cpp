@@ -2817,6 +2817,49 @@ App::DocumentObject* Design::applyCorrection(const Correction& c, std::string& e
     return result;
 }
 
+namespace
+{
+/// fn(rays, j) für j in [0, count), verteilt auf alle Kerne. Je Faden ein eigener Schnitt-Rechner (OCCT-Objekte sind
+/// nicht threadsicher), fn schreibt nur Einträge j. Unter ~2000 Strahlen lohnt kein Faden (Load kostet je Faden).
+void castRays(const TopoDS_Shape& shape, size_t count, const std::function<void(IntCurvesFace_ShapeIntersector&, size_t)>& fn)
+{
+    const auto run = [&](size_t from, size_t to) {
+        IntCurvesFace_ShapeIntersector rays;
+        rays.Load(shape, 1e-6);
+        for (size_t j = from; j < to; ++j) {
+            fn(rays, j);
+        }
+    };
+    const size_t threads = std::clamp<size_t>(count / 2000, 1, std::max(1U, std::thread::hardware_concurrency()));
+    std::vector<std::thread> pool;
+    for (size_t t = 1; t < threads; ++t) {
+        pool.emplace_back(run, count * t / threads, count * (t + 1) / threads);
+    }
+    run(0, count / threads);
+    for (auto& t : pool) {
+        t.join();
+    }
+}
+
+/// Trifft der Strahl von from in Richtung dir (Länge 1) innerhalb length eine Fläche, durch die er ins Material eintritt
+/// (into) bzw. es verlässt? Nur die eine Sorte zählt: der Mittelpunkt eines Dreiecks auf einer gewölbten Fläche liegt bis
+/// zur Netzgenauigkeit auf der falschen Seite, der Strahl kreuzt dort zuerst die eigene Fläche.
+bool rayHits(IntCurvesFace_ShapeIntersector& rays, const Base::Vector3d& from, const Base::Vector3d& dir, double length, bool into)
+{
+    const gp_Vec d(dir.x, dir.y, dir.z);
+    rays.Perform(gp_Lin(gp_Pnt(from.x, from.y, from.z), gp_Dir(d)), 1e-6, length);
+    for (int k = 1; rays.IsDone() && k <= rays.NbPnt(); ++k) {
+        gp_Pnt p;
+        gp_Vec out;
+        BRepGProp_Face(rays.Face(k)).Normal(rays.UParameter(k), rays.VParameter(k), p, out);
+        if ((out.Dot(d) > 0) != into) {
+            return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
 Design::PrintCheckResult Design::printCheck(Part::TopoShape shape, const Base::Vector3d& upIn, double maxAngle, double minWall)
 {
     PrintCheckResult result;
@@ -2871,39 +2914,14 @@ Design::PrintCheckResult Design::printCheck(Part::TopoShape shape, const Base::V
     }
     // vom Mittelpunkt gegen die Normale ins Material: verlässt der Strahl das Material vor minWall wieder, ist die Wand
     // hier dünner. Nur Austritte zählen: in einer Bohrung liegt der Mittelpunkt eines Dreiecks (Sehne) bis zur
-    // Netzgenauigkeit in der Luft, der Strahl tritt dort erst durch die eigene Fläche ein. Je Faden ein eigener
-    // Schnitt-Rechner (OCCT-Objekte sind nicht threadsicher), jeder schreibt nur seine eigenen Einträge.
+    // Netzgenauigkeit in der Luft, der Strahl tritt dort erst durch die eigene Fläche ein.
     std::vector<char> thin(probe.size(), 0);
-    const auto check = [&](size_t from, size_t to) {
-        IntCurvesFace_ShapeIntersector inside;
-        inside.Load(shape.getShape(), 1e-6);
-        for (size_t j = from; j < to; ++j) {
-            const auto& f = facets[probe[j]];
-            const Base::Vector3d &a = points[f.I1], &b = points[f.I2], &c = points[f.I3];
-            const Base::Vector3d n = ((b - a) % (c - a)).Normalize();
-            const Base::Vector3d m = (a + b + c) / 3 - n * 1e-4;
-            const gp_Dir dir(-n.x, -n.y, -n.z);
-            inside.Perform(gp_Lin(gp_Pnt(m.x, m.y, m.z), dir), 1e-6, minWall);
-            bool leaves = false;
-            for (int k = 1; inside.IsDone() && k <= inside.NbPnt() && !leaves; ++k) {
-                gp_Pnt p;
-                gp_Vec out;
-                BRepGProp_Face(inside.Face(k)).Normal(inside.UParameter(k), inside.VParameter(k), p, out);
-                leaves = out.Dot(gp_Vec(dir)) > 0;
-            }
-            thin[j] = leaves;
-        }
-    };
-    // unter ~2000 Strahlen lohnt kein Faden (Load kostet je Faden)
-    const size_t threads = std::clamp<size_t>(probe.size() / 2000, 1, std::max(1U, std::thread::hardware_concurrency()));
-    std::vector<std::thread> pool;
-    for (size_t t = 1; t < threads; ++t) {
-        pool.emplace_back(check, probe.size() * t / threads, probe.size() * (t + 1) / threads);
-    }
-    check(0, probe.size() / threads);
-    for (auto& t : pool) {
-        t.join();
-    }
+    castRays(shape.getShape(), probe.size(), [&](IntCurvesFace_ShapeIntersector& rays, size_t j) {
+        const auto& f = facets[probe[j]];
+        const Base::Vector3d &a = points[f.I1], &b = points[f.I2], &c = points[f.I3];
+        const Base::Vector3d n = ((b - a) % (c - a)).Normalize();
+        thin[j] = rayHits(rays, (a + b + c) / 3 - n * 1e-4, -n, minWall, false);
+    });
     for (size_t j = 0; j < probe.size(); ++j) {
         if (thin[j]) {
             const auto& f = facets[probe[j]];
@@ -3567,6 +3585,190 @@ void Design::setPrintUp(App::Document* doc, const Base::Vector3d& up)
             obj->touch();
         }
     }
+}
+
+std::string Design::process(App::Document* doc)
+{
+    App::Part* part = root(doc, false);
+    auto prop = part ? freecad_cast<App::PropertyString*>(part->getPropertyByName("Process")) : nullptr;
+    return prop && std::string(prop->getValue()) == "CNC" ? "CNC" : "FDM";
+}
+
+void Design::setProcess(App::Document* doc, const std::string& process)
+{
+    App::Part* part = root(doc, true);
+    auto prop = freecad_cast<App::PropertyString*>(part->getPropertyByName("Process"));
+    if (!prop) {
+        prop = static_cast<App::PropertyString*>(
+            part->addDynamicProperty("App::PropertyString", "Process", "Print", "How it is made", App::Prop_Hidden));
+    }
+    prop->setValue(process == "CNC" ? "CNC" : "FDM");
+}
+
+Design::MillCheckResult Design::millCheck(Part::TopoShape shape, const Base::Vector3d& upIn, double tool, double depthRatio)
+{
+    MillCheckResult result;
+    shape.setPlacement(Base::Placement());
+    Base::Vector3d up = upIn;
+    if (up.Length() < 1e-12 || shape.isNull() || tool <= 0) {
+        return result;
+    }
+    up.Normalize();
+    std::vector<Base::Vector3d> points;
+    std::vector<Data::ComplexGeoData::Facet> facets;
+    shape.getFaces(points, facets, 0.05);
+    double bottom = 1e100, top = -1e100;
+    for (const auto& p : points) {
+        bottom = std::min(bottom, p * up);
+        top = std::max(top, p * up);
+    }
+    // je Dreieck: 0 geht, 1 Tisch, 2 nicht erreichbar, 3 enger als das Werkzeug, 4 zu tief
+    std::vector<char> kind(facets.size(), 0);
+    std::vector<size_t> probe;
+    const auto corners = [&](size_t i) {
+        const auto& f = facets[i];
+        return std::array<const Base::Vector3d*, 3> {&points[f.I1], &points[f.I2], &points[f.I3]};
+    };
+    const auto normal = [&](size_t i) {
+        const auto [a, b, c] = corners(i);
+        return (*b - *a) % (*c - *a);
+    };
+    for (size_t i = 0; i < facets.size(); ++i) {
+        Base::Vector3d n = normal(i);
+        if (n.Length() < 2e-12) {
+            continue;
+        }
+        const double along = n.Normalize() * up;
+        const auto [a, b, c] = corners(i);
+        if (along < -1 + 1e-6 && std::max({*a * up, *b * up, *c * up}) - bottom < 1e-3) {
+            kind[i] = 1;
+        }
+        else if (along < -1e-3) {
+            kind[i] = 2;  // zeigt nach unten: von oben nicht zu sehen
+        }
+        else {
+            probe.push_back(i);
+        }
+    }
+    // Strahl nach oben: tritt er wieder ins Material, liegt etwas darüber (Hinterschnitt). Wände: Strahl quer hinaus,
+    // trifft er vor einem Werkzeug-Ø die Gegenseite, passt das Werkzeug nicht hinein (enge Nut, kleine Bohrung)
+    const double deep = top - depthRatio * tool;
+    castRays(shape.getShape(), probe.size(), [&](IntCurvesFace_ShapeIntersector& rays, size_t j) {
+        const size_t i = probe[j];
+        const auto [a, b, c] = corners(i);
+        const Base::Vector3d n = normal(i).Normalize();
+        const Base::Vector3d m = (*a + *b + *c) / 3 + n * 1e-4;
+        if (rayHits(rays, m, up, top - m * up + 1, true)) {
+            kind[i] = 2;
+        }
+        else if (std::abs(n * up) < 0.7 && rayHits(rays, m, n, tool, true)) {
+            kind[i] = 3;
+        }
+        else if (std::min({*a * up, *b * up, *c * up}) < deep - 1e-6) {
+            kind[i] = 4;
+        }
+    });
+    for (size_t i = 0; i < facets.size(); ++i) {
+        if (!kind[i]) {
+            continue;
+        }
+        std::vector<Base::Vector3f>* lists[] = {nullptr, &result.table, &result.unreachable, &result.narrow, &result.deep};
+        double* areas[] = {nullptr, nullptr, &result.unreachableArea, &result.narrowArea, &result.deepArea};
+        // zu tief: nur der Teil unter der Grenze (eine ebene Wand sind oft nur zwei Dreiecke über die ganze Höhe),
+        // abgeschnitten wie bei Sutherland-Hodgman und als Fächer zurück in Dreiecke
+        std::vector<Base::Vector3d> poly;
+        const auto t = corners(i);
+        for (int k = 0; k < 3; ++k) {
+            const Base::Vector3d &p = *t[k], &q = *t[(k + 1) % 3];
+            const double hp = p * up - deep, hq = q * up - deep;
+            if (kind[i] != 4 || hp <= 0) {
+                poly.push_back(p);
+            }
+            if (kind[i] == 4 && (hp <= 0) != (hq <= 0)) {
+                poly.push_back(p + (q - p) * (hp / (hp - hq)));
+            }
+        }
+        for (size_t k = 1; k + 1 < poly.size(); ++k) {
+            for (const auto* p : {&poly[0], &poly[k], &poly[k + 1]}) {
+                lists[int(kind[i])]->emplace_back(float(p->x), float(p->y), float(p->z));
+            }
+            if (areas[int(kind[i])]) {
+                *areas[int(kind[i])] += ((poly[k] - poly[0]) % (poly[k + 1] - poly[0])).Length() / 2;
+            }
+        }
+    }
+    // Scharfe Innenecken entlang up: ein Fräser lässt dort seinen Radius stehen. Innen: ein Punkt ein Stück aus der
+    // einen Fläche heraus und in die andere hinein liegt im Material (an einer Außenkante in der Luft), gleich welcher Winkel
+    TopTools_IndexedMapOfShape edges;
+    TopExp::MapShapes(shape.getShape(), TopAbs_EDGE, edges);
+    TopTools_IndexedDataMapOfShapeListOfShape facesOf;
+    TopExp::MapShapesAndAncestors(shape.getShape(), TopAbs_EDGE, TopAbs_FACE, facesOf);
+    BRepClass3d_SolidClassifier inside(shape.getShape());
+    for (int i = 1; i <= edges.Extent(); ++i) {
+        const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+        const TopTools_ListOfShape* faces = facesOf.Seek(edge);
+        if (!faces || faces->Extent() != 2 || BRep_Tool::Degenerated(edge)) {
+            continue;
+        }
+        BRepAdaptor_Curve curve(edge);
+        const gp_Dir u(up.x, up.y, up.z);
+        if (curve.GetType() != GeomAbs_Line || std::abs(curve.Line().Direction().Dot(u)) < 0.999) {
+            continue;
+        }
+        const double mid = (curve.FirstParameter() + curve.LastParameter()) / 2;
+        gp_Vec n[2];
+        int k = 0;
+        for (TopTools_ListOfShape::Iterator f(*faces); f.More(); f.Next()) {
+            const TopoDS_Face& face = TopoDS::Face(f.Value());
+            const gp_Pnt2d uv = BRepAdaptor_Curve2d(edge, face).Value(mid);
+            gp_Pnt p;
+            BRepGProp_Face(face).Normal(uv.X(), uv.Y(), p, n[k]);
+            if (n[k].Magnitude() < 1e-12) {
+                break;
+            }
+            n[k++].Normalize();
+        }
+        if (k != 2 || n[0].Angle(n[1]) < 1e-3) {
+            continue;  // tangential: schon gerundet
+        }
+        inside.Perform(curve.Value(mid).Translated((n[0] - n[1]) * 0.01), 1e-7);
+        if (inside.State() != TopAbs_IN) {
+            continue;
+        }
+        for (const double t : {curve.FirstParameter(), curve.LastParameter()}) {
+            const gp_Pnt p = curve.Value(t);
+            result.corners.emplace_back(float(p.X()), float(p.Y()), float(p.Z()));
+        }
+        result.cornerEdges.push_back("Edge" + std::to_string(i));
+    }
+    return result;
+}
+
+Design::MillCheckResult Design::millCheck(Body* body)
+{
+    ParameterGrp::handle params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
+    Base::Vector3d up = printUp(body->getDocument());
+    componentOf(body)->globalPlacement().getRotation().inverse().multVec(up, up);
+    return millCheck(body->Shape.getShape(), up, params->GetFloat("MillTool", 6), params->GetFloat("MillDepth", 4));
+}
+
+App::DocumentObject* Design::millCorners(Body* body, bool dogbone)
+{
+    const MillCheckResult check = millCheck(body);
+    if (check.cornerEdges.empty()) {
+        return nullptr;
+    }
+    const double tool = App::GetApplication()
+                            .GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD")
+                            ->GetFloat("MillTool", 6);
+    auto f = newFeature<Fillet>(body, "Design::Fillet", "Fillet");
+    f->Edges.setValues(check.cornerEdges);
+    f->Dogbone.setValue(dogbone);
+    // 10 % über dem Werkzeugradius, auf 0,1 mm aufgerundet: genau der Radius ließe den Fräser in der Ecke rattern
+    f->Size.setValue(std::ceil(tool * 0.55 * 10 - 1e-9) / 10);
+    attachToBodies(f, {body});
+    body->getDocument()->recompute();
+    return f;
 }
 
 std::vector<std::pair<App::DocumentObject*, App::DocumentObject*>> Design::collisions(App::Part* moving)
@@ -5642,15 +5844,15 @@ gp_Dir printUpIn(const App::DocumentObject* obj)
     return gp_Dir(up.x, up.y, up.z);
 }
 
-/// Hinge die Rundung dieser Kante beim Drucken über? Die Winkelhalbierende der beiden Flächennormalen (aus dem Körper
-/// heraus) zeigt dann deutlich nach unten: eine Unterkante. Senkrechte Kanten und Oberkanten drucken.
-bool overhangingEdge(const TopoDS_Shape& shape, const TopoDS_Edge& edge, const gp_Dir& up)
+/// Winkelhalbierende der beiden Flächennormalen (aus dem Körper heraus) in der Mitte der Kante, Länge 1; Nullvektor,
+/// wenn die Kante nicht zwischen genau zwei Flächen liegt
+gp_Vec edgeBisector(const TopoDS_Shape& shape, const TopoDS_Edge& edge)
 {
     TopTools_IndexedDataMapOfShapeListOfShape facesOf;
     TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, facesOf);
     const TopTools_ListOfShape* faces = facesOf.Seek(edge);
     if (!faces || faces->Extent() != 2) {
-        return false;
+        return {};
     }
     gp_Vec sum;
     for (TopTools_ListOfShape::Iterator f(*faces); f.More(); f.Next()) {
@@ -5661,11 +5863,42 @@ bool overhangingEdge(const TopoDS_Shape& shape, const TopoDS_Edge& edge, const g
         gp_Vec n;
         BRepGProp_Face(face).Normal(uv.X(), uv.Y(), p, n);
         if (n.Magnitude() < 1e-9) {
-            return false;
+            return {};
         }
         sum += n.Normalized();
     }
-    return sum.Magnitude() > 1e-9 && sum.Normalized().Dot(gp_Vec(up)) < -0.3;
+    return sum.Magnitude() > 1e-9 ? sum.Normalized() : gp_Vec();
+}
+
+/// Hinge die Rundung dieser Kante beim Drucken über? Die Winkelhalbierende zeigt dann deutlich nach unten: eine
+/// Unterkante. Senkrechte Kanten und Oberkanten drucken.
+bool overhangingEdge(const TopoDS_Shape& shape, const TopoDS_Edge& edge, const gp_Dir& up)
+{
+    return edgeBisector(shape, edge).Dot(gp_Vec(up)) < -0.3;
+}
+
+/// E17 Freistich (Dogbone): je gerader Innenkante ein Zylinder mit Radius r, dessen Mantel die Kante berührt, die Achse
+/// auf der Winkelhalbierenden in der Luft; der Fräser fährt so bis in die Ecke
+Part::TopoShape dogbones(const Part::TopoShape& shape, const std::vector<Part::TopoShape>& edges, double r,
+                         App::StringHasherRef hasher)
+{
+    std::vector<Part::TopoShape> tools;
+    for (const auto& e : edges) {
+        if (e.getShape().ShapeType() != TopAbs_EDGE) {
+            throw Standard_Failure("Dogbone needs edges");
+        }
+        const TopoDS_Edge& edge = TopoDS::Edge(e.getShape());
+        BRepAdaptor_Curve curve(edge);
+        const gp_Vec out = edgeBisector(shape.getShape(), edge);
+        if (curve.GetType() != GeomAbs_Line || out.Magnitude() < 0.5) {
+            throw Standard_Failure("Dogbone needs straight edges between two faces");
+        }
+        const gp_Pnt a = curve.Value(curve.FirstParameter()), b = curve.Value(curve.LastParameter());
+        tools.emplace_back(BRepPrimAPI_MakeCylinder(gp_Ax2(a.Translated(out * r), gp_Dir(gp_Vec(a, b))), r, a.Distance(b)).Shape());
+    }
+    Part::TopoShape res(0, hasher);
+    res.makeElementCut({shape, fuseAll(tools, hasher)});
+    return res;
 }
 }  // namespace
 
@@ -5705,7 +5938,10 @@ App::DocumentObjectExecReturn* DressUp::run(bool fillet)
                      : rest)
                     .push_back(e);
             }
-            if (down.empty()) {
+            if (f->Dogbone.getValue()) {
+                res = dogbones(shape, edges, size, getDocument()->getStringHasher());
+            }
+            else if (down.empty()) {
                 res.makeElementFillet(shape, edges, size, end);
             }
             else {
@@ -5754,7 +5990,7 @@ App::DocumentObjectExecReturn* DressUp::run(bool fillet)
                                               "Some edges could not be rounded; the others are"};
     std::vector<std::string> bad;
     if ((res.isNull() || !res.isValid()) && edges.size() > 1
-        && !(fillet && static_cast<Fillet*>(this)->PrintChamfer.getValue())) {
+        && !(fillet && (static_cast<Fillet*>(this)->PrintChamfer.getValue() || static_cast<Fillet*>(this)->Dogbone.getValue()))) {
         const auto attempt = [&](const std::vector<Part::TopoShape>& list) {
             Part::TopoShape out(0, getDocument()->getStringHasher());
             try {
@@ -5915,6 +6151,8 @@ Fillet::Fillet()
     RadiusEnd.setStatus(App::Property::Hidden, true);
     ADD_PROPERTY_TYPE(PrintChamfer, (false), "Fillet", App::Prop_None,
                       "Bottom edges in the print direction get a 45° chamfer instead (no overhang)");
+    ADD_PROPERTY_TYPE(Dogbone, (false), "Fillet", App::Prop_None,
+                      "Inner corners get a round relief cut for a milling tool instead (dogbone)");
 }
 
 void Fillet::onChanged(const App::Property* prop)

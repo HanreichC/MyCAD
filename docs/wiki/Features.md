@@ -261,6 +261,9 @@ Worth knowing:
 
 - **Print View:** overhangs (hatched red), faces on the bed (dotted green), walls that are too thin (cross-hatched
   yellow); **Choose Bottom Face** sets the print direction. Overhang angle and minimum wall in Settings.
+- **CNC milling:** switch the legend to **CNC** for the Milling View (3-axis from above): out of reach (hatched red),
+  narrower than the tool (cross-hatched yellow), deeper than it cuts (striped purple), sharp inner corners (orange
+  lines). **Round** or **Add Dogbones** fixes the corners; tool diameter and cutting depth in Settings › CNC Milling.
 
   ![Print View](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_PrintView.gif)
 

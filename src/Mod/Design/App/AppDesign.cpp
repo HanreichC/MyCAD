@@ -90,6 +90,13 @@ public:
         add_varargs_method("printUp", &Module::printUp, "printUp(doc): print direction of the design (up)");
         add_varargs_method("partName", &Module::partName, "partName(primitive): standard part for the parts list or empty");
         add_varargs_method("setPrintUp", &Module::setPrintUp, "setPrintUp(doc, vector): print direction (up)");
+        add_varargs_method("process", &Module::process, "process(doc): how the design is made, 'FDM' or 'CNC' (E17)");
+        add_varargs_method("setProcess", &Module::setProcess, "setProcess(doc, name): 'FDM' or 'CNC'");
+        add_varargs_method("millCheck", &Module::millCheck,
+                           "millCheck(body[, up, tool, depth ratio]): dict of unreachable, narrow, deep areas (mm²) and "
+                           "corners (names of sharp inner edges along up)");
+        add_varargs_method("millCorners", &Module::millCorners,
+                           "millCorners(body[, dogbone]): fillet (or dogbone) on the sharp inner corners, None if there are none");
         add_varargs_method("suggestPrintUp", &Module::suggestPrintUp,
                            "suggestPrintUp(doc): print direction with little support and height that fits the bed");
         add_varargs_method("printSize", &Module::printSize, "printSize(body): (width, depth, height) in print direction");
@@ -463,6 +470,38 @@ private:
     {
         Design::setPrintUp(doc(args), vector(args[1]));
         return Py::None();
+    }
+    Py::Object process(const Py::Tuple& args)
+    {
+        return Py::String(Design::process(doc(args)));
+    }
+    Py::Object setProcess(const Py::Tuple& args)
+    {
+        Design::setProcess(doc(args), Py::String(args[1]).as_std_string());
+        return Py::None();
+    }
+    Py::Object millCheck(const Py::Tuple& args)
+    {
+        auto body = obj<Body>(args[0]);
+        const Design::MillCheckResult r = args.size() > 1
+            ? Design::millCheck(body->Shape.getShape(), vector(args[1]), args.size() > 2 ? PyFloat_AsDouble(args[2].ptr()) : 6.0,
+                                args.size() > 3 ? PyFloat_AsDouble(args[3].ptr()) : 4.0)
+            : Design::millCheck(body);
+        Py::Dict d;
+        d["unreachable"] = Py::Float(r.unreachableArea);
+        d["narrow"] = Py::Float(r.narrowArea);
+        d["deep"] = Py::Float(r.deepArea);
+        Py::List corners;
+        for (const auto& name : r.cornerEdges) {
+            corners.append(Py::String(name));
+        }
+        d["corners"] = corners;
+        return d;
+    }
+    Py::Object millCorners(const Py::Tuple& args)
+    {
+        App::DocumentObject* f = Design::millCorners(obj<Body>(args[0]), args.size() > 1 && PyObject_IsTrue(args[1].ptr()));
+        return f ? py(f) : Py::Object();
     }
     Py::Object suggestPrintUp(const Py::Tuple& args)
     {

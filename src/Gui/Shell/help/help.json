@@ -6915,7 +6915,17 @@
      "printable",
      "bed",
      "orientation",
-     "lay flat"
+     "lay flat",
+     "cnc",
+     "milling",
+     "mill",
+     "milling view",
+     "machinable",
+     "dogbone",
+     "undercut",
+     "inner corner",
+     "end mill",
+     "tool diameter"
     ],
     "de": [
      "Druckansicht",
@@ -6926,12 +6936,22 @@
      "druckbar",
      "Bett",
      "Orientierung",
-     "flach hinlegen"
+     "flach hinlegen",
+     "CNC",
+     "Fräsen",
+     "fräsen",
+     "Fräsansicht",
+     "fräsbar",
+     "Dogbone",
+     "Hinterschnitt",
+     "Innenecke",
+     "Fräser",
+     "Fräserdurchmesser"
     ]
    },
    "summary": {
-    "en": "Shows right on the model what a 3D printer will struggle with: overhangs that need supports, faces that lie on the bed and walls that are too thin.",
-    "de": "Zeigt direkt am Modell, womit ein 3D-Drucker Mühe hat: Überhänge, die Stützen brauchen, Flächen auf dem Bett und zu dünne Wände."
+    "en": "Shows right on the model what a 3D printer will struggle with: overhangs that need supports, faces that lie on the bed and walls that are too thin. For CNC milling it shows what the tool cannot reach.",
+    "de": "Zeigt direkt am Modell, womit ein 3D-Drucker Mühe hat: Überhänge, die Stützen brauchen, Flächen auf dem Bett und zu dünne Wände. Beim CNC-Fräsen zeigt sie, wohin der Fräser nicht kommt."
    },
    "steps": {
     "en": [
@@ -6942,6 +6962,8 @@
      "If the design is larger than the print bed in this orientation, the legend says so in red with its size. Set the size of your bed in Settings › 3D Printing.",
      "Split next to it (or Split for Printing under PRINT) cuts the part across the direction that is too long into as many equal pieces as needed and adds pins: pegs on one piece, holes with clearance in the other, so the pieces plug together after printing. Each cut is its own step; Ctrl+Z takes one back.",
      "Under Make printable the legend lists what one setting would fix: a hole across the print direction becomes a teardrop with a 45° tip, a fillet chamfers its bottom edges at 45°, a wall that is too thin grows to the minimum. Apply takes one, Apply All all of them (Ctrl+Z takes them back).",
+     "Milled instead of printed? Switch the legend from 3D Print to CNC; the choice is saved with the design. It becomes the Milling View for a 3-axis mill working from above: red stripes are out of the tool's reach (undercuts, holes across), yellow cross-hatching is narrower than the tool, purple stripes are deeper than the tool cuts, orange lines are sharp inner corners, green dots lie on the table.",
+     "Under Make machinable the legend lists each body with sharp inner corners. Round rounds them a little more than the tool radius; Add Dogbones cuts a round relief into each corner instead, so a square part still fits into the pocket. Both are one Fillet step (Dogbone for milling in its panel); Ctrl+Z takes it back.",
      "The Print View button stays pressed while it is on. Exit Print View in the legend, or another click on the button, hides it."
     ],
     "de": [
@@ -6952,6 +6974,8 @@
      "Ist das Design in dieser Lage größer als das Druckbett, steht das rot mit seinen Maßen in der Legende. Die Größe deines Betts stellst du in Einstellungen › 3D-Druck ein.",
      "Teilen daneben (oder Zum Drucken teilen unter DRUCKEN) schneidet das Teil quer zur Richtung, die zu lang ist, in so viele gleich lange Stücke, wie nötig sind, und setzt Stifte: Zapfen am einen Stück, Bohrungen mit Spiel im anderen, so stecken die Stücke nach dem Druck zusammen. Jeder Schnitt ist ein eigener Schritt; Strg+Z nimmt einen zurück.",
      "Unter Druckbar machen nennt die Legende, was eine Einstellung beheben würde: eine Bohrung quer zur Druckrichtung bekommt eine Tropfenform mit 45°-Spitze, eine Rundung fast ihre Unterkanten mit 45°, eine zu dünne Wand wächst auf das Minimum. Ausführen übernimmt einen Vorschlag, Alle ausführen alle (Strg+Z nimmt sie zurück).",
+     "Gefräst statt gedruckt? Schalte die Legende von 3D-Druck auf CNC; die Wahl wird mit dem Design gespeichert. Sie wird zur Fräsansicht für eine 3-Achs-Fräse, die von oben arbeitet: rote Streifen erreicht der Fräser nicht (Hinterschnitte, Querbohrungen), gelbe Kreuzschraffur ist enger als der Fräser, lila Streifen liegen tiefer, als der Fräser schneidet, orange Linien sind scharfe Innenecken, grüne Punkte liegen auf dem Tisch.",
+     "Unter Fräsbar machen nennt die Legende jeden Körper mit scharfen Innenecken. Runden rundet sie etwas größer als der Fräserradius; Dogbones setzen fräst stattdessen einen runden Freistich in jede Ecke, so passt ein eckiges Teil weiter in die Tasche. Beides ist ein Abrunden-Schritt (Dogbone zum Fräsen in seinem Panel); Strg+Z nimmt ihn zurück.",
      "Der Knopf Druckansicht bleibt gedrückt, solange sie an ist. Druckansicht verlassen in der Legende oder ein weiterer Klick auf den Knopf blendet sie aus."
     ]
    },
@@ -6964,12 +6988,14 @@
     "en": [
      "The limits (overhang angle, minimum wall) and the 3D print clearance are in Settings › 3D Printing. Printer Test measures them on your printer.",
      "The chosen bottom face is saved with the design and used by Print.",
-     "Overhangs are on the underside: turn the view to look at the part from below."
+     "Overhangs are on the underside: turn the view to look at the part from below.",
+     "Tool diameter (6 mm) and how deep it cuts (4 × its diameter) are in Settings › CNC Milling. Choose Bottom Face also sets which face lies on the milling table."
     ],
     "de": [
      "Die Grenzen (Überhang-Winkel, kleinste Wand) und das Spiel für den 3D-Druck stehen in Einstellungen › 3D-Druck. Der Druckertest misst sie an deinem Drucker.",
      "Die gewählte Unterseite wird mit dem Design gespeichert und von Drucken benutzt.",
-     "Überhänge liegen unten: dreh die Ansicht, um das Teil von unten zu sehen."
+     "Überhänge liegen unten: dreh die Ansicht, um das Teil von unten zu sehen.",
+     "Fräserdurchmesser (6 mm) und wie tief er schneidet (4 × sein Durchmesser) stehen in Einstellungen › CNC-Fräsen. Unterseite wählen legt auch fest, welche Fläche auf dem Frästisch liegt."
     ]
    },
    "images": [

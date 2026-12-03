@@ -25,6 +25,7 @@
 #include <Mod/Design/App/Features.h>
 
 #include <QCheckBox>
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
@@ -65,6 +66,8 @@
 #include <Inventor/SbVec3f.h>
 #include <Inventor/nodes/SoCoordinate3.h>
 #include <Inventor/nodes/SoFaceSet.h>
+#include <Inventor/nodes/SoDrawStyle.h>
+#include <Inventor/nodes/SoLineSet.h>
 #include <Inventor/nodes/SoFragmentShader.h>
 #include <Inventor/nodes/SoLightModel.h>
 #include <Inventor/nodes/SoMaterial.h>
@@ -137,7 +140,8 @@ namespace
 {
 bool printViewOn = false;
 
-/// Muster der Druckansicht, damit nicht nur die Farbe trägt: 1 Schraffur (Überhang), 2 Punkte (Bett), 3 Kreuz (Wand).
+/// Muster der Druckansicht, damit nicht nur die Farbe trägt: 1 Schraffur (Überhang), 2 Punkte (Bett), 3 Kreuz (Wand),
+/// 4 Querstreifen (Fräsen: zu tief).
 /// Lücken zeigen den Körper darunter.
 const char* const PrintVertex = R"(
 #version 120
@@ -156,6 +160,7 @@ void main()
     if (pattern == 1 && mod(p.x + p.y, 9.0) >= 4.0) discard;
     if (pattern == 2 && (mod(p.x, 6.0) >= 3.0 || mod(p.y, 6.0) >= 3.0)) discard;
     if (pattern == 3 && mod(p.x + p.y, 9.0) >= 3.0 && mod(p.x - p.y, 9.0) >= 3.0) discard;
+    if (pattern == 4 && mod(p.y, 6.0) >= 2.0) discard;
     gl_FragColor = gl_Color;
 }
 )";
@@ -210,6 +215,18 @@ QPixmap swatch(const QColor& color, Qt::BrushStyle style)
     return pix;
 }
 
+/// Linie für die Legende (Fräsen: scharfe Innenecke), wie in der Ansicht
+QPixmap lineSwatch(const QColor& color)
+{
+    QPixmap pix(18, 18);
+    pix.fill(Qt::transparent);
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(color, 4, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(QPointF(9, 3), QPointF(9, 15));
+    return pix;
+}
+
 /// Lage eines Panels, die kein anderes sichtbares Glas-Panel der Szene überdeckt (Scribble-Palette, Post-its,
 /// Korrektur-Karten, Legende): so lange nach unten (down) bzw. oben schieben, bis es frei ist, aber in der Szene bleiben
 QRectF freeSpot(const Gui::Shell::GlassPanel* self, QRectF rect, bool down)
@@ -234,6 +251,20 @@ QRectF freeSpot(const Gui::Shell::GlassPanel* self, QRectF rect, bool down)
 class PrintLegend
 {
 public:
+    PrintLegend()
+    {
+        // Strg+Z/Strg+Y: die zurückgeholte Form kommt ohne Neuberechnen, Ansicht und Vorschläge folgen ihr hier
+        for (auto* signal : {&App::GetApplication().signalUndo, &App::GetApplication().signalRedo}) {
+            signal->connect([] {
+                QTimer::singleShot(0, [] {
+                    if (DesignGui::printView()) {
+                        DesignGui::refreshPrintView();
+                    }
+                });
+            });
+        }
+    }
+
     void show(bool on)
     {
         auto view = qobject_cast<Gui::View3DInventor*>(Gui::getMainWindow()->activeWindow());
@@ -258,16 +289,14 @@ public:
             QObject::connect(viewer->scene(), &QGraphicsScene::changed, panel, [this] { place(); }, Qt::QueuedConnection);
         }
         this->viewer = viewer;
-        const auto params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
-        texts[0]->setText(T("Overhang over %1°").arg(params->GetFloat("OverhangAngle", 45)));
-        texts[2]->setText(T("Wall thinner than %1 mm").arg(params->GetFloat("MinWall", 0.8)));
         refreshFixes();
         place();
         panel->show();
         resized.start(viewer);
     }
 
-    /// Phase 11.3 Druckbar machen: je Schritt, der mit einer Einstellung besser druckt, eine Zeile mit Übernehmen
+    /// Phase 11.3 Druckbar machen: je Schritt, der mit einer Einstellung besser druckt, eine Zeile mit Übernehmen.
+    /// E17: Zeilen und Knöpfe nach der Fertigungsart des Designs (Fräsen: Innenecken runden oder Dogbone)
     void refreshFixes()
     {
         if (!fixBox || !bedRow) {
@@ -277,6 +306,13 @@ public:
             delete w;
         }
         App::Document* doc = App::GetApplication().getActiveDocument();
+        const bool cnc = doc && Design::process(doc) == "CNC";
+        refreshRows(cnc);
+        if (cnc) {
+            bedRow->hide();
+            millFixes(doc);
+            return;
+        }
         // 12.8: passt es so nicht aufs Bett, steht es hier (Lage vorschlagen dreht es, wenn es anders passt)
         Design::Body* big = doc ? Design::tooBigToPrint(doc) : nullptr;
         if (big) {
@@ -329,6 +365,104 @@ public:
     }
 
 private:
+    /// Titel, Umschalter und Zeilen der Legende für Drucken oder Fräsen
+    void refreshRows(bool cnc)
+    {
+        const auto& theme = Gui::Shell::theme();
+        const auto params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
+        const double tool = params->GetFloat("MillTool", 6), depth = params->GetFloat("MillDepth", 4);
+        struct Row
+        {
+            QColor color;
+            Qt::BrushStyle style;  // NoBrush: Linie (Innenecke)
+            QString text;
+        };
+        const std::vector<Row> rows = cnc
+            ? std::vector<Row> {{theme.red, Qt::BDiagPattern, T("Not reachable from above")},
+                                {theme.yellow, Qt::DiagCrossPattern, T("Narrower than the tool (Ø%1 mm)").arg(tool)},
+                                {theme.purple, Qt::HorPattern, T("Deeper than %1 mm (%2 × tool Ø)").arg(tool * depth).arg(depth)},
+                                {theme.orange, Qt::NoBrush, T("Sharp inner corner")},
+                                {theme.green, Qt::Dense5Pattern, T("Lies on the table")}}
+            : std::vector<Row> {{theme.red, Qt::BDiagPattern, T("Overhang over %1°").arg(params->GetFloat("OverhangAngle", 45))},
+                                {theme.green, Qt::Dense5Pattern, T("Lies on the bed")},
+                                {theme.yellow, Qt::DiagCrossPattern,
+                                 T("Wall thinner than %1 mm").arg(params->GetFloat("MinWall", 0.8))}};
+        title->setText(cnc ? T("Milling View") : T("Print View"));
+        leave->setText(cnc ? T("Exit Milling View") : T("Exit Print View"));
+        processBox->findChild<QButtonGroup*>()->button(cnc)->setChecked(true);
+        for (size_t i = 0; i < std::size(rowBox); ++i) {
+            rowBox[i]->setVisible(i < rows.size());
+            if (i < rows.size()) {
+                icons[i]->setPixmap(rows[i].style == Qt::NoBrush ? lineSwatch(rows[i].color) : swatch(rows[i].color, rows[i].style));
+                texts[i]->setText(rows[i].text);
+            }
+        }
+        for (QWidget* w : printOnly) {
+            w->setVisible(!cnc);
+        }
+    }
+
+    /// Fräsbar machen: je Körper mit scharfen Innenecken eine Zeile mit Runden und Dogbone
+    void millFixes(App::Document* doc)
+    {
+        Gui::Document* gdoc = Gui::Application::Instance->getDocument(doc);
+        auto lay = static_cast<QVBoxLayout*>(fixBox->layout());
+        bool any = false;
+        for (auto obj : gdoc ? doc->getObjectsOfType(Design::Body::getClassTypeId()) : std::vector<App::DocumentObject*>()) {
+            auto vp = dynamic_cast<ViewProviderBody*>(gdoc->getViewProvider(obj));
+            if (!vp || !vp->isShow() || vp->sharpCorners == 0) {
+                continue;
+            }
+            if (!any) {
+                lay->addWidget(Gui::Shell::sectionLabel(T("Make machinable")));
+                any = true;
+            }
+            auto row = new QWidget;
+            row->setObjectName(QStringLiteral("MillFix"));
+            auto line = new QHBoxLayout(row);
+            line->setContentsMargins(0, 0, 0, 0);
+            auto text = new QLabel(T("%1: %2 sharp inner corners").arg(QString::fromUtf8(obj->Label.getValue())).arg(vp->sharpCorners));
+            text->setWordWrap(true);
+            line->addWidget(text, 1);
+            const App::DocumentObjectT target(obj);
+            for (const auto& [label, dogbone] : {std::pair {T("Round"), false}, std::pair {T("Add Dogbones"), true}}) {
+                auto button = new QPushButton(label);
+                button->setAutoDefault(false);
+                QObject::connect(button, &QPushButton::clicked, button, [target, dogbone = dogbone] {
+                    QTimer::singleShot(0, [target, dogbone] {
+                        auto body = freecad_cast<Design::Body*>(target.getObject());
+                        if (!body) {
+                            return;
+                        }
+                        body->getDocument()->openTransaction("Make Machinable");
+                        Design::millCorners(body, dogbone);
+                        body->getDocument()->commitTransaction();
+                        DesignGui::refreshPrintView();
+                    });
+                });
+                line->addWidget(button);
+            }
+            lay->addWidget(row);
+        }
+        fixBox->setVisible(any);
+        if (panel) {
+            panel->content()->adjustSize();
+            place();
+        }
+    }
+
+    /// E17: Fertigungsart des aktiven Designs; gespeichert mit dem Design, kein Schritt zum Rückgängigmachen
+    void setProcess(const char* process)
+    {
+        App::Document* doc = App::GetApplication().getActiveDocument();
+        if (!doc || Design::process(doc) == process) {
+            return;
+        }
+        Gui::Shell::BusyScope busy(T("Preparing the print view …"));
+        Design::setProcess(doc, process);
+        DesignGui::refreshPrintView();
+    }
+
     /// Vorschläge übernehmen: eine Transaktion (Strg+Z nimmt alle zurück), danach neu prüfen
     void applyFixes(const std::vector<std::tuple<App::DocumentObjectT, std::string, double>>& fixes)
     {
@@ -366,19 +500,23 @@ private:
         auto lay = new QVBoxLayout(content);
         lay->setContentsMargins(14, 12, 14, 12);
         lay->setSpacing(6);
-        auto title = new QLabel(T("Print View"));
+        title = new QLabel;  // Text, Zeilen und Umschalter setzt refreshRows
         Gui::Shell::setTextStyle(title, Gui::Shell::Text::Headline);
         lay->addWidget(title);
-        const std::pair<QColor, Qt::BrushStyle> rows[] = {
-            {theme.red, Qt::BDiagPattern}, {theme.green, Qt::Dense5Pattern}, {theme.yellow, Qt::DiagCrossPattern}};
-        for (int i = 0; i < 3; ++i) {
-            auto line = new QHBoxLayout;
-            auto icon = new QLabel;
-            icon->setPixmap(swatch(rows[i].first, rows[i].second));
-            line->addWidget(icon);
-            texts[i] = new QLabel(i == 1 ? T("Lies on the bed") : QString());  // Grenzen setzt show()
+        // E17: wie das Design gefertigt wird
+        processBox = Gui::Shell::segmented({T("3D Print"), T("CNC")}, 0, [this](int i) {
+            QTimer::singleShot(0, [this, i] { setProcess(i == 1 ? "CNC" : "FDM"); });
+        });
+        lay->addWidget(processBox);
+        for (size_t i = 0; i < std::size(rowBox); ++i) {
+            rowBox[i] = new QWidget;
+            auto line = new QHBoxLayout(rowBox[i]);
+            line->setContentsMargins(0, 0, 0, 0);
+            icons[i] = new QLabel;
+            line->addWidget(icons[i]);
+            texts[i] = new QLabel;
             line->addWidget(texts[i], 1);
-            lay->addLayout(line);
+            lay->addWidget(rowBox[i]);
         }
         bedRow = new QWidget;
         auto bedLine = new QHBoxLayout(bedRow);
@@ -413,10 +551,13 @@ private:
                 Gui::Application::Instance->commandManager().runCommandByName(command);
             });
             lay->addWidget(button);
+            if (std::string(command) != "Design_PrintDown") {
+                printOnly.push_back(button);  // die Unterseite liegt beim Fräsen auf dem Tisch
+            }
         }
         lay->addSpacing(8);
         // H1: verlassen wie "Finish Sketch" in der Sketch Palette (blau, unten), nicht nur über einen zweiten Klick oben
-        auto leave = new QPushButton(T("Exit Print View"));
+        leave = new QPushButton(T("Exit Print View"));
         leave->setObjectName(QStringLiteral("ExitPrintView"));
         leave->setAutoDefault(false);
         QObject::connect(leave, &QPushButton::clicked, leave, [] { QTimer::singleShot(0, [] { DesignGui::setPrintView(false); }); });
@@ -447,7 +588,13 @@ private:
     }
 
     QPointer<Gui::Shell::GlassPanel> panel;  // stirbt mit der Szene eines geschlossenen Designs
-    QLabel* texts[3] = {};
+    QLabel* title = nullptr;
+    QPushButton* leave = nullptr;
+    QWidget* processBox = nullptr;
+    QWidget* rowBox[5] = {};
+    QLabel* icons[5] = {};
+    QLabel* texts[5] = {};
+    std::vector<QWidget*> printOnly;  ///< Lage vorschlagen, Drucken
     QPointer<QWidget> fixBox;
     QPointer<QLabel> bedText;
     QPointer<QWidget> bedRow;
@@ -1187,7 +1334,6 @@ void ViewProviderBody::refreshPrintOverlay()
     if (!printViewOn || !body || !isShow() || body->Shape.getShape().isNull()) {
         return;
     }
-    const Design::PrintCheckResult check = Design::printCheck(body);
     const auto& theme = Gui::Shell::theme();
     auto sep = new SoSeparator;
     auto pick = new SoPickStyle;
@@ -1200,9 +1346,40 @@ void ViewProviderBody::refreshPrintOverlay()
     offset->factor = -2;
     offset->units = -2;
     sep->addChild(offset);
-    sep->addChild(printLayer(check.bed, theme.green, 2));
-    sep->addChild(printLayer(check.overhang, theme.red, 1));
-    sep->addChild(printLayer(check.thin, theme.yellow, 3));
+    sharpCorners = 0;
+    if (Design::process(body->getDocument()) == "CNC") {
+        const Design::MillCheckResult check = Design::millCheck(body);
+        sep->addChild(printLayer(check.table, theme.green, 2));
+        sep->addChild(printLayer(check.unreachable, theme.red, 1));
+        sep->addChild(printLayer(check.narrow, theme.yellow, 3));
+        sep->addChild(printLayer(check.deep, theme.purple, 4));
+        // scharfe Innenecken: dicke Linien, vor den Flächen
+        auto style = new SoDrawStyle;
+        style->lineWidth = 5;
+        sep->addChild(style);
+        auto material = new SoMaterial;
+        material->diffuseColor.setValue(float(theme.orange.redF()), float(theme.orange.greenF()), float(theme.orange.blueF()));
+        sep->addChild(material);
+        auto coords = new SoCoordinate3;
+        coords->point.setNum(int(check.corners.size()));
+        for (size_t i = 0; i < check.corners.size(); ++i) {
+            coords->point.set1Value(int(i), check.corners[i].x, check.corners[i].y, check.corners[i].z);
+        }
+        sep->addChild(coords);
+        auto lines = new SoLineSet;
+        lines->numVertices.setNum(int(check.corners.size() / 2));
+        for (size_t i = 0; i < check.corners.size() / 2; ++i) {
+            lines->numVertices.set1Value(int(i), 2);
+        }
+        sep->addChild(lines);
+        sharpCorners = int(check.cornerEdges.size());
+    }
+    else {
+        const Design::PrintCheckResult check = Design::printCheck(body);
+        sep->addChild(printLayer(check.bed, theme.green, 2));
+        sep->addChild(printLayer(check.overhang, theme.red, 1));
+        sep->addChild(printLayer(check.thin, theme.yellow, 3));
+    }
     printSwitch->addChild(sep);
     printSwitch->whichChild = 0;
 }
@@ -1838,6 +2015,14 @@ public:
                 form->addRow(QString(), bottom);
                 QObject::connect(bottom, &QCheckBox::toggled, [this, fillet](bool on) {
                     fillet->PrintChamfer.setValue(on);
+                    apply();
+                });
+                // E17: Freistich statt Rundung, damit ein eckiges Gegenstück in die gefräste Tasche passt
+                auto dogbone = new QCheckBox(T("Dogbone for milling"));
+                dogbone->setChecked(fillet->Dogbone.getValue());
+                form->addRow(QString(), dogbone);
+                QObject::connect(dogbone, &QCheckBox::toggled, [this, fillet](bool on) {
+                    fillet->Dogbone.setValue(on);
                     apply();
                 });
             }

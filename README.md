@@ -75,6 +75,8 @@ Every step goes into the **Timeline**. Go back, change a dimension, and the rest
 
 **Print View** shows on the model what your printer will struggle with: overhangs hatched red, faces on the bed dotted green, walls that are too thin cross-hatched yellow. Under **Make printable** it offers the fix, one click each: a sideways hole becomes a teardrop that needs no supports, a fillet chamfers its bottom edges at 45°, a thin wall grows to the minimum. Pick the face that should lie on the bed, or let **Suggest Orientation** find the lay with the least support and the lowest height that fits your print bed (a part that is too big says so in red, and **Split** cuts it into as many equal pieces as needed, with pins that plug them together again (or a dovetail that slides in and cannot pull apart)), then hit **Print**: MyCAD finds **OrcaSlicer**, **Bambu Studio**, **PrusaSlicer** or **UltiMaker Cura**, installed as a program, a **Flatpak** or an AppImage, and opens your design there as a colored 3MF, right side down. Faces you colored on their own keep their color, ready for a multi-color print.
 
+**Milled instead of printed?** Switch the legend to **CNC** and it becomes the Milling View for a 3-axis mill: what the tool cannot reach from above, gaps narrower than the tool, cuts deeper than it reaches and sharp inner corners. **Round** rounds the corners a little more than the tool radius, **Add Dogbones** cuts a relief into each one so a square part still fits.
+
 ![Print View](src/Gui/Shell/help/images/Design_PrintView.gif)
 
 **Fit** makes a hole and its pin fit: with a little play for printing (tight, normal, loose) or exactly to ISO 286 (H7/g6, H7/h6, H7/k6, H7/p6, H8/f7), with the resulting play shown in microns. **Screw Here** joins two parts in one click: a clearance hole with counterbore or countersink in the top part, and a tapped hole, a hole for a heat-set insert or a nut trap in the bottom part, with the screw length picked from the standard. The screw itself sits in the hole as a body and lands in the Parts List. Threads have a 3D print setting that adds the play and warns when the pitch is too fine for a 0.4 mm nozzle.
@@ -289,7 +291,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 
 - **A check that your part holds**, and a gallery of variants side by side.
 - More gears: bevel pairs beyond 1 : 1.25 and the cycloid's eccentric shaft and output plate.
-- Mechanisms drawn as stick figures, flexures, stamps, laser and CNC checks.
+- Mechanisms drawn as stick figures, stamps, laser and resin checks.
 - **Flathub**, so MyCAD installs on any Linux.
 
 <br>
@@ -307,6 +309,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **Notes** | Saved in the design, lines ending in `=` are calculated, `Name = value` lines are parameters (both ways) |
 | **Red Pen** | Handwritten corrections on the model become features: R, C, ±, M, Ø, H7, 3×, dimensions, remove face |
 | **3D printing** | Print View (overhangs, bed, thin walls), print direction (chosen or suggested), bed size check, Printer Test (clearance, overhang, wall), Print to OrcaSlicer, Bambu Studio, PrusaSlicer and Cura (program, Flatpak, AppImage) |
+| **CNC milling** | Milling View for a 3-axis mill (undercuts, gaps narrower than the tool, too deep, sharp inner corners), corners rounded or dogboned in a click, tool diameter and cutting depth in Settings |
 | **Saving** | Always saved, versions with Time Machine retention, compare as a ghost, restore, variants |
 | **Assembly** | 7 joint types with limits, animate with collisions, chains, closed loops solved with OndselSolver, mass and center of mass |
 | **Search** | Ctrl+K for commands, bodies and sketches, typo-tolerant, English and German; sentences (*4 holes M3 in the corners*) and questions (*Why is this red?*) |

@@ -1682,6 +1682,20 @@ void Gui::Shell::showSettings()
     });
     addRow(printCard, T("Estimate"), match);
     general->addWidget(hint(T("Print the test piece once and click what fit. Fit, Thread and Print View use these values.")));
+    // E17 Fräsansicht (Design::millCheck): Fräser-Ø und wie tief er schneidet (Vielfaches des Ø)
+    auto millCard = addCard(general, T("CNC Milling"));
+    for (const auto& [key, label, fallback, suffix, low, top] :
+         {std::tuple {"MillTool", "Tool diameter", 6.0, " mm", 0.5, 50.0}, std::tuple {"MillDepth", "Cutting depth", 4.0, " × Ø", 1.0, 20.0}}) {
+        auto box = new QDoubleSpinBox;
+        box->setRange(low, top);
+        box->setDecimals(1);
+        box->setSingleStep(0.5);
+        box->setSuffix(QString::fromUtf8(suffix));
+        box->setValue(myParams()->GetFloat(key, fallback));
+        QObject::connect(box, &QDoubleSpinBox::valueChanged, box, [key](double v) { myParams()->SetFloat(key, v); });
+        addRow(millCard, T(label), box);
+        (*fields)[key] = box;
+    }
     general->addStretch();
 
     // --- Seite Navigation ---

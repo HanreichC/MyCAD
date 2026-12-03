@@ -220,6 +220,25 @@ DesignExport int completeDimensions(Sketcher::SketchObject* sketch, int& dof);
 /// Druckrichtung des Designs (global, "nach oben"); Vorgabe +Z. Gespeichert am Wurzel-Bauteil.
 DesignExport Base::Vector3d printUp(App::Document* doc);
 DesignExport void setPrintUp(App::Document* doc, const Base::Vector3d& up);
+/// E17 Fertigungsart des Designs: "FDM" (Vorgabe) oder "CNC". Gespeichert am Wurzel-Bauteil wie die Druckrichtung.
+DesignExport std::string process(App::Document* doc);
+DesignExport void setProcess(App::Document* doc, const std::string& process);
+/// E17 Fräsansicht, 3-Achs von oben (up wie die Druckrichtung, die Unterseite liegt auf dem Tisch). Dreiecke (je drei
+/// Punkte): vom Werkzeug nicht erreichbar (Hinterschnitt), Spalt enger als das Werkzeug, tiefer als depthRatio × Ø unter
+/// der Oberkante, auf dem Tisch; corners: scharfe Innenecken entlang up als Strecken (je zwei Punkte) und ihre Kantennamen
+struct MillCheckResult
+{
+    std::vector<Base::Vector3f> unreachable, narrow, deep, table, corners;
+    double unreachableArea = 0, narrowArea = 0, deepArea = 0;
+    std::vector<std::string> cornerEdges;
+};
+/// shape in eigenen Koordinaten, up in denselben; tool: Werkzeugdurchmesser in mm
+DesignExport MillCheckResult millCheck(Part::TopoShape shape, const Base::Vector3d& up, double tool, double depthRatio);
+/// Körper mit der Richtung des Designs und Werkzeug aus den Einstellungen (MillTool, MillDepth)
+DesignExport MillCheckResult millCheck(Body* body);
+/// scharfe Innenecken fräsbar: Abrundung mit Radius knapp über dem Werkzeugradius oder Dogbone (Freistich); nullptr,
+/// wenn es keine gibt
+DesignExport App::DocumentObject* millCorners(Body* body, bool dogbone);
 
 /// Name ("FaceN", "EdgeN", "VertexN") des Elements in shape, das geometrisch element entspricht (Schwerpunkt + Größe)
 DesignExport std::string elementName(const TopoDS_Shape& shape, const TopoDS_Shape& element);
@@ -467,6 +486,9 @@ public:
     App::PropertyLength RadiusEnd;
     /// Druckbar (Phase 11.3): Kanten, deren Rundung in Druckrichtung überhinge (Unterkanten), bekommen 45°-Fasen
     App::PropertyBool PrintChamfer;
+    /// Fräsen (E17): statt der Rundung ein Freistich (Zylinder mit Radius Size durch die Innenkante), die Ecke bleibt
+    /// für ein eckiges Gegenstück frei
+    App::PropertyBool Dogbone;
     App::DocumentObjectExecReturn* compute() override
     {
         return run(true);
