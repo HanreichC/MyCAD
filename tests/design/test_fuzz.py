@@ -405,7 +405,7 @@ class Workflow:
             f = feature(self.doc, "Design::Slices", Design.componentOf(b), Thickness=t,
                         Method=self.rng.choice(["Stacked", "Interlocked"]), Spacing=self.rng.uniform(2 * t, 40))
             f.SourceBodies = [b]
-            f.SourceFeatures = [b.Tip]
+            f.SourceFeatures = [Design.stateAtMarker(b)]  # wie der Befehl; b.Tip läge hinter der Marke (Zyklus, Seed 23)
             layers = Design.newBody(f)
             self.doc.recompute()
             text = "slices %s of %s %s t%.1f s%.1f" % (f.Name, b.Name, f.Method, t, f.Spacing.Value)
@@ -421,6 +421,7 @@ class Workflow:
                 raise AssertionError("%s: %d slices, not flat %s, overlapping %s; %s" % (
                     text, len(solids), flat, touching, [(str(a.BoundBox), len(a.Faces)) for a in solids[:4]]))
             plates = [layers]
+            crumbs = sum(1 for a in solids if Design.plate(a) is None)  # erlaubt, siehe oben; der Export lässt sie weg
             text += ": %d" % len(solids)
         else:
             x0, y0, z0 = (self.rng.uniform(-200, 200) for _ in range(3))
@@ -434,6 +435,7 @@ class Workflow:
             for a in blocks:
                 sk = sketch(self.doc, rect(*a[:2], *a[3:5]), App.Placement(V(0, 0, a[2]), App.Rotation()))
                 plates.append(extrude(self.doc, sk, a[5] - a[2])[1])
+            crumbs = 0
             union = plates[0].Shape.fuse([p.Shape for p in plates[1:]]).Volume
             f = Design.fingerJoints(plates)
             f.FingerWidth = self.rng.uniform(3, 30)
@@ -454,9 +456,41 @@ class Workflow:
             files, skipped = DesignLaser.write(self.doc, out, plates)
         except ValueError as e:  # größer als das Blatt: die Oberfläche sagt es
             return text + ", export refused: " + str(e)[:60]
-        if skipped:
-            raise AssertionError("%s: export left out plates %s" % (text, skipped))
+        if len(skipped) > crumbs:
+            raise AssertionError("%s: export left out plates %s (%d crumbs)" % (text, skipped, crumbs))
         return text + ", %d files" % len(files)
+
+    def resin(self):
+        """E17 Harz: einen Körper manchmal erst ganz aushöhlen (Wandstärke ohne Öffnung), dann Harzansicht (markierte
+        Flächen nie mehr als die Oberfläche) und Ablauflöcher: geht der Schritt ohne Fehler, bleibt kein geschlossener
+        Hohlraum, und es kommt kein Material dazu"""
+        b = self.pick(bodies(self.doc))
+        if not b or not b.Shape.Solids:
+            return None
+        Design.setProcess(self.doc, "Resin")
+        text = "resin %s" % b.Name
+        if self.rng.random() < 0.6:
+            shell = feature(self.doc, "Design::Shell", Design.componentOf(b), Edges=[], Size=self.rng.uniform(0.8, 4))
+            Design.attachToBodies(shell, [b])
+            self.doc.recompute()
+            text += ", hollowed %s %.1f%s" % (shell.Name, shell.Size.Value, " refused" if "Invalid" in shell.State else "")
+        r = Design.resinCheck(b)
+        if r["overhang"] + r["thin"] > b.Shape.Area * 2.01 + 1e-6 or min(r["overhang"], r["thin"]) < 0:
+            raise AssertionError("%s marks %.1f mm² of %.1f mm²: %s" % (text, r["overhang"] + r["thin"], b.Shape.Area, r))
+        text += ": %d hollows" % r["hollows"]
+        if not r["hollows"]:
+            return text
+        before = b.Shape.Volume
+        f = Design.drainHollows(b)
+        if f is None:
+            raise AssertionError("%s: hollows but no drain holes" % text)
+        if "Invalid" in f.State:
+            return text + ", drain refused: " + f.getStatusString()
+        left = Design.resinCheck(b)["hollows"]
+        if left or b.Shape.Volume > before + 1e-6:
+            raise AssertionError("%s, drain %s: %d hollows left, volume %.3f -> %.3f" % (
+                text, f.Name, left, before, b.Shape.Volume))
+        return text + ", drained " + f.Name
 
     def gear_part(self):
         """F3: Zahnstange oder Hohlrad aus dem Baukasten, am letzten Stirnrad oder irgendwo"""
@@ -568,11 +602,15 @@ class Workflow:
     STEPS += [(mill, 2)]
     TABLES[13] = list(STEPS)  # 03.12.2026: Fertigungsart CNC, Fräsansicht, Innenecken (E17)
     STEPS += [(laser, 2)]
-    TABLES[14] = STEPS  # 03.12.2026: Laser, Fingerzinken, Scheiben (E17)
+    TABLES[14] = list(STEPS)  # 03.12.2026: Laser, Fingerzinken, Scheiben (E17)
+    STEPS += [(resin, 2)]
+    TABLES[15] = STEPS  # 04.12.2026: Harz, Hohlräume, Ablauflöcher (E17)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))
         fn = self.rng.choices(fns, weights)[0]
+        if os.environ.get("FUZZ_TRACE"):  # hängt ein Schritt, steht hier welcher
+            print("  start: " + fn.__name__, flush=True)
         try:
             text = fn(self)
         except (AssertionError, AttributeError, TypeError, NameError):  # Fehler im Test oder echter Befund

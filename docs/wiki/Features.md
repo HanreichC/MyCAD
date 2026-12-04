@@ -268,6 +268,9 @@ Worth knowing:
   that are not one flat plate (hatched red), plates counted by thickness. **Finger Joints** (MODIFY) interlocks the
   walls of a box, **Slice for Laser** (MODIFY) cuts a body into stacked layers or interlocked slices, **Export for
   Laser** (FILE, PRINT) lays the plates flat on the sheet as DXF, widened by half the kerf.
+- **Resin printing:** switch the legend to **Resin** for the Resin View: closed hollows (striped purple, seen through
+  the body), overhangs, walls thinner than the resin limit. **Add Drain Holes** drills two holes from each hollow down
+  through the bottom; wall limit and hole diameter in Settings › Resin Printing.
 
   ![Print View](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_PrintView.gif)
 

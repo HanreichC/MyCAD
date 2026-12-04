@@ -37,6 +37,7 @@ public:
         add_varargs_method("attachToBodies", &Module::attachToBodies, "attachToBodies(feature, [bodies]): feature changes bodies");
         add_varargs_method("rollbackMarker", &Module::rollbackMarker, "rollbackMarker(doc): active entries, -1 = all");
         add_varargs_method("setRollbackMarker", &Module::setRollbackMarker, "setRollbackMarker(doc, n): roll back");
+        add_varargs_method("stateAtMarker", &Module::stateAtMarker, "stateAtMarker(body): its last step before the rollback marker");
         add_varargs_method("componentOf", &Module::componentOf, "componentOf(obj): component containing obj");
         add_varargs_method("moveInTimeline", &Module::moveInTimeline,
                            "moveInTimeline(obj, index): move; raises ValueError naming the dependency when not allowed");
@@ -101,6 +102,11 @@ public:
                            "corners (names of sharp inner edges along up)");
         add_varargs_method("millCorners", &Module::millCorners,
                            "millCorners(body[, dogbone]): fillet (or dogbone) on the sharp inner corners, None if there are none");
+        add_varargs_method("resinCheck", &Module::resinCheck,
+                           "resinCheck(body): dict of hollows (closed, without a drain), overhang and thin areas (mm²) "
+                           "with the limits for resin");
+        add_varargs_method("drainHollows", &Module::drainHollows,
+                           "drainHollows(body): drain holes into every closed hollow, None if there is none");
         add_varargs_method("suggestPrintUp", &Module::suggestPrintUp,
                            "suggestPrintUp(doc): print direction with little support and height that fits the bed");
         add_varargs_method("printSize", &Module::printSize, "printSize(body): (width, depth, height) in print direction");
@@ -194,6 +200,11 @@ private:
     {
         Design::setRollbackMarker(doc(args), static_cast<int>(Py::Long(args[1])));
         return Py::None();
+    }
+    Py::Object stateAtMarker(const Py::Tuple& args)
+    {
+        App::DocumentObject* f = Design::stateAtMarker(obj<Body>(args[0]));
+        return f ? py(f) : Py::Object();
     }
     Py::Object componentOf(const Py::Tuple& args)
     {
@@ -527,7 +538,26 @@ private:
     }
     Py::Object millCorners(const Py::Tuple& args)
     {
-        App::DocumentObject* f = Design::millCorners(obj<Body>(args[0]), args.size() > 1 && PyObject_IsTrue(args[1].ptr()));
+        try {
+            App::DocumentObject* f = Design::millCorners(obj<Body>(args[0]), args.size() > 1 && PyObject_IsTrue(args[1].ptr()));
+            return f ? py(f) : Py::Object();
+        }
+        catch (const Base::ValueError& e) {
+            throw Py::ValueError(e.what());
+        }
+    }
+    Py::Object resinCheck(const Py::Tuple& args)
+    {
+        const Design::ResinCheckResult r = Design::resinCheck(obj<Body>(args[0]));
+        Py::Dict d;
+        d["hollows"] = Py::Long(r.hollows);
+        d["overhang"] = Py::Float(r.print.overhangArea);
+        d["thin"] = Py::Float(r.print.thinArea);
+        return d;
+    }
+    Py::Object drainHollows(const Py::Tuple& args)
+    {
+        App::DocumentObject* f = Design::drainHollows(obj<Body>(args[0]));
         return f ? py(f) : Py::Object();
     }
     Py::Object suggestPrintUp(const Py::Tuple& args)
@@ -667,6 +697,7 @@ PyMOD_INIT_FUNC(Design)
     Design::Fastener::init();
     Design::FingerJoint::init();
     Design::Slices::init();
+    Design::DrainHoles::init();
     Design::Rib::init();
     Design::ReplaceFace::init();
     Design::SplitFace::init();

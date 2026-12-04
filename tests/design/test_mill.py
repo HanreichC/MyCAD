@@ -100,3 +100,21 @@ class Mill(DesignTest):
             self.assertAlmostEqual(f.Size.Value, 5.5, places=6)
         finally:
             grp.SetFloat("MillTool", old)
+
+    def test_corners_that_cannot_be_rounded_leave_no_step(self):
+        """passt die Rundung nicht (Fräser Ø30 in eine Tasche 30 × 20), bleibt kein roter Schritt stehen: er rechnete
+        bei jedem Neuberechnen wieder, an 154 Ecken eines Zahnrads zwei Minuten (Fuzz 15, Seed 6); die Meldung rät zu
+        Dogbones"""
+        b = self.pocket()
+        steps, volume = len(Design.timeline(self.doc)), b.Shape.Volume
+        grp = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD")
+        old = grp.GetFloat("MillTool", 6)
+        try:
+            grp.SetFloat("MillTool", 30)
+            with self.assertRaisesRegex(Exception, "add dogbones instead"):
+                Design.millCorners(b)
+        finally:
+            grp.SetFloat("MillTool", old)
+        self.assertEqual(len(Design.timeline(self.doc)), steps)
+        self.assertAlmostEqual(b.Shape.Volume, volume, places=6)
+        self.assertNoErrors()

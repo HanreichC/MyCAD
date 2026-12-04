@@ -2,6 +2,7 @@
 
 #include "Features.h"
 
+#include <chrono>
 #include <App/Datums.h>
 #include <App/Document.h>
 #include <App/DocumentObjectGroup.h>
@@ -33,6 +34,8 @@
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <gp_Lin.hxx>
 #include <Mod/Part/App/ExtrusionHelper.h>
+#include <Mod/Part/App/SignalException.h>
+#include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <Mod/Part/App/TopoShapeOpCode.h>
 
 #include <BRepAlgoAPI_Splitter.hxx>
@@ -91,6 +94,8 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepClass3d.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <TopTools_ListOfShape.hxx>
@@ -103,6 +108,8 @@
 #include <gp_Circ.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <Message_ProgressIndicator.hxx>
+#include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <gp_Pln.hxx>
 
@@ -3581,7 +3588,7 @@ std::string Design::process(App::Document* doc)
     App::Part* part = root(doc, false);
     auto prop = part ? freecad_cast<App::PropertyString*>(part->getPropertyByName("Process")) : nullptr;
     const std::string value = prop ? prop->getValue() : "";
-    return value == "CNC" || value == "Laser" ? value : "FDM";
+    return value == "CNC" || value == "Laser" || value == "Resin" ? value : "FDM";
 }
 
 void Design::setProcess(App::Document* doc, const std::string& process)
@@ -3592,7 +3599,7 @@ void Design::setProcess(App::Document* doc, const std::string& process)
         prop = static_cast<App::PropertyString*>(
             part->addDynamicProperty("App::PropertyString", "Process", "Print", "How it is made", App::Prop_Hidden));
     }
-    prop->setValue(process == "CNC" || process == "Laser" ? process : "FDM");
+    prop->setValue(process == "CNC" || process == "Laser" || process == "Resin" ? process : "FDM");
 }
 
 bool Design::plateOf(const TopoDS_Shape& solid, TopoDS_Face& face, double& thickness)
@@ -3842,6 +3849,81 @@ App::DocumentObject* Design::millCorners(Body* body, bool dogbone)
     f->Dogbone.setValue(dogbone);
     // 10 % über dem Werkzeugradius, auf 0,1 mm aufgerundet: genau der Radius ließe den Fräser in der Ecke rattern
     f->Size.setValue(std::ceil(tool * 0.55 * 10 - 1e-9) / 10);
+    attachToBodies(f, {body});
+    body->getDocument()->recompute();
+    if (f->isError()) {
+        // ging nicht: kein roter Schritt, der bei jedem Neuberechnen wieder rechnet (an 154 Ecken eines Zahnrads je
+        // Versuch 10 s, Fuzz 15, Seed 6); sein Größenvorschlag hülfe nicht, kleiner als der Fräser lässt sich nicht fräsen
+        removeFromTimeline(f);
+        body->getDocument()->recompute();
+        throw Base::ValueError(dogbone ? "The dogbones do not fit these corners"
+                                       : "These corners cannot be rounded for the cutter; add dogbones instead");
+    }
+    return f;
+}
+
+namespace
+{
+/// innere Schalen eines Volumenkörpers: eingeschlossene Hohlräume
+std::vector<TopoDS_Shell> hollowsOf(const TopoDS_Solid& solid)
+{
+    std::vector<TopoDS_Shell> out;
+    const TopoDS_Shell outer = BRepClass3d::OuterShell(solid);
+    for (TopExp_Explorer s(solid, TopAbs_SHELL); s.More(); s.Next()) {
+        if (!s.Current().IsSame(outer)) {
+            out.push_back(TopoDS::Shell(s.Current()));
+        }
+    }
+    return out;
+}
+
+/// Richtung nach oben beim Drucken, in Koordinaten der Komponente von body
+Base::Vector3d bodyUp(Design::Body* body)
+{
+    Base::Vector3d up = Design::printUp(body->getDocument());
+    Design::componentOf(body)->globalPlacement().getRotation().inverse().multVec(up, up);
+    return up;
+}
+}  // namespace
+
+Design::ResinCheckResult Design::resinCheck(Part::TopoShape shape, const Base::Vector3d& up, double maxAngle, double minWall)
+{
+    ResinCheckResult result;
+    result.print = printCheck(shape, up, maxAngle, minWall);
+    shape.setPlacement(Base::Placement());
+    for (TopExp_Explorer s(shape.getShape(), TopAbs_SOLID); s.More(); s.Next()) {
+        for (const TopoDS_Shell& hollow : hollowsOf(TopoDS::Solid(s.Current()))) {
+            ++result.hollows;
+            std::vector<Base::Vector3d> points;
+            std::vector<Data::ComplexGeoData::Facet> facets;
+            Part::TopoShape(hollow).getFaces(points, facets, 0.05);
+            for (const auto& f : facets) {
+                for (const uint32_t i : {f.I1, f.I2, f.I3}) {
+                    result.hollow.emplace_back(float(points[i].x), float(points[i].y), float(points[i].z));
+                }
+            }
+        }
+    }
+    return result;
+}
+
+Design::ResinCheckResult Design::resinCheck(Body* body)
+{
+    ParameterGrp::handle params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
+    return resinCheck(body->Shape.getShape(), bodyUp(body), params->GetFloat("OverhangAngle", 45),
+                      params->GetFloat("ResinWall", 0.6));
+}
+
+App::DocumentObject* Design::drainHollows(Body* body)
+{
+    if (resinCheck(body).hollows == 0) {
+        return nullptr;
+    }
+    auto f = newFeature<DrainHoles>(body, "Design::DrainHoles", "DrainHoles");
+    f->Direction.setValue(bodyUp(body));
+    f->Diameter.setValue(App::GetApplication()
+                             .GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD")
+                             ->GetFloat("DrainHole", 3.5));
     attachToBodies(f, {body});
     body->getDocument()->recompute();
     return f;
@@ -5004,6 +5086,9 @@ App::DocumentObjectExecReturn* Feature::execute()
     auto dressUp = dynamic_cast<DressUp*>(this);
     const std::vector<std::string> maps = dressUp ? dressUp->ElementMaps.getValues() : std::vector<std::string>();
     const std::vector<std::string> hints = dressUp ? dressUp->ElementHints.getValues() : std::vector<std::string>();
+    if (dressUp) {
+        dressUp->started = std::chrono::steady_clock::now();
+    }
     App::DocumentObjectExecReturn* result = compute();
     if (dressUp && result && result != StdReturn) {
         dressUp->ElementMaps.setValues(maps);
@@ -5522,7 +5607,10 @@ DressUp::DressUp()
 double DressUp::largestWorking(const std::function<bool(double)>& try_) const
 {
     double lo = 0, hi = Size.getValue();
-    for (int i = 0; i < 12; ++i) {  // ponytail: 12 Versuche je Fehler, reicht auf 0,03 % der Größe genau
+    // ponytail: 12 Versuche je Fehler, reicht auf 0,03 % der Größe genau; 3 s nach Beginn der Berechnung ist Schluss
+    // (dann eben ein gröberer oder kein Vorschlag): an einem Zahnrad mit 154 Innenecken dauerte jeder Versuch 10 s,
+    // eine Wand im Kegelrad über 2 Minuten, bei jedem Neuberechnen wieder (Fuzz 15, Seeds 6 und 20)
+    for (int i = 0; i < 12 && std::chrono::steady_clock::now() - started < std::chrono::seconds(3); ++i) {
         const double mid = (lo + hi) / 2;
         (try_(mid) ? lo : hi) = mid;
     }
@@ -6271,6 +6359,27 @@ Shell::Shell()
     ADD_PROPERTY_TYPE(Outside, (false), "Shell", App::Prop_None, "Add the wall thickness outside");
 }
 
+namespace
+{
+/// Fortschritt, der nach einer Frist abbricht: OCCT fragt UserBreak in seinen Schleifen ab und gibt dann auf
+class Deadline: public Message_ProgressIndicator
+{
+public:
+    explicit Deadline(std::chrono::steady_clock::time_point until)
+        : until(until)
+    {}
+    bool UserBreak() override
+    {
+        return std::chrono::steady_clock::now() > until;
+    }
+    void Show(const Message_ProgressScope&, const bool) override
+    {}
+
+private:
+    std::chrono::steady_clock::time_point until;
+};
+}  // namespace
+
 App::DocumentObjectExecReturn* Shell::compute()
 {
     if (Bodies.getSize() != 1 || BaseFeatures.getSize() != 1) {
@@ -6282,15 +6391,38 @@ App::DocumentObjectExecReturn* Shell::compute()
     if (t < Precision::Confusion()) {
         return new App::DocumentObjectExecReturn("Thickness must be greater than zero");
     }
+    bool timedOut = false;
     const auto hollow = [&](double thickness) {  // ohne geöffnete Fläche entsteht ein geschlossener Hohlkörper
         Part::TopoShape r(0, getDocument()->getStringHasher());
         try {
+            // OCCT stürzt beim Versetzen mancher Freiformflächen ab (Kegelrad, Fuzz 15, Seed 20): der Signal-Handler
+            // springt zum nächsten Standard_ErrorHandler (OCC_CATCH_SIGNALS, hier ausgeschrieben, weil Design ohne
+            // OCC_CONVERT_SIGNALS baut), Raise() wirft daraus einen Standard_Failure wie jeden anderen.
+            // ponytail: der Sprung überspringt Destruktoren in OCCT, das kostet etwas Speicher; besser als ein Absturz
+            Part::SignalException crash;
+            Standard_ErrorHandler catcher;
+            if (setjmp(catcher.Label())) {
+                catcher.Raise();
+            }
             if (faces.empty()) {
                 // ganz geschlossen: ThickSolid braucht eine offene Fläche. Stattdessen den Körper um die Wand versetzen
                 // und den Unterschied nehmen (innen: Hohlraum im Körper, außen: Hülle um ihn)
+                // wie makeElementOffset, aber mit Frist: an den Freiformflächen eines Kegelrads rechnete OCCT über
+                // eine Minute und stürzte dann ab, bei jedem Neuberechnen wieder (Fuzz 15, Seed 20).
+                // ponytail: 10 s ab Beginn der Berechnung, dann gibt es auf; schnellere Rechner schaffen mehr
+                Handle(Deadline) clock = new Deadline(started + std::chrono::seconds(10));
+                BRepOffsetAPI_MakeOffsetShape offset;
+                offset.PerformByJoin(shape.getShape(), Outside.getValue() ? thickness : -thickness, 1e-6,
+                                     BRepOffset_Skin, true, false, GeomAbs_Intersection, false, clock->Start());
+                if (!offset.IsDone()) {
+                    timedOut = timedOut || clock->UserBreak();
+                    return Part::TopoShape();
+                }
                 Part::TopoShape other(0, getDocument()->getStringHasher());
-                other.makeElementOffset(shape, Outside.getValue() ? thickness : -thickness, 1e-6, true, false, 0,
-                                        Part::JoinType::intersection);
+                other.makeElementShape(offset, shape, Part::OpCodes::Offset);
+                if (!other.hasSubShape(TopAbs_SOLID)) {
+                    other = other.makeElementSolid();
+                }
                 r.makeElementCut(Outside.getValue() ? std::vector<Part::TopoShape> {other, shape}
                                                     : std::vector<Part::TopoShape> {shape, other});
             }
@@ -6319,6 +6451,9 @@ App::DocumentObjectExecReturn* Shell::compute()
         return sensible ? r : Part::TopoShape();
     };
     const Part::TopoShape res = hollow(t);
+    if (res.isNull() && timedOut) {
+        return new App::DocumentObjectExecReturn("Gave up on the wall after 10 s; these faces are too complex to offset");
+    }
     if (res.isNull()) {
         if (const double best = largestWorking([&](double s) { return !hollow(s).isNull(); }); best > 0) {
             std::ostringstream label;
@@ -7561,10 +7696,13 @@ App::DocumentObjectExecReturn* Slices::compute()
     if (interlocked && s < 2 * t) {
         return new App::DocumentObjectExecReturn("The slices must be at least twice the sheet thickness apart");
     }
-    const Part::TopoShape shape = state->shapeFor(sources.front());
+    Part::TopoShape shape = state->shapeFor(sources.front());
     if (shape.isNull() || shape.countSubShapes(TopAbs_SOLID) == 0) {
         return new App::DocumentObjectExecReturn("The body has no solid to slice");
     }
+    // aneinanderliegende Körper (Scheiben aus Scheiben) erst vereinen: läge die Ebene auf ihrer gemeinsamen Fläche,
+    // käme dieselbe Platte sonst zweimal heraus (Fuzz 15, Seed 22)
+    shape = fuseAll(shape.getSubTopoShapes(TopAbs_SOLID), getDocument()->getStringHasher());
     Bnd_Box box;
     BRepBndLib::AddOptimal(shape.getShape(), box, false, false);  // ohne Toleranzzugabe: 10 mm in 5-mm-Lagen sind 2
     double x0, y0, z0, x1, y1, z1;
@@ -7663,6 +7801,121 @@ FingerJoint* Design::makeFingerJoints(const std::vector<Body*>& bodies)
     attachToBodies(f, bodies);
     bodies.front()->getDocument()->recompute();
     return f;
+}
+
+PROPERTY_SOURCE(Design::DrainHoles, Design::Feature)
+
+DrainHoles::DrainHoles()
+{
+    ADD_PROPERTY_TYPE(Diameter, (3.5), "Parameters", App::Prop_None, "Diameter of each drain hole");
+    ADD_PROPERTY_TYPE(Direction, (Base::Vector3d(0, 0, 1)), "Drain", App::Prop_Hidden, "Up while printing");
+    Operation.setStatus(App::Property::Hidden, true);
+}
+
+App::DocumentObjectExecReturn* DrainHoles::compute()
+{
+    if (Bodies.getSize() != 1) {
+        return new App::DocumentObjectExecReturn("Select one body");
+    }
+    const double d = Diameter.getValue();
+    if (d < 0.5) {
+        return new App::DocumentObjectExecReturn("The drain holes must be at least 0.5 mm wide");
+    }
+    const Part::TopoShape base = baseShape(0);
+    if (base.isNull() || base.countSubShapes(TopAbs_SOLID) == 0) {
+        return new App::DocumentObjectExecReturn("The body has no solid");
+    }
+    Base::Vector3d up = Direction.getValue();
+    if (up.Length() < 1e-9) {
+        up = Base::Vector3d(0, 0, 1);
+    }
+    // gerechnet in einem Rahmen mit z nach oben: Löcher senkrecht nach unten
+    gp_Trsf toLocal;
+    toLocal.SetTransformation(gp_Ax3(gp::Origin(), gp_Dir(up.x, up.y, up.z)));
+    const TopoDS_Shape local = BRepBuilderAPI_Transform(base.getShape(), toLocal, true).Shape();
+    Bnd_Box all;
+    BRepBndLib::AddOptimal(local, all, false, false);
+    double ax0, ay0, az0, ax1, ay1, az1;
+    all.Get(ax0, ay0, az0, ax1, ay1, az1);
+    std::vector<Part::TopoShape> holes;
+    for (TopExp_Explorer s(local, TopAbs_SOLID); s.More(); s.Next()) {
+        const TopoDS_Solid& solid = TopoDS::Solid(s.Current());
+        const auto hollows = hollowsOf(solid);
+        if (hollows.empty()) {
+            continue;
+        }
+        // im Hohlraum = in der Außenhülle und nicht im Material
+        BRepClass3d_SolidClassifier material(solid);
+        BRepClass3d_SolidClassifier hull(BRepBuilderAPI_MakeSolid(BRepClass3d::OuterShell(solid)).Solid());
+        for (const TopoDS_Shell& hollow : hollows) {
+            Bnd_Box box;
+            BRepBndLib::AddOptimal(hollow, box, false, false);
+            double x0, y0, z0, x1, y1, z1;
+            box.Get(x0, y0, z0, x1, y1, z1);
+            const double zm = (z0 + z1) / 2;
+            // zwei Löcher, ein Viertel von den Enden der längeren Seite (eins lässt Luft nach), bei einem kleinen
+            // Hohlraum eins in der Mitte; gesucht auf der Mittellinie in halber Höhe
+            const bool alongX = x1 - x0 >= y1 - y0;
+            const double length = alongX ? x1 - x0 : y1 - y0;
+            const int wanted = length >= 4 * d ? 2 : 1;
+            std::vector<gp_Pnt> spots;
+            for (const double k : wanted == 2 ? std::array {0.25, 0.75, 0.5} : std::array {0.5, 0.25, 0.75}) {
+                spots.emplace_back(alongX ? x0 + k * (x1 - x0) : (x0 + x1) / 2, alongX ? (y0 + y1) / 2 : y0 + k * (y1 - y0), zm);
+            }
+            const auto inHollow = [&](const gp_Pnt& p) {
+                material.Perform(p, 1e-6);
+                hull.Perform(p, 1e-6);
+                return material.State() == TopAbs_OUT && hull.State() == TopAbs_IN;
+            };
+            const auto drill = [&](const gp_Pnt& p) {
+                holes.emplace_back(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(p.X(), p.Y(), az0 - 1), gp::DZ()), d / 2,
+                                                            p.Z() - az0 + 1).Shape());
+            };
+            int drilled = 0;
+            for (const gp_Pnt& p : spots) {
+                if (drilled < wanted && inHollow(p)) {
+                    drill(p);
+                    ++drilled;
+                }
+            }
+            if (drilled == 0) {
+                // die Mitte liegt nicht im Hohlraum (ein Ring um eine Bohrung, Fuzz 15, Seeds 16 und 21): ein Loch an
+                // der tiefsten Stelle der Wand, knapp davor im Hohlraum. ponytail: nur eins, die tiefsten 200 Dreiecke
+                std::vector<Base::Vector3d> points;
+                std::vector<Data::ComplexGeoData::Facet> facets;
+                Part::TopoShape(hollow).getFaces(points, facets, 0.05);
+                std::ranges::sort(facets, {}, [&](const auto& f) { return points[f.I1].z + points[f.I2].z + points[f.I3].z; });
+                for (size_t i = 0; i < facets.size() && i < 200 && drilled == 0; ++i) {
+                    const Base::Vector3d &a = points[facets[i].I1], &b = points[facets[i].I2], &c = points[facets[i].I3];
+                    const Base::Vector3d n = (b - a).Cross(c - a), m = (a + b + c) / 3;
+                    if (n.Length() < 1e-12) {
+                        continue;
+                    }
+                    for (const double side : {0.01, -0.01}) {
+                        const Base::Vector3d q = m + n / n.Length() * side;
+                        if (drilled == 0 && inHollow(gp_Pnt(q.x, q.y, q.z))) {
+                            drill(gp_Pnt(q.x, q.y, q.z));
+                            ++drilled;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (holes.empty()) {
+        return new App::DocumentObjectExecReturn("The body has no closed hollow to drain");
+    }
+    auto hasher = getDocument()->getStringHasher();
+    const Part::TopoShape drills(BRepBuilderAPI_Transform(fuseAll(holes, hasher).getShape(), toLocal.Inverted(), true).Shape());
+    Part::TopoShape result(0, hasher);
+    result.makeElementCut({base, drills});
+    for (TopExp_Explorer s(result.getShape(), TopAbs_SOLID); s.More(); s.Next()) {
+        if (!hollowsOf(TopoDS::Solid(s.Current())).empty()) {
+            return new App::DocumentObjectExecReturn("A hollow is still closed; add a hole there with Hole");
+        }
+    }
+    setResults({result});
+    return StdReturn;
 }
 
 PROPERTY_SOURCE(Design::Fastener, Design::Feature)

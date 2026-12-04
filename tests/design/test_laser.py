@@ -117,6 +117,18 @@ class Laser(DesignTest):
         self.assertAlmostEqual(x0, DesignLaser.GAP, places=3)  # am Rand des Blatts
         self.assertEqual(len([x for x in e if x["type"] == "ARC"]), 4)  # runde Ecken des Strahls
 
+    def test_gear_plate_with_kerf(self):
+        """ein Zahnrad als Platte: die BSpline-Flanken werden zum Linienzug versetzt (am Original hing makeOffset2D
+        minutenlang, Fuzz 15, Seed 19); die Kontur wächst rundum um die halbe Schnittbreite"""
+        f = feature(self.doc, "Design::Primitive", Type="Spur Gear", Module=1.5, Teeth=20, Height=3)
+        b = new_body(f)
+        self.doc.recompute()
+        (_, _, face), = DesignLaser.parts([b], kerf=0.15)[0]
+        plain, _ = Design.plate(b.Shape.Solids[0])
+        # Kontur größer, Bohrung enger: im Mittel rundum 0,075 mm mehr (der Linienzug liegt bis 0,01 mm innen)
+        self.assertAlmostEqual((face.Area - plain.Area) / plain.Length, 0.075, delta=0.01)
+        self.assertTrue(face.isValid())
+
     def test_not_flat_bodies_are_left_out(self):
         self.plate()
         pocket = self.plate(at=(100, 0))
@@ -283,6 +295,10 @@ class Laser(DesignTest):
         self.assertAlmostEqual(layers.Shape.Volume, body.Shape.Volume, places=3)
         files, _ = DesignLaser.write(self.doc, self.out(), [layers])
         self.assertEqual(sum(n for _, _, n in files), 2)
+        # Scheiben aus diesen zwei Lagen in 10/3 mm: die mittlere Ebene liegt genau auf der Fuge, eine Platte, nicht
+        # zwei übereinander (Fuzz 15, Seed 22)
+        _, again = self.slices(layers, Thickness=10 / 3)
+        self.assertPlates(again, 3, 10 / 3)
 
     def test_stacked_slices_keep_holes_and_islands(self):
         """ein Loch bleibt in jeder Lage ein Loch; zwei getrennte Teile einer Lage werden zwei Platten"""

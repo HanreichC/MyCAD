@@ -79,6 +79,8 @@ Every step goes into the **Timeline**. Go back, change a dimension, and the rest
 
 **Cut by laser?** Switch the legend to **Laser**: it shows which bodies are flat plates and the outline the laser cuts. **Finger Joints** lets the walls of a box interlock where they meet, **Slice for Laser** turns any body into stacked layers or slices that slot together crosswise, and **Export for Laser** lays every plate flat on the sheet as DXF, widened by half the kerf, one file per sheet thickness.
 
+**Printed in resin?** Switch the legend to **Resin**: closed hollows show right through the body, where resin would stay trapped and the suction could tear the print off. **Add Drain Holes** drills two holes from the floor of each hollow out through the bottom, as one step that follows the body.
+
 ![Print View](src/Gui/Shell/help/images/Design_PrintView.gif)
 
 **Fit** makes a hole and its pin fit: with a little play for printing (tight, normal, loose) or exactly to ISO 286 (H7/g6, H7/h6, H7/k6, H7/p6, H8/f7), with the resulting play shown in microns. **Screw Here** joins two parts in one click: a clearance hole with counterbore or countersink in the top part, and a tapped hole, a hole for a heat-set insert or a nut trap in the bottom part, with the screw length picked from the standard. The screw itself sits in the hole as a body and lands in the Parts List. Threads have a 3D print setting that adds the play and warns when the pitch is too fine for a 0.4 mm nozzle.
@@ -293,7 +295,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 
 - **A check that your part holds**, and a gallery of variants side by side.
 - More gears: bevel pairs beyond 1 : 1.25 and the cycloid's eccentric shaft and output plate.
-- Mechanisms drawn as stick figures, stamps and resin checks.
+- Mechanisms drawn as stick figures and stamps.
 - **Flathub**, so MyCAD installs on any Linux.
 
 <br>
@@ -313,6 +315,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **3D printing** | Print View (overhangs, bed, thin walls), print direction (chosen or suggested), bed size check, Printer Test (clearance, overhang, wall), Print to OrcaSlicer, Bambu Studio, PrusaSlicer and Cura (program, Flatpak, AppImage) |
 | **CNC milling** | Milling View for a 3-axis mill (undercuts, gaps narrower than the tool, too deep, sharp inner corners), corners rounded or dogboned in a click, tool diameter and cutting depth in Settings |
 | **Laser cutting** | Laser View (flat plates, cut outlines), finger joints for boxes, stacked or interlocked slices from any body, Export for Laser: plates flat on the sheet as DXF with kerf compensation, one file per thickness and sheet |
+| **Resin printing** | Resin View (closed hollows seen through the body, overhangs, walls thinner than the resin limit), drain holes in a click, wall limit and hole diameter in Settings |
 | **Saving** | Always saved, versions with Time Machine retention, compare as a ghost, restore, variants |
 | **Assembly** | 7 joint types with limits, animate with collisions, chains, closed loops solved with OndselSolver, mass and center of mass |
 | **Search** | Ctrl+K for commands, bodies and sketches, typo-tolerant, English and German; sentences (*4 holes M3 in the corners*) and questions (*Why is this red?*) |

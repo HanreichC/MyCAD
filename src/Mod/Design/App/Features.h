@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <future>
 
 #include <App/PropertyLinks.h>
@@ -231,7 +232,7 @@ struct LaserCheckResult
     std::vector<double> thicknesses;
 };
 DesignExport LaserCheckResult laserCheck(Part::TopoShape shape);
-/// E17 Fertigungsart des Designs: "FDM" (Vorgabe), "CNC" oder "Laser". Gespeichert am Wurzel-Bauteil wie die
+/// E17 Fertigungsart des Designs: "FDM" (Vorgabe), "CNC", "Laser" oder "Resin". Gespeichert am Wurzel-Bauteil wie die
 /// Druckrichtung.
 DesignExport std::string process(App::Document* doc);
 DesignExport void setProcess(App::Document* doc, const std::string& process);
@@ -251,6 +252,19 @@ DesignExport MillCheckResult millCheck(Body* body);
 /// scharfe Innenecken fräsbar: Abrundung mit Radius knapp über dem Werkzeugradius oder Dogbone (Freistich); nullptr,
 /// wenn es keine gibt
 DesignExport App::DocumentObject* millCorners(Body* body, bool dogbone);
+/// E17 Harzansicht: wie die Druckansicht (Überhang, Bett, dünne Wand mit der Grenze für Harz), dazu Hohlräume ohne
+/// Ablauf (innere Schalen eines Volumenkörpers: das Harz bleibt drin, der Unterdruck reißt den Druck ab) als Dreiecke
+struct ResinCheckResult
+{
+    PrintCheckResult print;
+    std::vector<Base::Vector3f> hollow;
+    int hollows = 0;
+};
+DesignExport ResinCheckResult resinCheck(Part::TopoShape shape, const Base::Vector3d& up, double maxAngle, double minWall);
+/// Körper mit der Richtung des Designs und den Grenzen aus den Einstellungen (OverhangAngle, ResinWall)
+DesignExport ResinCheckResult resinCheck(Body* body);
+/// Ablauflöcher in jeden Hohlraum des Körpers (Schritt DrainHoles); nullptr, wenn er keinen hat
+DesignExport App::DocumentObject* drainHollows(Body* body);
 
 /// Name ("FaceN", "EdgeN", "VertexN") des Elements in shape, das geometrisch element entspricht (Schwerpunkt + Größe)
 DesignExport std::string elementName(const TopoDS_Shape& shape, const TopoDS_Shape& element);
@@ -478,6 +492,8 @@ public:
     /// Für das Umsortieren in der Zeitleiste: gäbe es sie an der neuen Stelle schon bzw. noch?
     bool elementsIn(const Part::TopoShape& shape, size_t body) const;
     App::PropertyIntegerList ElementBodies;  ///< je Element der Index in Bodies (leer: alle zu Bodies[0])
+    /// wann die laufende Berechnung begann (Feature::execute): der Größenvorschlag rechnet nur bis 3 s danach
+    std::chrono::steady_clock::time_point started;
 
 protected:
     /// größter Wert von Size (unter dem jetzigen), bei dem try_ gelingt; 0 wenn keiner (Bisektion, 12 Versuche)
@@ -991,6 +1007,19 @@ public:
 };
 /// Fingerzinken an allen Stößen dieser Platten (mindestens zwei); neuer Schritt in der Timeline
 DesignExport FingerJoint* makeFingerJoints(const std::vector<Body*>& bodies);
+
+/// E17 Harz: je eingeschlossenem Hohlraum zwei Löcher vom Boden des Hohlraums nach unten (gegen die Druckrichtung)
+/// hinaus, damit das Harz abläuft und Luft nachströmt; bei einem kleinen Hohlraum eins. Folgt dem Körper.
+class DesignExport DrainHoles: public Feature
+{
+    PROPERTY_HEADER_WITH_OVERRIDE(Design::DrainHoles);
+
+public:
+    DrainHoles();
+    App::PropertyLength Diameter;
+    App::PropertyVector Direction;  ///< nach oben (Druckrichtung beim Anlegen, Koordinaten der Komponente)
+    App::DocumentObjectExecReturn* compute() override;
+};
 
 /// E17 Scheiben für den Laser (Ersatz für Autodesks eingestellten „Slicer for Fusion 360“): ein Körper als Stapel
 /// waagrechter Platten (Stacked) oder als Gitter senkrechter Platten, die mit halben Schlitzen ineinander gesteckt werden

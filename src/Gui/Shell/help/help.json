@@ -7184,7 +7184,13 @@
      "laser",
      "laser view",
      "plates",
-     "flat"
+     "flat",
+     "resin",
+     "sla",
+     "msla",
+     "resin view",
+     "hollow",
+     "drain hole"
     ],
     "de": [
      "Druckansicht",
@@ -7209,12 +7215,17 @@
      "Laser",
      "Laseransicht",
      "Platten",
-     "flach"
+     "flach",
+     "Harz",
+     "Resin",
+     "Harzansicht",
+     "Hohlraum",
+     "Ablaufloch"
     ]
    },
    "summary": {
-    "en": "Shows right on the model what a 3D printer will struggle with: overhangs that need supports, faces that lie on the bed and walls that are too thin. For CNC milling it shows what the tool cannot reach, for the laser which bodies are flat plates.",
-    "de": "Zeigt direkt am Modell, womit ein 3D-Drucker Mühe hat: Überhänge, die Stützen brauchen, Flächen auf dem Bett und zu dünne Wände. Beim CNC-Fräsen zeigt sie, wohin der Fräser nicht kommt, für den Laser, welche Körper flache Platten sind."
+    "en": "Shows right on the model what a 3D printer will struggle with: overhangs that need supports, faces that lie on the bed and walls that are too thin. For CNC milling it shows what the tool cannot reach, for the laser which bodies are flat plates, for resin hollows the resin cannot drain from.",
+    "de": "Zeigt direkt am Modell, womit ein 3D-Drucker Mühe hat: Überhänge, die Stützen brauchen, Flächen auf dem Bett und zu dünne Wände. Beim CNC-Fräsen zeigt sie, wohin der Fräser nicht kommt, für den Laser, welche Körper flache Platten sind, bei Harz Hohlräume, aus denen das Harz nicht abläuft."
    },
    "steps": {
     "en": [
@@ -7228,6 +7239,8 @@
      "Milled instead of printed? Switch the legend from 3D Print to CNC; the choice is saved with the design. It becomes the Milling View for a 3-axis mill working from above: red stripes are out of the tool's reach (undercuts, holes across), yellow cross-hatching is narrower than the tool, purple stripes are deeper than the tool cuts, orange lines are sharp inner corners, green dots lie on the table.",
      "Under Make machinable the legend lists each body with sharp inner corners. Round rounds them a little more than the tool radius; Add Dogbones cuts a round relief into each corner instead, so a square part still fits into the pocket. Both are one Fillet step (Dogbone for milling in its panel); Ctrl+Z takes it back.",
      "Cut by laser? Switch the legend to Laser; it becomes the Laser View. Green dots mark the outline the laser cuts, red stripes a body that is not cut from one flat plate (a pocket, a chamfer, a step). Under Plates the legend counts them by thickness (5 × 3 mm), Export for Laser saves them as DXF.",
+     "Printed in resin? Switch the legend to Resin; it becomes the Resin View. Purple stripes, shown right through the body, mark a closed hollow: the resin stays inside and the suction can tear the print off. Overhangs and the face on the build plate are shown as for 3D printing; yellow cross-hatching marks walls thinner than the limit for resin.",
+     "Under Drain the resin the legend lists each body with a closed hollow. Add Drain Holes drills two holes from the floor of the hollow straight down through the bottom (one in a small hollow), so the resin runs out and air comes in. It is one Drain Holes step with the Diameter in its panel that follows the body; Ctrl+Z takes it back.",
      "The Print View button stays pressed while it is on. Exit Print View in the legend, or another click on the button, hides it."
     ],
     "de": [
@@ -7241,6 +7254,8 @@
      "Gefräst statt gedruckt? Schalte die Legende von 3D-Druck auf CNC; die Wahl wird mit dem Design gespeichert. Sie wird zur Fräsansicht für eine 3-Achs-Fräse, die von oben arbeitet: rote Streifen erreicht der Fräser nicht (Hinterschnitte, Querbohrungen), gelbe Kreuzschraffur ist enger als der Fräser, lila Streifen liegen tiefer, als der Fräser schneidet, orange Linien sind scharfe Innenecken, grüne Punkte liegen auf dem Tisch.",
      "Unter Fräsbar machen nennt die Legende jeden Körper mit scharfen Innenecken. Runden rundet sie etwas größer als der Fräserradius; Dogbones setzen fräst stattdessen einen runden Freistich in jede Ecke, so passt ein eckiges Teil weiter in die Tasche. Beides ist ein Abrunden-Schritt (Dogbone zum Fräsen in seinem Panel); Strg+Z nimmt ihn zurück.",
      "Gelasert? Schalte die Legende auf Laser; sie wird zur Laseransicht. Grüne Punkte zeigen den Umriss, den der Laser schneidet, rote Streifen einen Körper, der nicht aus einer flachen Platte geschnitten werden kann (eine Tasche, eine Fase, eine Stufe). Unter Platten zählt die Legende sie nach Dicke (5 × 3 mm), Export für Laser speichert sie als DXF.",
+     "Gedruckt in Harz? Schalte die Legende auf Harz; sie wird zur Harzansicht. Lila Streifen, quer durch den Körper sichtbar, zeigen einen geschlossenen Hohlraum: das Harz bleibt drin, und der Unterdruck kann den Druck abreißen. Überhänge und die Fläche auf der Bauplattform zeigt sie wie beim 3D-Druck; gelbe Kreuzschraffur zeigt Wände unter der Grenze für Harz.",
+     "Unter Harz ablaufen lassen nennt die Legende jeden Körper mit geschlossenem Hohlraum. Ablauflöcher setzen bohrt zwei Löcher vom Boden des Hohlraums senkrecht nach unten durch die Unterseite (bei einem kleinen Hohlraum eins), so läuft das Harz ab und Luft strömt nach. Es ist ein Schritt Ablauflöcher mit dem Durchmesser im Panel, der dem Körper folgt; Strg+Z nimmt ihn zurück.",
      "Der Knopf Druckansicht bleibt gedrückt, solange sie an ist. Druckansicht verlassen in der Legende oder ein weiterer Klick auf den Knopf blendet sie aus."
     ]
    },
@@ -7255,13 +7270,15 @@
      "The limits (overhang angle, minimum wall) and the 3D print clearance are in Settings › 3D Printing. Printer Test measures them on your printer.",
      "The chosen bottom face is saved with the design and used by Print.",
      "Overhangs are on the underside: turn the view to look at the part from below.",
-     "Tool diameter (6 mm) and how deep it cuts (4 × its diameter) are in Settings › CNC Milling. Choose Bottom Face also sets which face lies on the milling table."
+     "Tool diameter (6 mm) and how deep it cuts (4 × its diameter) are in Settings › CNC Milling. Choose Bottom Face also sets which face lies on the milling table.",
+     "The thinnest wall for resin (0.6 mm) and the drain hole diameter (3.5 mm) are in Settings › Resin Printing. Shell without an open face makes a part hollow to save resin; then drain it."
     ],
     "de": [
      "Die Grenzen (Überhang-Winkel, kleinste Wand) und das Spiel für den 3D-Druck stehen in Einstellungen › 3D-Druck. Der Druckertest misst sie an deinem Drucker.",
      "Die gewählte Unterseite wird mit dem Design gespeichert und von Drucken benutzt.",
      "Überhänge liegen unten: dreh die Ansicht, um das Teil von unten zu sehen.",
-     "Fräserdurchmesser (6 mm) und wie tief er schneidet (4 × sein Durchmesser) stehen in Einstellungen › CNC-Fräsen. Unterseite wählen legt auch fest, welche Fläche auf dem Frästisch liegt."
+     "Fräserdurchmesser (6 mm) und wie tief er schneidet (4 × sein Durchmesser) stehen in Einstellungen › CNC-Fräsen. Unterseite wählen legt auch fest, welche Fläche auf dem Frästisch liegt.",
+     "Die kleinste Wand für Harz (0,6 mm) und der Durchmesser der Ablauflöcher (3,5 mm) stehen in Einstellungen › Harzdruck. Wandstärke ohne geöffnete Fläche höhlt ein Teil aus und spart Harz; danach Ablauflöcher setzen."
     ]
    },
    "images": [

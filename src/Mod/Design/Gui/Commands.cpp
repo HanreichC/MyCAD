@@ -8394,7 +8394,8 @@ void CreateDesignCommands()
                                      nullptr, "", startRedPen));
     mgr.addCommand(new DesignCommand("Design_PrintView", "Print View",
                                      "Print View: shows overhangs, faces on the bed and thin walls, or for CNC milling "
-                                     "what the tool cannot reach, for the laser which parts are flat plates; click again to hide",
+                                     "what the tool cannot reach, for the laser which parts are flat plates, for resin "
+                                     "closed hollows; click again to hide",
                                      "Std_ViewIvIssueCamPos", "", [](App::Document*) {
                                          DesignGui::setPrintView(!DesignGui::printView());
                                      }));

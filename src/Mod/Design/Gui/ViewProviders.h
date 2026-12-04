@@ -140,6 +140,8 @@ public:
     /// Laseransicht (E17): Dicke je Platte, und ob ein Teil keine Platte ist
     std::vector<double> plates;
     bool notFlat = false;
+    /// Harzansicht (E17): geschlossene Hohlräume ohne Ablauf
+    int hollows = 0;
     /// Material je Fläche des Körpers, aus dem dieser entsteht (Teilen): gilt bis zur ersten eigenen Form für dessen Form
     void takeFaceMaterials(const ViewProviderBody& from)
     {

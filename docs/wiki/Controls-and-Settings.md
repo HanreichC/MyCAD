@@ -90,6 +90,7 @@ searchable in English and German.
 - **CNC milling:** Tool diameter (6 mm) and Cutting depth (4 × the diameter), for the Milling View
 - **Laser cutting:** Kerf (0.15 mm, half of it is added to outlines and taken from holes) and Sheet width and height
   (600 × 400 mm), for Export for Laser
+- **Resin printing:** Minimum wall (0.6 mm, for the Resin View) and Drain hole diameter (3.5 mm, for Add Drain Holes)
 
 **Navigation:** style, view options, rotation and zoom speed, trackpad gestures
 

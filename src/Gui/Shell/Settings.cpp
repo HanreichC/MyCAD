@@ -1711,6 +1711,20 @@ void Gui::Shell::showSettings()
         addRow(laserCard, T(label), box);
         (*fields)[key] = box;
     }
+    // E17 Harz: kleinste Wand der Harzansicht und Ablauflöcher in Hohlräume
+    auto resinCard = addCard(general, T("Resin Printing"));
+    for (const auto& [key, label, fallback, low, top] :
+         {std::tuple {"ResinWall", "Minimum wall", 0.6, 0.1, 5.0}, std::tuple {"DrainHole", "Drain hole diameter", 3.5, 0.5, 20.0}}) {
+        auto box = new QDoubleSpinBox;
+        box->setRange(low, top);
+        box->setDecimals(1);
+        box->setSingleStep(0.1);
+        box->setSuffix(QStringLiteral(" mm"));
+        box->setValue(myParams()->GetFloat(key, fallback));
+        QObject::connect(box, &QDoubleSpinBox::valueChanged, box, [key](double v) { myParams()->SetFloat(key, v); });
+        addRow(resinCard, T(label), box);
+        (*fields)[key] = box;
+    }
     general->addStretch();
 
     // --- Seite Navigation ---

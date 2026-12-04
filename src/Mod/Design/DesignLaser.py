@@ -28,11 +28,26 @@ def flat(face):
     return f
 
 
+def _plain(wire):
+    """der Rand aus Linien und Kreisbögen: Freiformkanten (Zahnflanken) als Linienzug, 0,01 mm genau wie im DXF.
+    makeOffset2D hing an den 120 BSpline-Flanken eines Zahnrads minutenlang (Fuzz 15, Seed 19)"""
+    if all(isinstance(e.Curve, (Part.Line, Part.Circle)) for e in wire.Edges):
+        return wire
+    pts = []
+    for e in wire.OrderedEdges:
+        p = e.discretize(QuasiDeflection=0.01)
+        if e.Orientation == "Reversed":
+            p.reverse()
+        pts += p[1:] if pts else p
+    pts[-1] = pts[0]
+    return Part.makePolygon(pts)
+
+
 def widen(face, d):
     """Kontur um d nach außen, Löcher um d enger. Jeder Rand als eigene Fläche versetzt: am Ganzen hängt die Richtung
     an der Orientierung der Fläche (eine Unterseite ließ die Löcher wachsen)"""
-    outer = Part.Face(face.OuterWire).makeOffset2D(d, join=0)  # Bögen an den Ecken: der Strahl ist rund
-    holes = [Part.Face(w).makeOffset2D(-d, join=0) for w in face.Wires if not w.isSame(face.OuterWire)]
+    outer = Part.Face(_plain(face.OuterWire)).makeOffset2D(d, join=0)  # Bögen an den Ecken: der Strahl ist rund
+    holes = [Part.Face(_plain(w)).makeOffset2D(-d, join=0) for w in face.Wires if not w.isSame(face.OuterWire)]
     return outer.cut(holes).Faces[0] if holes else outer
 
 

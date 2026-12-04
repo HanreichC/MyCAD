@@ -69,6 +69,23 @@ A plate is a body whose edges go straight through its whole thickness, like an e
   (box-3mm.dxf) and per sheet (box-3mm-2.dxf); circles and arcs stay real circles and arcs, on the layer CUT.
 - Kerf (0.15 mm) and sheet size (600 × 400 mm) are in **Settings › Laser Cutting**.
 
+## Printed in resin
+
+Switch the legend to **Resin** (saved with the design) and the Print View becomes the **Resin View**.
+
+| Pattern | Meaning |
+|---|---|
+| striped purple, seen through the body | a closed hollow: the resin stays inside, the suction can tear the print off |
+| hatched red | overhang that needs supports |
+| cross-hatched yellow | wall thinner than the limit for resin (0.6 mm by default) |
+| dotted green | lies on the build plate |
+
+- **Drain the resin** in the legend lists each body with a closed hollow. **Add Drain Holes** drills two holes (one in a
+  small hollow) from the floor of the hollow straight down, against the print direction, through the bottom. It is one
+  **Drain Holes** step with its **Diameter** in the panel, and it follows the body; Ctrl+Z takes it back.
+- **Shell** without an open face makes a part hollow to save resin; drain it afterwards.
+- Minimum wall and drain hole diameter are in **Settings › Resin Printing**.
+
 ## Lay it down, cut it up
 
 - **Suggest Orientation** (legend, or PRINT): tries every flat face and each axis as the bottom and takes the lay with

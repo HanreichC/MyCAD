@@ -66,6 +66,7 @@
 #include <Inventor/SbVec3f.h>
 #include <Inventor/nodes/SoCoordinate3.h>
 #include <Inventor/nodes/SoFaceSet.h>
+#include <Inventor/nodes/SoDepthBuffer.h>
 #include <Inventor/nodes/SoDrawStyle.h>
 #include <Inventor/nodes/SoLineSet.h>
 #include <Inventor/nodes/SoFragmentShader.h>
@@ -310,7 +311,7 @@ public:
         refreshRows(process);
         if (process != "FDM") {
             bedRow->hide();
-            process == "CNC" ? millFixes(doc) : laserSummary(doc);
+            process == "CNC" ? millFixes(doc) : process == "Resin" ? resinFixes(doc) : laserSummary(doc);
             return;
         }
         // 12.8: passt es so nicht aufs Bett, steht es hier (Lage vorschlagen dreht es, wenn es anders passt)
@@ -365,10 +366,10 @@ public:
     }
 
 private:
-    /// Titel, Umschalter, Zeilen und Knöpfe der Legende für Drucken, Fräsen oder Lasern
+    /// Titel, Umschalter, Zeilen und Knöpfe der Legende für Drucken, Fräsen, Lasern oder Harz
     void refreshRows(const std::string& process)
     {
-        const bool cnc = process == "CNC", laser = process == "Laser";
+        const bool cnc = process == "CNC", laser = process == "Laser", resin = process == "Resin";
         const auto& theme = Gui::Shell::theme();
         const auto params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
         const double tool = params->GetFloat("MillTool", 6), depth = params->GetFloat("MillDepth", 4);
@@ -387,13 +388,22 @@ private:
             : laser
             ? std::vector<Row> {{theme.red, Qt::BDiagPattern, T("Not cut from one flat plate")},
                                 {theme.green, Qt::Dense5Pattern, T("Outline the laser cuts")}}
+            : resin
+            ? std::vector<Row> {{theme.red, Qt::BDiagPattern, T("Overhang over %1°").arg(params->GetFloat("OverhangAngle", 45))},
+                                {theme.purple, Qt::HorPattern, T("Hollow without a drain")},
+                                {theme.green, Qt::Dense5Pattern, T("Lies on the build plate")},
+                                {theme.yellow, Qt::DiagCrossPattern,
+                                 T("Wall thinner than %1 mm").arg(params->GetFloat("ResinWall", 0.6))}}
             : std::vector<Row> {{theme.red, Qt::BDiagPattern, T("Overhang over %1°").arg(params->GetFloat("OverhangAngle", 45))},
                                 {theme.green, Qt::Dense5Pattern, T("Lies on the bed")},
                                 {theme.yellow, Qt::DiagCrossPattern,
                                  T("Wall thinner than %1 mm").arg(params->GetFloat("MinWall", 0.8))}};
-        title->setText(cnc ? T("Milling View") : laser ? T("Laser View") : T("Print View"));
-        leave->setText(cnc ? T("Exit Milling View") : laser ? T("Exit Laser View") : T("Exit Print View"));
-        processBox->findChild<QButtonGroup*>()->button(cnc ? 1 : laser ? 2 : 0)->setChecked(true);
+        title->setText(cnc ? T("Milling View") : laser ? T("Laser View") : resin ? T("Resin View") : T("Print View"));
+        leave->setText(cnc     ? T("Exit Milling View")
+                       : laser ? T("Exit Laser View")
+                       : resin ? T("Exit Resin View")
+                               : T("Exit Print View"));
+        processBox->findChild<QButtonGroup*>()->button(cnc ? 1 : laser ? 2 : resin ? 3 : 0)->setChecked(true);
         for (size_t i = 0; i < std::size(rowBox); ++i) {
             rowBox[i]->setVisible(i < rows.size());
             if (i < rows.size()) {
@@ -445,6 +455,55 @@ private:
         }
     }
 
+    /// Harz ablaufen lassen: je Körper mit geschlossenem Hohlraum eine Zeile mit Ablauflöchern
+    void resinFixes(App::Document* doc)
+    {
+        Gui::Document* gdoc = Gui::Application::Instance->getDocument(doc);
+        auto lay = static_cast<QVBoxLayout*>(fixBox->layout());
+        bool any = false;
+        for (auto obj : gdoc ? doc->getObjectsOfType(Design::Body::getClassTypeId()) : std::vector<App::DocumentObject*>()) {
+            auto vp = dynamic_cast<ViewProviderBody*>(gdoc->getViewProvider(obj));
+            if (!vp || !vp->Visibility.getValue() || vp->hollows == 0) {
+                continue;
+            }
+            if (!any) {
+                lay->addWidget(Gui::Shell::sectionLabel(T("Drain the resin")));
+                any = true;
+            }
+            auto row = new QWidget;
+            row->setObjectName(QStringLiteral("ResinFix"));
+            auto line = new QHBoxLayout(row);
+            line->setContentsMargins(0, 0, 0, 0);
+            const QString label = QString::fromUtf8(obj->Label.getValue());
+            auto text = new QLabel(vp->hollows == 1 ? T("%1: a hollow without a drain").arg(label)
+                                                    : T("%1: %2 hollows without a drain").arg(label).arg(vp->hollows));
+            text->setWordWrap(true);
+            line->addWidget(text, 1);
+            auto button = new QPushButton(T("Add Drain Holes"));
+            button->setAutoDefault(false);
+            const App::DocumentObjectT target(obj);
+            QObject::connect(button, &QPushButton::clicked, button, [target] {
+                QTimer::singleShot(0, [target] {
+                    auto body = freecad_cast<Design::Body*>(target.getObject());
+                    if (!body) {
+                        return;
+                    }
+                    body->getDocument()->openTransaction("Drain Holes");
+                    Design::drainHollows(body);
+                    body->getDocument()->commitTransaction();
+                    DesignGui::refreshPrintView();
+                });
+            });
+            line->addWidget(button);
+            lay->addWidget(row);
+        }
+        fixBox->setVisible(any);
+        if (panel) {
+            panel->content()->adjustSize();
+            place();
+        }
+    }
+
     /// Fräsbar machen: je Körper mit scharfen Innenecken eine Zeile mit Runden und Dogbone
     void millFixes(App::Document* doc)
     {
@@ -478,8 +537,15 @@ private:
                             return;
                         }
                         body->getDocument()->openTransaction("Make Machinable");
-                        Design::millCorners(body, dogbone);
-                        body->getDocument()->commitTransaction();
+                        try {
+                            Design::millCorners(body, dogbone);
+                            body->getDocument()->commitTransaction();
+                        }
+                        catch (const Base::Exception& e) {  // Hinweis unter dem ViewCube wie die übrigen Werkzeuge
+                            body->getDocument()->abortTransaction();
+                            Base::Console().send<Base::LogStyle::Notification, Base::IntendedRecipient::User,
+                                                 Base::ContentType::Translated>("MyCAD", "{}", T(e.what()).toStdString());
+                        }
                         DesignGui::refreshPrintView();
                     });
                 });
@@ -547,8 +613,9 @@ private:
         Gui::Shell::setTextStyle(title, Gui::Shell::Text::Headline);
         lay->addWidget(title);
         // E17: wie das Design gefertigt wird
-        processBox = Gui::Shell::segmented({T("3D Print"), T("CNC"), T("Laser")}, 0, [this](int i) {
-            QTimer::singleShot(0, [this, i] { setProcess(i == 1 ? "CNC" : i == 2 ? "Laser" : "FDM"); });
+        processBox = Gui::Shell::segmented({T("3D Print"), T("CNC"), T("Laser"), T("Resin")}, 0, [this](int i) {
+            static const char* processes[] = {"FDM", "CNC", "Laser", "Resin"};
+            QTimer::singleShot(0, [this, i] { setProcess(processes[i]); });
         });
         lay->addWidget(processBox);
         for (size_t i = 0; i < std::size(rowBox); ++i) {
@@ -588,7 +655,8 @@ private:
         // schneidet jede Platte flach
         for (const auto& [text, command, processes] :
              {std::tuple {T("Suggest Orientation"), "Design_PrintSuggest", QStringList {QStringLiteral("FDM")}},
-              std::tuple {T("Choose Bottom Face"), "Design_PrintDown", QStringList {QStringLiteral("FDM"), QStringLiteral("CNC")}},
+              std::tuple {T("Choose Bottom Face"), "Design_PrintDown",
+                          QStringList {QStringLiteral("FDM"), QStringLiteral("CNC"), QStringLiteral("Resin")}},
               std::tuple {T("Print"), "Design_Print", QStringList {QStringLiteral("FDM")}},
               std::tuple {T("Export for Laser"), "Design_LaserExport", QStringList {QStringLiteral("Laser")}}}) {
             auto button = new QPushButton(text);
@@ -1396,8 +1464,23 @@ void ViewProviderBody::refreshPrintOverlay()
     sharpCorners = 0;
     plates.clear();
     notFlat = 0;
+    hollows = 0;
     const std::string process = Design::process(body->getDocument());
-    if (process == "Laser") {
+    if (process == "Resin") {
+        const Design::ResinCheckResult check = Design::resinCheck(body);
+        sep->addChild(printLayer(check.print.bed, theme.green, 2));
+        sep->addChild(printLayer(check.print.overhang, theme.red, 1));
+        sep->addChild(printLayer(check.print.thin, theme.yellow, 3));
+        // der Hohlraum liegt innen: durch den Körper hindurch zeigen
+        auto through = new SoSeparator;
+        auto depth = new SoDepthBuffer;
+        depth->test = false;
+        through->addChild(depth);
+        through->addChild(printLayer(check.hollow, theme.purple, 4));
+        sep->addChild(through);
+        hollows = check.hollows;
+    }
+    else if (process == "Laser") {
         const Design::LaserCheckResult check = Design::laserCheck(body->Shape.getShape());
         sep->addChild(printLayer(check.outline, theme.green, 2));
         sep->addChild(printLayer(check.notFlat, theme.red, 1));
@@ -1669,6 +1752,9 @@ QString featureTitle(const Design::Feature* f)
     }
     if (f->isDerivedFrom<Design::Slices>()) {
         return T("Slices");
+    }
+    if (f->isDerivedFrom<Design::DrainHoles>()) {
+        return T("Drain Holes");
     }
     if (f->isDerivedFrom<Design::PressPull>()) {
         return T("Press Pull");
@@ -3334,6 +3420,9 @@ QIcon ViewProviderFeature::getIcon() const
     }
     else if (obj->isDerivedFrom<Design::Slices>()) {
         icon = "Part_Slice";
+    }
+    else if (obj->isDerivedFrom<Design::DrainHoles>()) {
+        icon = "PartDesign_Hole";
     }
     else if (obj->isDerivedFrom<Design::Pattern>()) {
         icon = static_cast<const Design::Pattern*>(obj)->Type.getValue() ? "PartDesign_PolarPattern"
