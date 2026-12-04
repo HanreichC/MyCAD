@@ -1696,6 +1696,21 @@ void Gui::Shell::showSettings()
         addRow(millCard, T(label), box);
         (*fields)[key] = box;
     }
+    // E17 Laser (DesignLaser): Schnittbreite (die Konturen wachsen um die Hälfte) und Größe des Blatts
+    auto laserCard = addCard(general, T("Laser Cutting"));
+    for (const auto& [key, label, fallback, low, top, decimals] :
+         {std::tuple {"LaserKerf", "Kerf", 0.15, 0.0, 2.0, 2}, std::tuple {"SheetWidth", "Sheet width", 600.0, 20.0, 3000.0, 0},
+          std::tuple {"SheetHeight", "Sheet height", 400.0, 20.0, 3000.0, 0}}) {
+        auto box = new QDoubleSpinBox;
+        box->setRange(low, top);
+        box->setDecimals(decimals);
+        box->setSingleStep(decimals ? 0.01 : 10);
+        box->setSuffix(QStringLiteral(" mm"));
+        box->setValue(myParams()->GetFloat(key, fallback));
+        QObject::connect(box, &QDoubleSpinBox::valueChanged, box, [key](double v) { myParams()->SetFloat(key, v); });
+        addRow(laserCard, T(label), box);
+        (*fields)[key] = box;
+    }
     general->addStretch();
 
     // --- Seite Navigation ---

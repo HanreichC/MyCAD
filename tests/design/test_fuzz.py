@@ -390,6 +390,74 @@ class Workflow:
                 "dogbone" if dogbone else "round", f.Name, b.Name, left, before, b.Shape.Volume))
         return text + (", dogbone " if dogbone else ", round ") + f.Name
 
+    def laser(self):
+        """E17 Laser: Scheiben aus einem Körper (jede Scheibe eine Platte, keine steckt in einer anderen) oder ein Kasten
+        aus 5–6 Platten irgendwo mit Fingerzinken (kein Material verloren oder doppelt, jede Wand bleibt eine Platte),
+        danach der DXF-Export dieser Platten"""
+        import DesignLaser
+        Design.setProcess(self.doc, "Laser")
+        out = os.path.join(tempfile.mkdtemp(), "fuzz.dxf")
+        if self.rng.random() < 0.5:
+            b = self.pick(bodies(self.doc))
+            if not b or not b.Shape.Solids:
+                return None
+            t = self.rng.uniform(1.5, 8)
+            f = feature(self.doc, "Design::Slices", Design.componentOf(b), Thickness=t,
+                        Method=self.rng.choice(["Stacked", "Interlocked"]), Spacing=self.rng.uniform(2 * t, 40))
+            f.SourceBodies = [b]
+            f.SourceFeatures = [b.Tip]
+            layers = Design.newBody(f)
+            self.doc.recompute()
+            text = "slices %s of %s %s t%.1f s%.1f" % (f.Name, b.Name, f.Method, t, f.Spacing.Value)
+            if "Invalid" in f.State:
+                return text + " refused: " + f.getStatusString()
+            solids = layers.Shape.Solids
+            # Krümel, in jeder Richtung kürzer als das Blatt dick ist, zählen nicht als Platte (plateOf)
+            flat = [i for i, a in enumerate(solids) if Design.plate(a) is None and max(a.BoundBox.XLength,
+                                                                                    a.BoundBox.YLength, a.BoundBox.ZLength) > t + 1e-6]
+            touching = [(i, j) for i, a in enumerate(solids[:30]) for j, c in enumerate(solids[i + 1:30], i + 1)
+                        if a.common(c).Volume > 1e-4]
+            if not solids or flat or touching:
+                raise AssertionError("%s: %d slices, not flat %s, overlapping %s; %s" % (
+                    text, len(solids), flat, touching, [(str(a.BoundBox), len(a.Faces)) for a in solids[:4]]))
+            plates = [layers]
+            text += ": %d" % len(solids)
+        else:
+            x0, y0, z0 = (self.rng.uniform(-200, 200) for _ in range(3))
+            w, d, h, t = [self.rng.uniform(30, 150) for _ in range(3)] + [self.rng.uniform(1.5, 6)]
+            blocks = [(x0, y0, z0, x0 + w, y0 + d, z0 + t), (x0, y0, z0, x0 + w, y0 + t, z0 + h),
+                      (x0, y0 + d - t, z0, x0 + w, y0 + d, z0 + h), (x0, y0, z0, x0 + t, y0 + d, z0 + h),
+                      (x0 + w - t, y0, z0, x0 + w, y0 + d, z0 + h)]
+            if self.rng.random() < 0.5:
+                blocks.append((x0, y0, z0 + h - t, x0 + w, y0 + d, z0 + h))  # Deckel
+            plates = []
+            for a in blocks:
+                sk = sketch(self.doc, rect(*a[:2], *a[3:5]), App.Placement(V(0, 0, a[2]), App.Rotation()))
+                plates.append(extrude(self.doc, sk, a[5] - a[2])[1])
+            union = plates[0].Shape.fuse([p.Shape for p in plates[1:]]).Volume
+            f = Design.fingerJoints(plates)
+            f.FingerWidth = self.rng.uniform(3, 30)
+            self.doc.recompute()
+            text = "finger joints %s: %d plates %.0f×%.0f×%.0f t%.1f width %.1f" % (
+                f.Name, len(plates), w, d, h, t, f.FingerWidth.Value)
+            if "Invalid" in f.State:
+                return text + " refused: " + f.getStatusString()
+            shapes = [p.Shape for p in plates]
+            total, fused = sum(s.Volume for s in shapes), shapes[0].fuse(shapes[1:]).Volume
+            bad = [p.Name for p in plates if len(p.Shape.Solids) != 1 or Design.plate(p.Shape.Solids[0]) is None]
+            overlap = [(a.Name, c.Name) for i, a in enumerate(plates) for c in plates[i + 1:]
+                       if a.Shape.common(c.Shape).Volume > 1e-4]
+            if abs(total - union) > 1e-6 * union + 1e-3 or abs(fused - union) > 1e-6 * union + 1e-3 or bad or overlap:
+                raise AssertionError("%s: volume %.3f / fused %.3f / before %.3f, not plates %s, overlapping %s" % (
+                    text, total, fused, union, bad, overlap))
+        try:
+            files, skipped = DesignLaser.write(self.doc, out, plates)
+        except ValueError as e:  # größer als das Blatt: die Oberfläche sagt es
+            return text + ", export refused: " + str(e)[:60]
+        if skipped:
+            raise AssertionError("%s: export left out plates %s" % (text, skipped))
+        return text + ", %d files" % len(files)
+
     def gear_part(self):
         """F3: Zahnstange oder Hohlrad aus dem Baukasten, am letzten Stirnrad oder irgendwo"""
         import DesignGears as G
@@ -498,7 +566,9 @@ class Workflow:
     STEPS += [(flex, 2)]
     TABLES[12] = list(STEPS)  # 03.12.2026: Filmscharnier, Festkörpergelenk, Biegeschnitte (B9)
     STEPS += [(mill, 2)]
-    TABLES[13] = STEPS  # 03.12.2026: Fertigungsart CNC, Fräsansicht, Innenecken (E17)
+    TABLES[13] = list(STEPS)  # 03.12.2026: Fertigungsart CNC, Fräsansicht, Innenecken (E17)
+    STEPS += [(laser, 2)]
+    TABLES[14] = STEPS  # 03.12.2026: Laser, Fingerzinken, Scheiben (E17)
 
     def step(self):
         fns, weights = zip(*getattr(self, "table", self.STEPS))

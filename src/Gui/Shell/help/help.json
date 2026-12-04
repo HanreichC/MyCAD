@@ -2329,6 +2329,77 @@
    ]
   },
   {
+   "id": "Design_LaserExport",
+   "group": "file",
+   "icon": "Design_LaserExport",
+   "commands": [],
+   "title": {
+    "en": "Export for Laser",
+    "de": "Export für Laser"
+   },
+   "keywords": {
+    "en": [
+     "export for laser",
+     "laser",
+     "laser cutter",
+     "laser cutting",
+     "dxf",
+     "kerf",
+     "sheet",
+     "plywood",
+     "acrylic",
+     "nesting"
+    ],
+    "de": [
+     "Export für Laser",
+     "Laser",
+     "Laserschneider",
+     "Laserschneiden",
+     "lasern",
+     "DXF",
+     "Schnittbreite",
+     "Kerf",
+     "Blatt",
+     "Sperrholz",
+     "Acryl"
+    ]
+   },
+   "summary": {
+    "en": "Lays every flat plate of the design flat on the laser sheet and saves the outlines as DXF, widened by half the kerf so the parts come out to size and holes do not get too big.",
+    "de": "Legt jede flache Platte des Designs flach aufs Blatt des Lasers und speichert die Umrisse als DXF, um die halbe Schnittbreite vergrößert, damit die Teile maßhaltig herauskommen und Löcher nicht zu groß werden."
+   },
+   "steps": {
+    "en": [
+     "Optional: select the bodies to cut. Without a selection every visible body is used.",
+     "In the toolbar at the top, click FILE ▾ and choose Export for Laser.",
+     "Enter a name and click Save. Each sheet thickness gets its own file (box-3mm.dxf, box-6mm.dxf); if the parts do not fit on one sheet, the next sheet follows as box-3mm-2.dxf."
+    ],
+    "de": [
+     "Optional: Wähle die Körper, die geschnitten werden. Ohne Auswahl werden alle sichtbaren Körper genommen.",
+     "Klicke in der Werkzeugleiste oben auf DATEI ▾ und wähle Export für Laser.",
+     "Gib einen Namen ein und klicke Speichern. Jede Plattendicke bekommt eine eigene Datei (kasten-3mm.dxf, kasten-6mm.dxf); passen die Teile nicht auf ein Blatt, folgt das nächste als kasten-3mm-2.dxf."
+    ]
+   },
+   "see": [
+    "Design_FingerJoint",
+    "Design_LaserSlices",
+    "Design_PrintView",
+    "Design_Export"
+   ],
+   "tips": {
+    "en": [
+     "A plate is a body with straight edges through its whole thickness, like an extrusion. A standing wall lies down flat in the DXF, its long side across. Bodies that are not flat are left out; the message says how many. Switch the Print View to Laser to see which ones.",
+     "Kerf (0.15 mm) and the size of the sheet (600 × 400 mm) are in Settings › Laser Cutting. Outlines grow by half the kerf, holes shrink by it.",
+     "Circles and arcs stay real circles and arcs in the DXF, on the layer CUT."
+    ],
+    "de": [
+     "Eine Platte ist ein Körper, dessen Kanten senkrecht durch die ganze Dicke gehen, wie eine Extrusion. Eine stehende Wand liegt im DXF flach, die lange Seite quer. Körper, die nicht flach sind, bleiben weg; die Meldung sagt, wie viele. Schalte die Druckansicht auf Laser, dann siehst du, welche.",
+     "Schnittbreite (0,15 mm) und die Größe des Blatts (600 × 400 mm) stehen in Einstellungen › Laserschneiden. Umrisse wachsen um die halbe Schnittbreite, Löcher werden um sie kleiner.",
+     "Kreise und Bögen bleiben im DXF echte Kreise und Bögen, auf dem Layer CUT."
+    ]
+   }
+  },
+  {
    "id": "Design_WorkshopSheet",
    "group": "file",
    "icon": "Design_WorkshopSheet",
@@ -6020,6 +6091,190 @@
    ]
   },
   {
+   "id": "Design_FingerJoint",
+   "group": "modify",
+   "icon": "Design_FingerJoint",
+   "commands": [],
+   "title": {
+    "en": "Finger Joints",
+    "de": "Fingerzinken"
+   },
+   "keywords": {
+    "en": [
+     "finger joints",
+     "box joint",
+     "box",
+     "laser",
+     "plates",
+     "tabs",
+     "interlock",
+     "wooden box"
+    ],
+    "de": [
+     "Fingerzinken",
+     "Zinken",
+     "Zinkung",
+     "Kasten",
+     "Laser",
+     "Platten",
+     "Holzverbindung",
+     "Holzkiste"
+    ]
+   },
+   "summary": {
+    "en": "Where flat plates meet at their edges, like the walls of a box, they interlock with fingers: every other finger belongs to one plate, the rest to the other. Laser them out and the box plugs together.",
+    "de": "Wo flache Platten an ihren Kanten zusammenstoßen, wie die Wände eines Kastens, greifen sie mit Zinken ineinander: jeder zweite Zinken gehört der einen Platte, die übrigen der anderen. Gelasert steckt sich der Kasten zusammen."
+   },
+   "steps": {
+    "en": [
+     "Model the box as plates: bottom, walls and maybe a lid, each its own body. They may overlap at the corners or stand on each other.",
+     "Select the plates (Ctrl+click for several). Without a selection every visible flat plate is used.",
+     "In the toolbar at the top, click MODIFY ▾ and choose Finger Joints.",
+     "A panel opens on the right; the model shows a live preview of the result.",
+     "Set the Finger width and click OK."
+    ],
+    "de": [
+     "Modelliere den Kasten aus Platten: Boden, Wände und vielleicht einen Deckel, jede ein eigener Körper. Sie dürfen sich an den Ecken überlappen oder aufeinander stehen.",
+     "Wähle die Platten (Strg+Klick für mehrere). Ohne Auswahl werden alle sichtbaren flachen Platten genommen.",
+     "Klicke in der Werkzeugleiste oben auf ÄNDERN ▾ und wähle Fingerzinken.",
+     "Rechts öffnet sich ein Panel; das Modell zeigt das Ergebnis gleich als Vorschau.",
+     "Stell die Zinkenbreite ein und klicke auf OK."
+    ]
+   },
+   "see": [
+    "Design_LaserExport",
+    "Design_LaserSlices",
+    "Design_KerfBend"
+   ],
+   "options": {
+    "en": [
+     [
+      "Finger width",
+      "About how wide each finger is. MyCAD rounds to an odd number of fingers per edge, so both ends belong to the same plate."
+     ]
+    ],
+    "de": [
+     [
+      "Zinkenbreite",
+      "Ungefähr so breit ist jeder Zinken. MyCAD rundet auf eine ungerade Zahl Zinken je Kante, so gehören beide Enden derselben Platte."
+     ]
+    ]
+   },
+   "tips": {
+    "en": [
+     "Where three plates meet in a corner, the corner goes to one of them; no material is lost and none is doubled.",
+     "Only flat plates get fingers. If fingers would cut a plate apart (a narrow strip), MyCAD says so: make them wider.",
+     "Export for Laser then lays all plates on the sheet."
+    ],
+    "de": [
+     "Wo drei Platten in einer Ecke zusammenkommen, bekommt eine von ihnen die Ecke; kein Material geht verloren, keins ist doppelt.",
+     "Zinken gibt es nur für flache Platten. Würden die Zinken eine Platte zerteilen (ein schmaler Streifen), sagt MyCAD das: mach sie breiter.",
+     "Export für Laser legt danach alle Platten aufs Blatt."
+    ]
+   }
+  },
+  {
+   "id": "Design_LaserSlices",
+   "group": "modify",
+   "icon": "Design_LaserSlices",
+   "commands": [],
+   "title": {
+    "en": "Slice for Laser",
+    "de": "Scheiben für den Laser"
+   },
+   "keywords": {
+    "en": [
+     "slice for laser",
+     "slicer",
+     "slices",
+     "stacked",
+     "interlocked",
+     "waffle",
+     "layers",
+     "cardboard",
+     "plywood",
+     "sculpture"
+    ],
+    "de": [
+     "Scheiben für den Laser",
+     "Scheiben",
+     "Slicer",
+     "gestapelt",
+     "gesteckt",
+     "Waffel",
+     "Schichten",
+     "Pappe",
+     "Sperrholz",
+     "Skulptur"
+    ]
+   },
+   "summary": {
+    "en": "Cuts a body into flat plates that a laser can cut: stacked in layers that are glued on top of each other, or slotted together crosswise like a waffle. Good for large shapes from cardboard or plywood.",
+    "de": "Zerlegt einen Körper in flache Platten, die ein Laser schneiden kann: in Lagen gestapelt, die aufeinandergeklebt werden, oder über Kreuz gesteckt wie eine Waffel. Gut für große Formen aus Pappe oder Sperrholz."
+   },
+   "steps": {
+    "en": [
+     "Select one body.",
+     "In the toolbar at the top, click MODIFY ▾ and choose Slice for Laser.",
+     "A new body with the slices appears (Body Slices); the body itself is hidden. A panel opens on the right.",
+     "Choose Stacked or Interlocked, set the Thickness of your sheet and click OK."
+    ],
+    "de": [
+     "Wähle einen Körper.",
+     "Klicke in der Werkzeugleiste oben auf ÄNDERN ▾ und wähle Scheiben für den Laser.",
+     "Ein neuer Körper mit den Scheiben erscheint (Körper Scheiben); der Körper selbst wird ausgeblendet. Rechts öffnet sich ein Panel.",
+     "Wähle Gestapelt oder Gesteckt, stell die Dicke deiner Platte ein und klicke auf OK."
+    ]
+   },
+   "see": [
+    "Design_LaserExport",
+    "Design_FingerJoint",
+    "Design_PrintView"
+   ],
+   "options": {
+    "en": [
+     [
+      "Method",
+      "Stacked: horizontal layers over the whole height, the top and bottom one stick out equally. Interlocked: upright slices across and along, each with a slot half its height at every crossing (across from the top, along from the bottom)."
+     ],
+     [
+      "Thickness",
+      "Thickness of the sheet you cut from."
+     ],
+     [
+      "Spacing",
+      "Interlocked only: distance between the slices, at least twice the thickness."
+     ]
+    ],
+    "de": [
+     [
+      "Art",
+      "Gestapelt: waagrechte Lagen über die ganze Höhe, die oberste und unterste ragen gleich weit über. Gesteckt: stehende Scheiben quer und längs, jede mit einem Schlitz über die halbe Höhe an jeder Kreuzung (quer von oben, längs von unten)."
+     ],
+     [
+      "Dicke",
+      "Dicke der Platte, aus der geschnitten wird."
+     ],
+     [
+      "Abstand",
+      "Nur bei Gesteckt: Abstand der Scheiben, mindestens zwei Plattendicken."
+     ]
+    ]
+   },
+   "tips": {
+    "en": [
+     "The slices follow the body: change it later and they are cut again.",
+     "Where a shape narrows, an interlocked slice can fall into pieces at a slot. Export for Laser cuts each piece; try another Spacing if one gets too small.",
+     "At most 400 slices per body. For a tall body, use a thicker sheet."
+    ],
+    "de": [
+     "Die Scheiben folgen dem Körper: änderst du ihn später, werden sie neu geschnitten.",
+     "Wo eine Form schmal wird, kann eine gesteckte Scheibe an einem Schlitz in Stücke zerfallen. Export für Laser schneidet jedes Stück; probier einen anderen Abstand, wenn eins zu klein wird.",
+     "Höchstens 400 Scheiben je Körper. Für einen hohen Körper nimm eine dickere Platte."
+    ]
+   }
+  },
+  {
    "id": "Design_Move",
    "group": "modify",
    "icon": "Design_Move",
@@ -6925,7 +7180,11 @@
      "undercut",
      "inner corner",
      "end mill",
-     "tool diameter"
+     "tool diameter",
+     "laser",
+     "laser view",
+     "plates",
+     "flat"
     ],
     "de": [
      "Druckansicht",
@@ -6946,12 +7205,16 @@
      "Hinterschnitt",
      "Innenecke",
      "Fräser",
-     "Fräserdurchmesser"
+     "Fräserdurchmesser",
+     "Laser",
+     "Laseransicht",
+     "Platten",
+     "flach"
     ]
    },
    "summary": {
-    "en": "Shows right on the model what a 3D printer will struggle with: overhangs that need supports, faces that lie on the bed and walls that are too thin. For CNC milling it shows what the tool cannot reach.",
-    "de": "Zeigt direkt am Modell, womit ein 3D-Drucker Mühe hat: Überhänge, die Stützen brauchen, Flächen auf dem Bett und zu dünne Wände. Beim CNC-Fräsen zeigt sie, wohin der Fräser nicht kommt."
+    "en": "Shows right on the model what a 3D printer will struggle with: overhangs that need supports, faces that lie on the bed and walls that are too thin. For CNC milling it shows what the tool cannot reach, for the laser which bodies are flat plates.",
+    "de": "Zeigt direkt am Modell, womit ein 3D-Drucker Mühe hat: Überhänge, die Stützen brauchen, Flächen auf dem Bett und zu dünne Wände. Beim CNC-Fräsen zeigt sie, wohin der Fräser nicht kommt, für den Laser, welche Körper flache Platten sind."
    },
    "steps": {
     "en": [
@@ -6964,6 +7227,7 @@
      "Under Make printable the legend lists what one setting would fix: a hole across the print direction becomes a teardrop with a 45° tip, a fillet chamfers its bottom edges at 45°, a wall that is too thin grows to the minimum. Apply takes one, Apply All all of them (Ctrl+Z takes them back).",
      "Milled instead of printed? Switch the legend from 3D Print to CNC; the choice is saved with the design. It becomes the Milling View for a 3-axis mill working from above: red stripes are out of the tool's reach (undercuts, holes across), yellow cross-hatching is narrower than the tool, purple stripes are deeper than the tool cuts, orange lines are sharp inner corners, green dots lie on the table.",
      "Under Make machinable the legend lists each body with sharp inner corners. Round rounds them a little more than the tool radius; Add Dogbones cuts a round relief into each corner instead, so a square part still fits into the pocket. Both are one Fillet step (Dogbone for milling in its panel); Ctrl+Z takes it back.",
+     "Cut by laser? Switch the legend to Laser; it becomes the Laser View. Green dots mark the outline the laser cuts, red stripes a body that is not cut from one flat plate (a pocket, a chamfer, a step). Under Plates the legend counts them by thickness (5 × 3 mm), Export for Laser saves them as DXF.",
      "The Print View button stays pressed while it is on. Exit Print View in the legend, or another click on the button, hides it."
     ],
     "de": [
@@ -6976,13 +7240,15 @@
      "Unter Druckbar machen nennt die Legende, was eine Einstellung beheben würde: eine Bohrung quer zur Druckrichtung bekommt eine Tropfenform mit 45°-Spitze, eine Rundung fast ihre Unterkanten mit 45°, eine zu dünne Wand wächst auf das Minimum. Ausführen übernimmt einen Vorschlag, Alle ausführen alle (Strg+Z nimmt sie zurück).",
      "Gefräst statt gedruckt? Schalte die Legende von 3D-Druck auf CNC; die Wahl wird mit dem Design gespeichert. Sie wird zur Fräsansicht für eine 3-Achs-Fräse, die von oben arbeitet: rote Streifen erreicht der Fräser nicht (Hinterschnitte, Querbohrungen), gelbe Kreuzschraffur ist enger als der Fräser, lila Streifen liegen tiefer, als der Fräser schneidet, orange Linien sind scharfe Innenecken, grüne Punkte liegen auf dem Tisch.",
      "Unter Fräsbar machen nennt die Legende jeden Körper mit scharfen Innenecken. Runden rundet sie etwas größer als der Fräserradius; Dogbones setzen fräst stattdessen einen runden Freistich in jede Ecke, so passt ein eckiges Teil weiter in die Tasche. Beides ist ein Abrunden-Schritt (Dogbone zum Fräsen in seinem Panel); Strg+Z nimmt ihn zurück.",
+     "Gelasert? Schalte die Legende auf Laser; sie wird zur Laseransicht. Grüne Punkte zeigen den Umriss, den der Laser schneidet, rote Streifen einen Körper, der nicht aus einer flachen Platte geschnitten werden kann (eine Tasche, eine Fase, eine Stufe). Unter Platten zählt die Legende sie nach Dicke (5 × 3 mm), Export für Laser speichert sie als DXF.",
      "Der Knopf Druckansicht bleibt gedrückt, solange sie an ist. Druckansicht verlassen in der Legende oder ein weiterer Klick auf den Knopf blendet sie aus."
     ]
    },
    "see": [
     "Design_Print",
     "Design_Measure",
-    "Design_PrinterTest"
+    "Design_PrinterTest",
+    "Design_LaserExport"
    ],
    "tips": {
     "en": [

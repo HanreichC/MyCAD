@@ -137,6 +137,9 @@ public:
     void refreshPrintOverlay();
     /// Fräsansicht (E17): scharfe Innenecken bei der letzten Prüfung (0 sonst)
     int sharpCorners = 0;
+    /// Laseransicht (E17): Dicke je Platte, und ob ein Teil keine Platte ist
+    std::vector<double> plates;
+    bool notFlat = false;
     /// Material je Fläche des Körpers, aus dem dieser entsteht (Teilen): gilt bis zur ersten eigenen Form für dessen Form
     void takeFaceMaterials(const ViewProviderBody& from)
     {

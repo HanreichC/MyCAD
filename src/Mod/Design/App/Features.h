@@ -220,7 +220,19 @@ DesignExport int completeDimensions(Sketcher::SketchObject* sketch, int& dof);
 /// Druckrichtung des Designs (global, "nach oben"); Vorgabe +Z. Gespeichert am Wurzel-Bauteil.
 DesignExport Base::Vector3d printUp(App::Document* doc);
 DesignExport void setPrintUp(App::Document* doc, const Base::Vector3d& up);
-/// E17 Fertigungsart des Designs: "FDM" (Vorgabe) oder "CNC". Gespeichert am Wurzel-Bauteil wie die Druckrichtung.
+/// E17 Laser: ist solid eine Platte (aus einer Platte geschnitten)? Alle Ecken liegen auf zwei parallelen Ebenen im
+/// Abstand thickness und das Volumen ist Fläche × Dicke der größten ebenen Fläche face (keine Tasche, Schräge, Stufe)
+DesignExport bool plateOf(const TopoDS_Shape& solid, TopoDS_Face& face, double& thickness);
+/// E17 Laseransicht: Dreiecke (je drei Punkte) der Schnittkontur je Platte und aller Körper, die keine Platte sind;
+/// thicknesses je Platte (shape in eigenen Koordinaten)
+struct LaserCheckResult
+{
+    std::vector<Base::Vector3f> outline, notFlat;
+    std::vector<double> thicknesses;
+};
+DesignExport LaserCheckResult laserCheck(Part::TopoShape shape);
+/// E17 Fertigungsart des Designs: "FDM" (Vorgabe), "CNC" oder "Laser". Gespeichert am Wurzel-Bauteil wie die
+/// Druckrichtung.
 DesignExport std::string process(App::Document* doc);
 DesignExport void setProcess(App::Document* doc, const std::string& process);
 /// E17 Fräsansicht, 3-Achs von oben (up wie die Druckrichtung, die Unterseite liegt auf dem Tisch). Dreiecke (je drei
@@ -964,6 +976,41 @@ protected:
 /// Schraube an point (global, auf top) in Richtung direction; die untere Komponente ist der nächste Body dahinter.
 /// Wirft Base::ValueError, wenn dort keiner ist.
 DesignExport Fastener* makeFastener(Body* top, const Base::Vector3d& point, const Base::Vector3d& direction);
+
+/// E17 Fingerzinken: wo zwei Platten an einer Kante zusammenstoßen (überlappend oder stumpf), greifen sie mit Zinken
+/// ineinander. Ein Schritt für alle Platten eines Kastens; jede Stelle eines Stoßes gehört danach genau einer Platte
+/// (in einer Ecke mit drei Platten der ersten), es geht kein Material verloren und keins kommt doppelt dazu.
+class DesignExport FingerJoint: public Feature
+{
+    PROPERTY_HEADER_WITH_OVERRIDE(Design::FingerJoint);
+
+public:
+    FingerJoint();
+    App::PropertyLength FingerWidth;  ///< ungefähr; je Stoß eine ungerade Zahl gleich breiter Zinken
+    App::DocumentObjectExecReturn* compute() override;
+};
+/// Fingerzinken an allen Stößen dieser Platten (mindestens zwei); neuer Schritt in der Timeline
+DesignExport FingerJoint* makeFingerJoints(const std::vector<Body*>& bodies);
+
+/// E17 Scheiben für den Laser (Ersatz für Autodesks eingestellten „Slicer for Fusion 360“): ein Körper als Stapel
+/// waagrechter Platten (Stacked) oder als Gitter senkrechter Platten, die mit halben Schlitzen ineinander gesteckt werden
+/// (Interlocked). Ergebnis ist ein neuer Körper aus lauter Platten; der Export für den Laser legt sie aufs Blatt.
+class DesignExport Slices: public Feature
+{
+    PROPERTY_HEADER_WITH_OVERRIDE(Design::Slices);
+
+public:
+    Slices();
+    App::PropertyLinkListHidden SourceBodies;
+    App::PropertyLinkList SourceFeatures;
+    App::PropertyEnumeration Method;  ///< Stacked, Interlocked
+    App::PropertyLength Thickness;    ///< Plattendicke
+    App::PropertyLength Spacing;      ///< Abstand der gesteckten Scheiben
+    App::DocumentObjectExecReturn* compute() override;
+
+protected:
+    void onChanged(const App::Property* prop) override;
+};
 
 /// Joint wie in Fusion: setzt die bewegliche Komponente so, dass ihr Bezug (Fläche, Kante, Bohrung, Punkt) auf dem der
 /// Gegenstelle liegt. Rigid, Revolute (Angle), Slider (Offset), Cylindrical (beides). Die Komponente übernimmt

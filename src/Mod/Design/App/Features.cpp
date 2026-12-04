@@ -1338,6 +1338,13 @@ void replaceState(App::PropertyLinkList& states, const std::vector<App::Document
     }
 }
 
+/// Quellen eines Schritts, der aus Körpern neue macht (Spiegeln, Muster, Scheiben): SourceBodies, SourceFeatures
+std::pair<App::PropertyLinkList*, App::PropertyLinkList*> sourcesOf(App::DocumentObject* f)
+{
+    return {freecad_cast<App::PropertyLinkList*>(f->getPropertyByName("SourceBodies")),
+            freecad_cast<App::PropertyLinkList*>(f->getPropertyByName("SourceFeatures"))};
+}
+
 /// Alle Features, die für body auf dem Zustand from aufbauen, bauen stattdessen auf to auf
 void rewireUsers(App::DocumentObject* from, App::DocumentObject* to, const App::DocumentObject* body,
                  const App::DocumentObject* except)
@@ -1352,11 +1359,8 @@ void rewireUsers(App::DocumentObject* from, App::DocumentObject* to, const App::
         if (auto combine = freecad_cast<Design::Combine*>(user)) {
             replaceState(combine->ToolFeatures, combine->ToolBodies.getValues(), body, from, to);
         }
-        if (auto mirror = freecad_cast<Design::Mirror*>(user)) {
-            replaceState(mirror->SourceFeatures, mirror->SourceBodies.getValues(), body, from, to);
-        }
-        if (auto pattern = freecad_cast<Design::Pattern*>(user)) {
-            replaceState(pattern->SourceFeatures, pattern->SourceBodies.getValues(), body, from, to);
+        if (auto [sources, states] = sourcesOf(user); sources && states) {
+            replaceState(*states, sources->getValues(), body, from, to);
         }
     }
 }
@@ -1539,15 +1543,7 @@ void removeBody(Design::Body* body)
         if (!f) {
             continue;
         }
-        App::PropertyLinkList *sources = nullptr, *states = nullptr;
-        if (auto m = freecad_cast<Mirror*>(f)) {
-            sources = &m->SourceBodies;
-            states = &m->SourceFeatures;
-        }
-        else if (auto p = freecad_cast<Pattern*>(f)) {
-            sources = &p->SourceBodies;
-            states = &p->SourceFeatures;
-        }
+        auto [sources, states] = sourcesOf(f);
         auto combine = freecad_cast<Combine*>(f);
         if (combine) {
             const auto& tools = combine->ToolBodies.getValues();
@@ -1764,14 +1760,7 @@ Design::DeletionImpact Design::deletionImpact(App::DocumentObject* obj)
                     add(impact.bodies, f);  // ein Schritt eines anderen Körpers verschwindet
                 }
             }
-            App::PropertyLinkList* sources = nullptr;
-            if (auto m = freecad_cast<Mirror*>(f)) {
-                sources = &m->SourceBodies;
-            }
-            else if (auto p = freecad_cast<Pattern*>(f)) {
-                sources = &p->SourceBodies;
-            }
-            if (sources) {  // Kopien dieses Körpers
+            if (auto sources = sourcesOf(f).first) {  // Kopien dieses Körpers
                 const auto& src = sources->getValues();
                 const size_t s = std::ranges::find(src, body) - src.begin();
                 if (s < src.size() && s < bodies.size()) {
@@ -3591,7 +3580,8 @@ std::string Design::process(App::Document* doc)
 {
     App::Part* part = root(doc, false);
     auto prop = part ? freecad_cast<App::PropertyString*>(part->getPropertyByName("Process")) : nullptr;
-    return prop && std::string(prop->getValue()) == "CNC" ? "CNC" : "FDM";
+    const std::string value = prop ? prop->getValue() : "";
+    return value == "CNC" || value == "Laser" ? value : "FDM";
 }
 
 void Design::setProcess(App::Document* doc, const std::string& process)
@@ -3602,7 +3592,93 @@ void Design::setProcess(App::Document* doc, const std::string& process)
         prop = static_cast<App::PropertyString*>(
             part->addDynamicProperty("App::PropertyString", "Process", "Print", "How it is made", App::Prop_Hidden));
     }
-    prop->setValue(process == "CNC" ? "CNC" : "FDM");
+    prop->setValue(process == "CNC" || process == "Laser" ? process : "FDM");
+}
+
+bool Design::plateOf(const TopoDS_Shape& solid, TopoDS_Face& face, double& thickness)
+{
+    // ebene Flächen, größte zuerst: meist ist sie der Deckel; bei einer dicken, schmalen Platte (gesteckte Scheibe mit
+    // Schlitz) ist eine Seite größer, dann trägt die nächste Richtung (Fuzz 14, Seed 10)
+    std::vector<std::pair<double, TopoDS_Face>> planes;
+    for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+        const TopoDS_Face& candidate = TopoDS::Face(f.Current());
+        if (BRepAdaptor_Surface(candidate).GetType() != GeomAbs_Plane) {
+            continue;
+        }
+        GProp_GProps area;
+        BRepGProp::SurfaceProperties(candidate, area);
+        planes.emplace_back(area.Mass(), candidate);
+    }
+    std::ranges::stable_sort(planes, std::greater<>(), [](const auto& p) { return p.first; });
+    GProp_GProps volume;
+    BRepGProp::VolumeProperties(solid, volume);
+    std::vector<gp_Dir> tried;
+    for (const auto& [area, candidate] : planes) {
+        const gp_Pln plane = BRepAdaptor_Surface(candidate).Plane();
+        const gp_Dir n = plane.Axis().Direction();
+        if (std::ranges::any_of(tried, [&](const gp_Dir& d) { return d.IsParallel(n, 1e-9); })) {
+            continue;
+        }
+        tried.push_back(n);
+        const double h0 = gp_Vec(plane.Location().XYZ()).Dot(gp_Vec(n));
+        // Ecken nur auf der Ebene der Fläche und genau einer zweiten (gerade Seitenkanten von Deckel zu Deckel)
+        double other = 0;
+        bool levels = true;
+        for (TopExp_Explorer v(solid, TopAbs_VERTEX); v.More() && levels; v.Next()) {
+            const double h = gp_Vec(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).XYZ()).Dot(gp_Vec(n)) - h0;
+            if (std::abs(h) < 1e-6) {
+                continue;
+            }
+            levels = std::abs(other) < 1e-12 || std::abs(h - other) < 1e-6;
+            other = h;
+        }
+        if (!levels || std::abs(other) < 1e-6 || std::abs(volume.Mass() - area * std::abs(other)) > 1e-4 * volume.Mass()) {
+            continue;
+        }
+        // nie dicker als lang: eine Platte mit gefaster Längskante ist sonst eine 60 mm dicke Platte quer dazu. Nicht
+        // "als breit": kleine Stücke einer Lage (Zahnspitzen) sind schmaler als das Blatt dick ist (Fuzz 14, Seed 4).
+        // ponytail: gefast an der kurzen Kante gilt sie noch als Platte quer dazu; genauer ginge es nur mit der Blattdicke
+        gp_Trsf local;
+        local.SetTransformation(gp_Ax3(plane.Position()));
+        Bnd_Box extent;
+        BRepBndLib::AddOptimal(BRepBuilderAPI_Transform(candidate, local, Standard_True).Shape(), extent, false, false);
+        double x0, y0, z0, x1, y1, z1;
+        extent.Get(x0, y0, z0, x1, y1, z1);
+        if (std::abs(other) <= std::max(x1 - x0, y1 - y0) + 1e-6) {
+            face = candidate;
+            thickness = std::abs(other);
+            return true;
+        }
+    }
+    return false;
+}
+
+Design::LaserCheckResult Design::laserCheck(Part::TopoShape shape)
+{
+    LaserCheckResult result;
+    shape.setPlacement(Base::Placement());
+    const auto triangles = [](const TopoDS_Shape& s, std::vector<Base::Vector3f>& out) {
+        std::vector<Base::Vector3d> points;
+        std::vector<Data::ComplexGeoData::Facet> facets;
+        Part::TopoShape(s).getFaces(points, facets, 0.05);
+        for (const auto& f : facets) {
+            for (const uint32_t i : {f.I1, f.I2, f.I3}) {
+                out.emplace_back(float(points[i].x), float(points[i].y), float(points[i].z));
+            }
+        }
+    };
+    for (TopExp_Explorer s(shape.getShape(), TopAbs_SOLID); s.More(); s.Next()) {
+        TopoDS_Face face;
+        double thickness = 0;
+        if (plateOf(s.Current(), face, thickness)) {
+            triangles(face, result.outline);
+            result.thicknesses.push_back(thickness);
+        }
+        else {
+            triangles(s.Current(), result.notFlat);
+        }
+    }
+    return result;
 }
 
 Design::MillCheckResult Design::millCheck(Part::TopoShape shape, const Base::Vector3d& upIn, double tool, double depthRatio)
@@ -7258,6 +7334,336 @@ TopoDS_Shape hexPrism(const gp_Ax2& ax, double s, double h)
     return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(ax.Direction()) * h).Shape();
 }
 }  // namespace
+
+PROPERTY_SOURCE(Design::FingerJoint, Design::Feature)
+
+FingerJoint::FingerJoint()
+{
+    ADD_PROPERTY_TYPE(FingerWidth, (10.0), "Parameters", App::Prop_None, "About how wide each finger is");
+    Operation.setValue(1L);  // Join: die Platten behalten ihren Körper
+    Operation.setStatus(App::Property::Hidden, true);
+}
+
+namespace
+{
+double volumeOf(const TopoDS_Shape& s)
+{
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(s, props);
+    return props.Mass();
+}
+
+/// Stumpfer Stoß: eine Seitenfläche von a liegt auf b (parallel zu dessen Deckflächen, berührt es); der Bereich ist b
+/// hinter dieser Fläche, so tief wie b dick ist
+Part::TopoShape buttRegion(const Part::TopoShape& a, const Part::TopoShape& b, const gp_Dir& nb, double tb)
+{
+    for (TopExp_Explorer f(a.getShape(), TopAbs_FACE); f.More(); f.Next()) {
+        const TopoDS_Face& face = TopoDS::Face(f.Current());
+        BRepAdaptor_Surface surface(face);
+        if (surface.GetType() != GeomAbs_Plane || std::abs(surface.Plane().Axis().Direction().Dot(nb)) < 1 - 1e-9) {
+            continue;
+        }
+        BRepExtrema_DistShapeShape dist(face, b.getShape());
+        if (!dist.IsDone() || dist.Value() > 1e-6) {
+            continue;
+        }
+        gp_Pnt p;
+        gp_Vec out;
+        BRepGProp_Face(face).Normal((surface.FirstUParameter() + surface.LastUParameter()) / 2,
+                                    (surface.FirstVParameter() + surface.LastVParameter()) / 2, p, out);
+        const Part::TopoShape prism(BRepPrimAPI_MakePrism(face, out.Normalized() * tb).Shape());
+        Part::TopoShape region;
+        region.makeElementBoolean(Part::OpCodes::Common, {prism, b});
+        if (!region.isNull() && volumeOf(region.getShape()) > 1e-6) {
+            return region;
+        }
+    }
+    return {};
+}
+}  // namespace
+
+App::DocumentObjectExecReturn* FingerJoint::compute()
+{
+    const size_t count = Bodies.getSize();
+    if (count < 2 || BaseFeatures.getSize() != count) {
+        return new App::DocumentObjectExecReturn("Select two or more plates that meet at their edges");
+    }
+    const double width = FingerWidth.getValue();
+    if (width < 0.5) {
+        return new App::DocumentObjectExecReturn("The fingers must be at least 0.5 mm wide");
+    }
+    auto hasher = getDocument()->getStringHasher();
+    // global rechnen: die Platten dürfen in verschiedenen Komponenten liegen
+    std::vector<Part::TopoShape> shapes;
+    std::vector<Base::Matrix4D> back;
+    std::vector<gp_Dir> normals;
+    std::vector<double> thickness;
+    for (size_t i = 0; i < count; ++i) {
+        const Base::Placement place = componentOf(Bodies[i])->globalPlacement();
+        back.push_back(place.inverse().toMatrix());
+        shapes.push_back(Part::TopoShape(0, hasher).makeElementTransform(baseShape(i), place.toMatrix()));
+        TopoDS_Face face;
+        double t = 0;
+        if (shapes[i].countSubShapes(TopAbs_SOLID) != 1 || !plateOf(shapes[i].getShape(), face, t)) {
+            return new App::DocumentObjectExecReturn("Only flat plates get finger joints; one of these bodies is not flat");
+        }
+        normals.push_back(BRepAdaptor_Surface(face).Plane().Axis().Direction());
+        thickness.push_back(t);
+    }
+    // je Stoß der Bereich, den beide beanspruchen (überlappend) bzw. die Dicke der einen hinter der Kante der anderen
+    // (stumpf), quer zur Stoßkante in eine ungerade Zahl Stücke geteilt: Enden und jedes zweite für die erste Platte
+    std::vector<std::vector<Part::TopoShape>> regions(count), pieces(count);
+    int joints = 0;
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t j = i + 1; j < count; ++j) {
+            const gp_Vec along = gp_Vec(normals[i]).Crossed(gp_Vec(normals[j]));
+            if (along.Magnitude() < 1e-6) {
+                continue;  // parallele Platten stoßen nicht an einer Kante
+            }
+            Part::TopoShape region(0, hasher);
+            region.makeElementBoolean(Part::OpCodes::Common, {shapes[i], shapes[j]});
+            if (region.isNull() || volumeOf(region.getShape()) < 1e-6) {
+                region = buttRegion(shapes[i], shapes[j], normals[j], thickness[j]);
+            }
+            if (region.isNull()) {
+                region = buttRegion(shapes[j], shapes[i], normals[i], thickness[i]);
+            }
+            if (region.isNull() || volumeOf(region.getShape()) < 1e-6) {
+                continue;
+            }
+            const gp_Dir d(along);
+            double s0 = 1e100, s1 = -1e100;
+            for (TopExp_Explorer v(region.getShape(), TopAbs_VERTEX); v.More(); v.Next()) {
+                const double s = gp_Vec(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).XYZ()).Dot(gp_Vec(d));
+                s0 = std::min(s0, s);
+                s1 = std::max(s1, s);
+            }
+            int n = std::max(3, int(std::lround((s1 - s0) / width)));
+            n -= n % 2 == 0;
+            n = std::max(n, 3);
+            Bnd_Box box;
+            BRepBndLib::Add(region.getShape(), box);
+            const double big = std::sqrt(box.SquareExtent()) + 1;
+            const gp_Ax2 axes(gp_Pnt(0, 0, 0), d);
+            // um die Mitte des Bereichs, quer zur Kante so groß wie er (um den Ursprung lagen Stöße weit weg daneben)
+            double x0, y0, z0, x1, y1, z1;
+            box.Get(x0, y0, z0, x1, y1, z1);
+            const gp_Vec middle((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+            const gp_Vec across = middle - gp_Vec(d) * middle.Dot(gp_Vec(d));
+            for (int k = 0; k < n; ++k) {
+                const gp_Pnt corner = gp_Pnt(0, 0, 0).Translated(across + gp_Vec(d) * (s0 + (s1 - s0) * k / n)
+                                                                 - gp_Vec(axes.XDirection()) * big - gp_Vec(axes.YDirection()) * big);
+                const Part::TopoShape slab(
+                    BRepPrimAPI_MakeBox(gp_Ax2(corner, d, axes.XDirection()), 2 * big, 2 * big, (s1 - s0) / n).Shape());
+                Part::TopoShape piece(0, hasher);
+                piece.makeElementBoolean(Part::OpCodes::Common, {region, slab});
+                pieces[k % 2 ? j : i].push_back(piece);
+            }
+            regions[i].push_back(region);
+            regions[j].push_back(region);
+            ++joints;
+        }
+    }
+    if (!joints) {
+        return new App::DocumentObjectExecReturn("The plates do not meet at an edge");
+    }
+    // Ecken mit drei Platten: ein Stück, das schon eine frühere Platte hat, bekommt keine zweite
+    std::vector<Part::TopoShape> results;
+    Part::TopoShape taken;
+    for (size_t i = 0; i < count; ++i) {
+        Part::TopoShape own = shapes[i];
+        if (!regions[i].empty()) {
+            own = Part::TopoShape(0, hasher).makeElementCut({shapes[i], fuseAll(regions[i], hasher)});
+        }
+        if (!pieces[i].empty()) {
+            Part::TopoShape add = fuseAll(pieces[i], hasher);
+            if (!taken.isNull()) {
+                add = Part::TopoShape(0, hasher).makeElementCut({add, taken});
+            }
+            taken = taken.isNull() ? add : Part::TopoShape(0, hasher).makeElementFuse({taken, add});
+            own = Part::TopoShape(0, hasher).makeElementFuse({own, add});
+        }
+        own = own.makeElementRefine(nullptr, Part::RefineFail::shapeUntouched);
+        if (own.isNull() || !own.isValid() || own.countSubShapes(TopAbs_SOLID) != 1) {
+            return new App::DocumentObjectExecReturn("The fingers would cut a plate apart; make them wider");
+        }
+        results.push_back(Part::TopoShape(0, hasher).makeElementTransform(own, back[i]));
+    }
+    setResults(results);
+    return StdReturn;
+}
+
+PROPERTY_SOURCE(Design::Slices, Design::Feature)
+
+namespace
+{
+const char* SliceEnums[] = {"Stacked", "Interlocked", nullptr};
+
+/// Querschnitt von solid in der Ebene durch at mit Normale n, als Platte der Dicke t mittig auf der Ebene
+Part::TopoShape slicePlate(const TopoDS_Shape& solid, const gp_Pnt& at, const gp_Dir& n, double t, double big)
+{
+    const TopoDS_Face plane = BRepBuilderAPI_MakeFace(gp_Pln(at, n), -big, big, -big, big).Face();
+    BRepAlgoAPI_Common section(solid, plane);
+    if (!section.IsDone()) {
+        return {};
+    }
+    // liegt die Ebene genau auf einer Fläche (Taschenboden), kommt der Schnitt in Stücken: zu einer Fläche vereinen
+    ShapeUpgrade_UnifySameDomain unify(section.Shape(), true, true, false);
+    unify.Build();
+    std::vector<Part::TopoShape> plates;
+    for (TopExp_Explorer f(unify.Shape(), TopAbs_FACE); f.More(); f.Next()) {
+        gp_Trsf back;
+        back.SetTranslation(gp_Vec(n) * (-t / 2));
+        const TopoDS_Shape face = BRepBuilderAPI_Transform(f.Current(), back, true).Shape();
+        plates.emplace_back(BRepPrimAPI_MakePrism(face, gp_Vec(n) * t).Shape());
+    }
+    if (plates.empty()) {
+        return {};
+    }
+    return plates.size() == 1 ? plates.front() : Part::TopoShape().makeElementCompound(plates);
+}
+}  // namespace
+
+Slices::Slices()
+{
+    ADD_PROPERTY_TYPE(SourceBodies, (nullptr), "Slices", App::Prop_None, "Body to slice");
+    ADD_PROPERTY_TYPE(SourceFeatures, (nullptr), "Slices", App::Prop_Hidden, "State of the source body");
+    SourceFeatures.setScope(App::LinkScope::Global);
+    ADD_PROPERTY_TYPE(Method, (0L), "Parameters", App::Prop_None, "Stacked layers or slices that slot together");
+    Method.setEnums(SliceEnums);
+    ADD_PROPERTY_TYPE(Thickness, (3.0), "Parameters", App::Prop_None, "Thickness of the sheet");
+    ADD_PROPERTY_TYPE(Spacing, (20.0), "Parameters", App::Prop_None, "Distance between the slices that slot together");
+    Spacing.setStatus(App::Property::Hidden, true);
+    Operation.setStatus(App::Property::Hidden, true);
+}
+
+void Slices::onChanged(const App::Property* prop)
+{
+    if (prop == &Method) {
+        Spacing.setStatus(App::Property::Hidden, Method.getValue() == 0);
+    }
+    Feature::onChanged(prop);
+}
+
+App::DocumentObjectExecReturn* Slices::compute()
+{
+    const auto& sources = SourceBodies.getValues();
+    const auto& states = SourceFeatures.getValues();
+    auto state = states.size() == 1 ? freecad_cast<Feature*>(states.front()) : nullptr;
+    if (sources.size() != 1 || !state || Bodies.getSize() != 1) {
+        return new App::DocumentObjectExecReturn("Select one body to slice");
+    }
+    const double t = Thickness.getValue(), s = Spacing.getValue();
+    const bool interlocked = Method.getValue() == 1;
+    if (t < 0.1) {
+        return new App::DocumentObjectExecReturn("The sheet must be at least 0.1 mm thick");
+    }
+    if (interlocked && s < 2 * t) {
+        return new App::DocumentObjectExecReturn("The slices must be at least twice the sheet thickness apart");
+    }
+    const Part::TopoShape shape = state->shapeFor(sources.front());
+    if (shape.isNull() || shape.countSubShapes(TopAbs_SOLID) == 0) {
+        return new App::DocumentObjectExecReturn("The body has no solid to slice");
+    }
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(shape.getShape(), box, false, false);  // ohne Toleranzzugabe: 10 mm in 5-mm-Lagen sind 2
+    double x0, y0, z0, x1, y1, z1;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    const double big = gp_Pnt(x0, y0, z0).Distance(gp::Origin()) + gp_Pnt(x1, y1, z1).Distance(gp::Origin()) + 1;
+    // count Scheiben im Abstand step, mittig über from..to
+    const auto centered = [](double from, double to, double step, int count) {
+        std::vector<double> out;
+        for (int k = 0; k < count; ++k) {
+            out.push_back((from + to) / 2 + step * (k - (count - 1) / 2.0));
+        }
+        return out;
+    };
+    // ponytail: höchstens 400 Scheiben, sonst rechnet es lange und kein Blatt reicht; darüber dickere Platten
+    constexpr int most = 400;
+    std::vector<Part::TopoShape> plates;
+    if (!interlocked) {
+        // Lage an Lage über die ganze Höhe, die oberste und unterste ragen gleich weit über
+        const int count = std::max(1, int(std::ceil((z1 - z0) / t - 1e-9)));
+        if (count > most) {
+            return new App::DocumentObjectExecReturn("That would be more than 400 slices; use a thicker sheet");
+        }
+        for (const double z : centered(z0, z1, t, count)) {
+            if (auto plate = slicePlate(shape.getShape(), gp_Pnt(0, 0, z), gp::DZ(), t, big); !plate.isNull()) {
+                plates.push_back(plate);
+            }
+        }
+    }
+    else {
+        const int nx = std::max(1, int(std::floor((x1 - x0) / s + 1e-9)));
+        const int ny = std::max(1, int(std::floor((y1 - y0) / s + 1e-9)));
+        if (nx + ny > most) {
+            return new App::DocumentObjectExecReturn("That would be more than 400 slices; use a larger spacing");
+        }
+        std::vector<Part::TopoShape> across, along;  // Ebenen x = const bzw. y = const
+        std::vector<double> xa, ya;                   // ihre Lage
+        for (const double x : centered(x0, x1, s, nx)) {
+            if (auto plate = slicePlate(shape.getShape(), gp_Pnt(x, 0, 0), gp::DX(), t, big); !plate.isNull()) {
+                across.push_back(plate);
+                xa.push_back(x);
+            }
+        }
+        for (const double y : centered(y0, y1, s, ny)) {
+            if (auto plate = slicePlate(shape.getShape(), gp_Pnt(0, y, 0), gp::DY(), t, big); !plate.isNull()) {
+                along.push_back(plate);
+                ya.push_back(y);
+            }
+        }
+        // je Kreuzung ein Schlitz von oben in die eine, von unten in die andere Platte, je bis zur Mitte der Kreuzung,
+        // so stecken sie zusammen. Der Schlitz ist so breit wie die andere Platte dick und geht quer ganz durch, 1 mm
+        // darüber hinaus (keine deckungsgleichen Flächen); nach der Kreuzung bemessen ging er bei einem Ring um eine
+        // Bohrung nur halb durch, die Kreuzung zerfällt dort in zwei Stücke (Fuzz 14, Seed 5). ponytail: der Schlitz geht bis zum Rand des Körpers; liegen zwei Kreuzungen übereinander (ein C von
+        // der Seite), nimmt er die obere mit, dort fehlt dann ein Stück Steg
+        std::vector<std::vector<Part::TopoShape>> cutAcross(across.size()), cutAlong(along.size());
+        for (size_t i = 0; i < across.size(); ++i) {
+            for (size_t j = 0; j < along.size(); ++j) {
+                Part::TopoShape crossing;
+                crossing.makeElementBoolean(Part::OpCodes::Common, {across[i], along[j]});
+                for (TopExp_Explorer c(crossing.getShape(), TopAbs_SOLID); c.More(); c.Next()) {
+                    Bnd_Box cb;
+                    BRepBndLib::AddOptimal(c.Current(), cb, false, false);
+                    double cx0, cy0, cz0, cx1, cy1, cz1;
+                    cb.Get(cx0, cy0, cz0, cx1, cy1, cz1);
+                    const double zm = (cz0 + cz1) / 2, h = t / 2;
+                    cutAcross[i].emplace_back(
+                        BRepPrimAPI_MakeBox(gp_Pnt(xa[i] - h - 1, ya[j] - h, zm), gp_Pnt(xa[i] + h + 1, ya[j] + h, z1 + 1)).Shape());
+                    cutAlong[j].emplace_back(
+                        BRepPrimAPI_MakeBox(gp_Pnt(xa[i] - h, ya[j] - h - 1, z0 - 1), gp_Pnt(xa[i] + h, ya[j] + h + 1, zm)).Shape());
+                }
+            }
+        }
+        auto hasher = getDocument()->getStringHasher();
+        for (auto [list, cuts] : {std::pair {&across, &cutAcross}, std::pair {&along, &cutAlong}}) {
+            for (size_t i = 0; i < list->size(); ++i) {
+                Part::TopoShape plate = (*list)[i];
+                if (!(*cuts)[i].empty()) {
+                    plate = Part::TopoShape(0, hasher).makeElementCut({plate, fuseAll((*cuts)[i], hasher)});
+                }
+                plates.push_back(plate);
+            }
+        }
+    }
+    if (plates.empty()) {
+        return new App::DocumentObjectExecReturn("The body is too thin to slice");
+    }
+    setResults({Part::TopoShape(0, getDocument()->getStringHasher()).makeElementCompound(plates)});
+    return StdReturn;
+}
+
+FingerJoint* Design::makeFingerJoints(const std::vector<Body*>& bodies)
+{
+    if (bodies.size() < 2) {
+        throw Base::ValueError("Select two or more plates that meet at their edges");
+    }
+    auto f = newFeature<FingerJoint>(bodies.front(), "Design::FingerJoint", "FingerJoint");
+    attachToBodies(f, bodies);
+    bodies.front()->getDocument()->recompute();
+    return f;
+}
 
 PROPERTY_SOURCE(Design::Fastener, Design::Feature)
 

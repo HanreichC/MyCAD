@@ -44,6 +44,31 @@ for a 3-axis mill that works from above. The face on the table is the bottom fac
   still fits into the pocket. Both are one Fillet step (**Dogbone for milling** in its panel); Ctrl+Z takes it back.
 - Tool diameter and cutting depth are in **Settings › CNC Milling**.
 
+## Cut by laser
+
+Switch the legend to **Laser** (saved with the design) and the Print View becomes the **Laser View**.
+
+| Pattern | Meaning |
+|---|---|
+| dotted green | the outline the laser cuts |
+| hatched red | not cut from one flat plate: a pocket, a chamfer, a step |
+
+A plate is a body whose edges go straight through its whole thickness, like an extrusion; it may stand or lie. Under
+**Plates** the legend counts them by thickness (5 × 3 mm) and names the bodies that are not flat.
+
+- **Finger Joints** (MODIFY): select plates that meet at their edges, like the bottom and walls of a box (they may
+  overlap at the corners or stand on each other), or select nothing to use all visible plates. Each edge gets an odd
+  number of fingers about **Finger width** wide, every other one belongs to the other plate; a corner where three
+  plates meet goes to one of them. No material is lost or doubled.
+- **Slice for Laser** (MODIFY): select one body. A new body with the slices appears and the body is hidden.
+  **Stacked** cuts horizontal layers of the sheet **Thickness** over the whole height, to glue on top of each other;
+  **Interlocked** cuts upright slices across and along, **Spacing** apart, each with a slot half its height at every
+  crossing, so they slot together like a waffle. The slices follow the body when it changes.
+- **Export for Laser** (FILE, PRINT, or the legend): every plate lies flat on the sheet, the long side across, packed in
+  rows. Outlines grow by half the kerf and holes shrink by it, so parts come out to size. One DXF per sheet thickness
+  (box-3mm.dxf) and per sheet (box-3mm-2.dxf); circles and arcs stay real circles and arcs, on the layer CUT.
+- Kerf (0.15 mm) and sheet size (600 × 400 mm) are in **Settings › Laser Cutting**.
+
 ## Lay it down, cut it up
 
 - **Suggest Orientation** (legend, or PRINT): tries every flat face and each axis as the bottom and takes the lay with

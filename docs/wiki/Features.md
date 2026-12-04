@@ -264,6 +264,10 @@ Worth knowing:
 - **CNC milling:** switch the legend to **CNC** for the Milling View (3-axis from above): out of reach (hatched red),
   narrower than the tool (cross-hatched yellow), deeper than it cuts (striped purple), sharp inner corners (orange
   lines). **Round** or **Add Dogbones** fixes the corners; tool diameter and cutting depth in Settings › CNC Milling.
+- **Laser cutting:** switch the legend to **Laser** for the Laser View: the outline the laser cuts (dotted green), bodies
+  that are not one flat plate (hatched red), plates counted by thickness. **Finger Joints** (MODIFY) interlocks the
+  walls of a box, **Slice for Laser** (MODIFY) cuts a body into stacked layers or interlocked slices, **Export for
+  Laser** (FILE, PRINT) lays the plates flat on the sheet as DXF, widened by half the kerf.
 
   ![Print View](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_PrintView.gif)
 

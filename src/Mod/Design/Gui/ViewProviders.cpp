@@ -306,11 +306,11 @@ public:
             delete w;
         }
         App::Document* doc = App::GetApplication().getActiveDocument();
-        const bool cnc = doc && Design::process(doc) == "CNC";
-        refreshRows(cnc);
-        if (cnc) {
+        const std::string process = doc ? Design::process(doc) : "FDM";
+        refreshRows(process);
+        if (process != "FDM") {
             bedRow->hide();
-            millFixes(doc);
+            process == "CNC" ? millFixes(doc) : laserSummary(doc);
             return;
         }
         // 12.8: passt es so nicht aufs Bett, steht es hier (Lage vorschlagen dreht es, wenn es anders passt)
@@ -365,9 +365,10 @@ public:
     }
 
 private:
-    /// Titel, Umschalter und Zeilen der Legende für Drucken oder Fräsen
-    void refreshRows(bool cnc)
+    /// Titel, Umschalter, Zeilen und Knöpfe der Legende für Drucken, Fräsen oder Lasern
+    void refreshRows(const std::string& process)
     {
+        const bool cnc = process == "CNC", laser = process == "Laser";
         const auto& theme = Gui::Shell::theme();
         const auto params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
         const double tool = params->GetFloat("MillTool", 6), depth = params->GetFloat("MillDepth", 4);
@@ -383,13 +384,16 @@ private:
                                 {theme.purple, Qt::HorPattern, T("Deeper than %1 mm (%2 × tool Ø)").arg(tool * depth).arg(depth)},
                                 {theme.orange, Qt::NoBrush, T("Sharp inner corner")},
                                 {theme.green, Qt::Dense5Pattern, T("Lies on the table")}}
+            : laser
+            ? std::vector<Row> {{theme.red, Qt::BDiagPattern, T("Not cut from one flat plate")},
+                                {theme.green, Qt::Dense5Pattern, T("Outline the laser cuts")}}
             : std::vector<Row> {{theme.red, Qt::BDiagPattern, T("Overhang over %1°").arg(params->GetFloat("OverhangAngle", 45))},
                                 {theme.green, Qt::Dense5Pattern, T("Lies on the bed")},
                                 {theme.yellow, Qt::DiagCrossPattern,
                                  T("Wall thinner than %1 mm").arg(params->GetFloat("MinWall", 0.8))}};
-        title->setText(cnc ? T("Milling View") : T("Print View"));
-        leave->setText(cnc ? T("Exit Milling View") : T("Exit Print View"));
-        processBox->findChild<QButtonGroup*>()->button(cnc)->setChecked(true);
+        title->setText(cnc ? T("Milling View") : laser ? T("Laser View") : T("Print View"));
+        leave->setText(cnc ? T("Exit Milling View") : laser ? T("Exit Laser View") : T("Exit Print View"));
+        processBox->findChild<QButtonGroup*>()->button(cnc ? 1 : laser ? 2 : 0)->setChecked(true);
         for (size_t i = 0; i < std::size(rowBox); ++i) {
             rowBox[i]->setVisible(i < rows.size());
             if (i < rows.size()) {
@@ -397,8 +401,47 @@ private:
                 texts[i]->setText(rows[i].text);
             }
         }
-        for (QWidget* w : printOnly) {
-            w->setVisible(!cnc);
+        for (const auto& [w, processes] : buttons) {
+            w->setVisible(processes.contains(QString::fromStdString(process)));
+        }
+    }
+
+    /// Laser: wie viele Platten welcher Dicke, und der Export dafür
+    void laserSummary(App::Document* doc)
+    {
+        Gui::Document* gdoc = Gui::Application::Instance->getDocument(doc);
+        std::map<double, int> plates;  // Dicke auf 0,01 mm → Zahl
+        int notFlat = 0;
+        for (auto obj : gdoc ? doc->getObjectsOfType(Design::Body::getClassTypeId()) : std::vector<App::DocumentObject*>()) {
+            auto vp = dynamic_cast<ViewProviderBody*>(gdoc->getViewProvider(obj));
+            if (!vp || !vp->Visibility.getValue()) {
+                continue;
+            }
+            for (const double t : vp->plates) {
+                ++plates[std::round(t * 100) / 100];
+            }
+            notFlat += vp->notFlat;
+        }
+        QStringList parts;
+        for (const auto& [t, n] : plates) {
+            parts << T("%1 × %2 mm").arg(n).arg(t);
+        }
+        auto lay = static_cast<QVBoxLayout*>(fixBox->layout());
+        lay->addWidget(Gui::Shell::sectionLabel(T("Plates")));
+        auto text = new QLabel(parts.isEmpty() ? T("None yet: a plate is a flat part with straight edges, like an extrusion.")
+                                               : parts.join(QStringLiteral(", ")));
+        text->setObjectName(QStringLiteral("LaserPlates"));
+        text->setWordWrap(true);
+        lay->addWidget(text);
+        if (notFlat) {
+            auto warn = new QLabel(T("%1 bodies are not flat and are left out").arg(notFlat));
+            warn->setWordWrap(true);
+            lay->addWidget(warn);
+        }
+        fixBox->setVisible(true);
+        if (panel) {
+            panel->content()->adjustSize();
+            place();
         }
     }
 
@@ -410,7 +453,7 @@ private:
         bool any = false;
         for (auto obj : gdoc ? doc->getObjectsOfType(Design::Body::getClassTypeId()) : std::vector<App::DocumentObject*>()) {
             auto vp = dynamic_cast<ViewProviderBody*>(gdoc->getViewProvider(obj));
-            if (!vp || !vp->isShow() || vp->sharpCorners == 0) {
+            if (!vp || !vp->Visibility.getValue() || vp->sharpCorners == 0) {
                 continue;
             }
             if (!any) {
@@ -504,8 +547,8 @@ private:
         Gui::Shell::setTextStyle(title, Gui::Shell::Text::Headline);
         lay->addWidget(title);
         // E17: wie das Design gefertigt wird
-        processBox = Gui::Shell::segmented({T("3D Print"), T("CNC")}, 0, [this](int i) {
-            QTimer::singleShot(0, [this, i] { setProcess(i == 1 ? "CNC" : "FDM"); });
+        processBox = Gui::Shell::segmented({T("3D Print"), T("CNC"), T("Laser")}, 0, [this](int i) {
+            QTimer::singleShot(0, [this, i] { setProcess(i == 1 ? "CNC" : i == 2 ? "Laser" : "FDM"); });
         });
         lay->addWidget(processBox);
         for (size_t i = 0; i < std::size(rowBox); ++i) {
@@ -541,19 +584,21 @@ private:
         lay->addWidget(fixBox);
         // Untereinander wie die Zeilen der Sketch Palette: nebeneinander waren die drei Knöpfe gedrängt (2026-11-25)
         lay->addSpacing(6);
-        for (const auto& [text, command] : {std::pair {T("Suggest Orientation"), "Design_PrintSuggest"},
-                                            std::pair {T("Choose Bottom Face"), "Design_PrintDown"},
-                                            std::pair {T("Print"), "Design_Print"}}) {
+        // je Knopf die Fertigungsarten, bei denen er da ist: beim Fräsen liegt die Unterseite auf dem Tisch, der Laser
+        // schneidet jede Platte flach
+        for (const auto& [text, command, processes] :
+             {std::tuple {T("Suggest Orientation"), "Design_PrintSuggest", QStringList {QStringLiteral("FDM")}},
+              std::tuple {T("Choose Bottom Face"), "Design_PrintDown", QStringList {QStringLiteral("FDM"), QStringLiteral("CNC")}},
+              std::tuple {T("Print"), "Design_Print", QStringList {QStringLiteral("FDM")}},
+              std::tuple {T("Export for Laser"), "Design_LaserExport", QStringList {QStringLiteral("Laser")}}}) {
             auto button = new QPushButton(text);
             button->setAutoDefault(false);
             button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-            QObject::connect(button, &QPushButton::clicked, button, [command] {
+            QObject::connect(button, &QPushButton::clicked, button, [command = command] {
                 Gui::Application::Instance->commandManager().runCommandByName(command);
             });
             lay->addWidget(button);
-            if (std::string(command) != "Design_PrintDown") {
-                printOnly.push_back(button);  // die Unterseite liegt beim Fräsen auf dem Tisch
-            }
+            buttons.emplace_back(button, processes);
         }
         lay->addSpacing(8);
         // H1: verlassen wie "Finish Sketch" in der Sketch Palette (blau, unten), nicht nur über einen zweiten Klick oben
@@ -594,7 +639,7 @@ private:
     QWidget* rowBox[5] = {};
     QLabel* icons[5] = {};
     QLabel* texts[5] = {};
-    std::vector<QWidget*> printOnly;  ///< Lage vorschlagen, Drucken
+    std::vector<std::pair<QWidget*, QStringList>> buttons;  ///< Knopf und die Fertigungsarten, bei denen er da ist
     QPointer<QWidget> fixBox;
     QPointer<QLabel> bedText;
     QPointer<QWidget> bedRow;
@@ -1331,7 +1376,9 @@ void ViewProviderBody::refreshPrintOverlay()
     printSwitch->removeAllChildren();
     printSwitch->whichChild = SO_SWITCH_NONE;
     auto body = freecad_cast<Design::Body*>(getObject());
-    if (!printViewOn || !body || !isShow() || body->Shape.getShape().isNull()) {
+    // Visibility statt isShow(): ein neuer Körper (Spiegeln, Scheiben) wird erst nach dem Neuberechnen eingeblendet,
+    // ohne dass sich Visibility ändert; mit isShow() blieb er ohne Druckansicht und fehlte in der Legende
+    if (!printViewOn || !body || !Visibility.getValue() || body->Shape.getShape().isNull()) {
         return;
     }
     const auto& theme = Gui::Shell::theme();
@@ -1347,7 +1394,17 @@ void ViewProviderBody::refreshPrintOverlay()
     offset->units = -2;
     sep->addChild(offset);
     sharpCorners = 0;
-    if (Design::process(body->getDocument()) == "CNC") {
+    plates.clear();
+    notFlat = 0;
+    const std::string process = Design::process(body->getDocument());
+    if (process == "Laser") {
+        const Design::LaserCheckResult check = Design::laserCheck(body->Shape.getShape());
+        sep->addChild(printLayer(check.outline, theme.green, 2));
+        sep->addChild(printLayer(check.notFlat, theme.red, 1));
+        plates = check.thicknesses;
+        notFlat = !check.notFlat.empty();
+    }
+    else if (process == "CNC") {
         const Design::MillCheckResult check = Design::millCheck(body);
         sep->addChild(printLayer(check.table, theme.green, 2));
         sep->addChild(printLayer(check.unreachable, theme.red, 1));
@@ -1606,6 +1663,12 @@ QString featureTitle(const Design::Feature* f)
     }
     if (f->isDerivedFrom<Design::Fastener>()) {
         return T("Screw Here");
+    }
+    if (f->isDerivedFrom<Design::FingerJoint>()) {
+        return T("Finger Joints");
+    }
+    if (f->isDerivedFrom<Design::Slices>()) {
+        return T("Slices");
     }
     if (f->isDerivedFrom<Design::PressPull>()) {
         return T("Press Pull");
@@ -3268,6 +3331,9 @@ QIcon ViewProviderFeature::getIcon() const
     }
     else if (obj->isDerivedFrom<Design::Mirror>()) {
         icon = "PartDesign_Mirrored";
+    }
+    else if (obj->isDerivedFrom<Design::Slices>()) {
+        icon = "Part_Slice";
     }
     else if (obj->isDerivedFrom<Design::Pattern>()) {
         icon = static_cast<const Design::Pattern*>(obj)->Type.getValue() ? "PartDesign_PolarPattern"

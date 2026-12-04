@@ -77,6 +77,8 @@ Every step goes into the **Timeline**. Go back, change a dimension, and the rest
 
 **Milled instead of printed?** Switch the legend to **CNC** and it becomes the Milling View for a 3-axis mill: what the tool cannot reach from above, gaps narrower than the tool, cuts deeper than it reaches and sharp inner corners. **Round** rounds the corners a little more than the tool radius, **Add Dogbones** cuts a relief into each one so a square part still fits.
 
+**Cut by laser?** Switch the legend to **Laser**: it shows which bodies are flat plates and the outline the laser cuts. **Finger Joints** lets the walls of a box interlock where they meet, **Slice for Laser** turns any body into stacked layers or slices that slot together crosswise, and **Export for Laser** lays every plate flat on the sheet as DXF, widened by half the kerf, one file per sheet thickness.
+
 ![Print View](src/Gui/Shell/help/images/Design_PrintView.gif)
 
 **Fit** makes a hole and its pin fit: with a little play for printing (tight, normal, loose) or exactly to ISO 286 (H7/g6, H7/h6, H7/k6, H7/p6, H8/f7), with the resulting play shown in microns. **Screw Here** joins two parts in one click: a clearance hole with counterbore or countersink in the top part, and a tapped hole, a hole for a heat-set insert or a nut trap in the bottom part, with the screw length picked from the standard. The screw itself sits in the hole as a body and lands in the Parts List. Threads have a 3D print setting that adds the play and warns when the pitch is too fine for a 0.4 mm nozzle.
@@ -291,7 +293,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 
 - **A check that your part holds**, and a gallery of variants side by side.
 - More gears: bevel pairs beyond 1 : 1.25 and the cycloid's eccentric shaft and output plate.
-- Mechanisms drawn as stick figures, stamps, laser and resin checks.
+- Mechanisms drawn as stick figures, stamps and resin checks.
 - **Flathub**, so MyCAD installs on any Linux.
 
 <br>
@@ -304,17 +306,18 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **Interface** | Liquid Glass with a GPU glass shader, light and dark mode, English or German |
 | **Model** | Parametric, with a global timeline (reorder, groups, roll back, hover shows the body, select a body to fade the rest), components and joints |
 | **Sketch** | 12 drawing tools, 7 modify tools, 9 constraints, one dimension tool |
-| **Solids** | 24 create, 14 modify and 6 construction tools; standard holes, printable threads, Fit (ISO 286 and 3D print), Screw Here, Remove Face, standard parts (screws, nuts, washers, heat-set inserts, bearings, magnets, 2020 profiles) with a parts list, involute spur gears (straight, helical, herringbone, tip chamfer), racks, ring and bevel gears, worms, cycloidal drives and GT2 pulleys with belts, a gear kit (drag, snap in, stack, turn the whole train, ratio assistant, planetary gears with carrier, speed, torque and play), print-in-place hinges, snap hooks with a strain check |
+| **Solids** | 24 create, 16 modify and 6 construction tools; standard holes, printable threads, Fit (ISO 286 and 3D print), Screw Here, Remove Face, standard parts (screws, nuts, washers, heat-set inserts, bearings, magnets, 2020 profiles) with a parts list, involute spur gears (straight, helical, herringbone, tip chamfer), racks, ring and bevel gears, worms, cycloidal drives and GT2 pulleys with belts, a gear kit (drag, snap in, stack, turn the whole train, ratio assistant, planetary gears with carrier, speed, torque and play), print-in-place hinges, snap hooks with a strain check |
 | **Dimensions** | Double-click a face to change the dimensions that make it; errors explain themselves and offer a value that works |
 | **Notes** | Saved in the design, lines ending in `=` are calculated, `Name = value` lines are parameters (both ways) |
 | **Red Pen** | Handwritten corrections on the model become features: R, C, ±, M, Ø, H7, 3×, dimensions, remove face |
 | **3D printing** | Print View (overhangs, bed, thin walls), print direction (chosen or suggested), bed size check, Printer Test (clearance, overhang, wall), Print to OrcaSlicer, Bambu Studio, PrusaSlicer and Cura (program, Flatpak, AppImage) |
 | **CNC milling** | Milling View for a 3-axis mill (undercuts, gaps narrower than the tool, too deep, sharp inner corners), corners rounded or dogboned in a click, tool diameter and cutting depth in Settings |
+| **Laser cutting** | Laser View (flat plates, cut outlines), finger joints for boxes, stacked or interlocked slices from any body, Export for Laser: plates flat on the sheet as DXF with kerf compensation, one file per thickness and sheet |
 | **Saving** | Always saved, versions with Time Machine retention, compare as a ghost, restore, variants |
 | **Assembly** | 7 joint types with limits, animate with collisions, chains, closed loops solved with OndselSolver, mass and center of mass |
 | **Search** | Ctrl+K for commands, bodies and sketches, typo-tolerant, English and German; sentences (*4 holes M3 in the corners*) and questions (*Why is this red?*) |
 | **Scribbles** | Pen tablet with pressure, 7 shapes, fill, text, select and move with a color and delete bar, sheets in 3D, convert to sketch, handwriting tidy-up, offline handwriting recognition (find, CAD notation, written dimensions), Only the Sheet mode |
-| **Export** | STL · 3MF (with colors, per face too) · STEP (with colors) · DXF (sketches) · Workshop Sheet as PDF or DXF (views, main dimensions, hole table, title block) |
+| **Export** | STL · 3MF (with colors, per face too) · STEP (with colors) · DXF (sketches) · Workshop Sheet as PDF or DXF (views, main dimensions, hole table, title block) · DXF for the laser (plates on the sheet, kerf) |
 | **Import** | STEP · STL, 3MF, OBJ (flat faces and holes recognized) · DXF · SVG · photos (traced into a sketch) |
 | **File format** | `.mycad` (ZIP with preview image, same content as FreeCAD's FCStd); `.FCStd` files open too |
 | **Navigation** | 12 styles, keys as mouse buttons, orbit around the point under the cursor |

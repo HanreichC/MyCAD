@@ -90,8 +90,12 @@ public:
         add_varargs_method("printUp", &Module::printUp, "printUp(doc): print direction of the design (up)");
         add_varargs_method("partName", &Module::partName, "partName(primitive): standard part for the parts list or empty");
         add_varargs_method("setPrintUp", &Module::setPrintUp, "setPrintUp(doc, vector): print direction (up)");
-        add_varargs_method("process", &Module::process, "process(doc): how the design is made, 'FDM' or 'CNC' (E17)");
-        add_varargs_method("setProcess", &Module::setProcess, "setProcess(doc, name): 'FDM' or 'CNC'");
+        add_varargs_method("process", &Module::process, "process(doc): how the design is made, 'FDM', 'CNC' or 'Laser' (E17)");
+        add_varargs_method("setProcess", &Module::setProcess, "setProcess(doc, name): 'FDM', 'CNC' or 'Laser'");
+        add_varargs_method("plate", &Module::plate,
+                           "plate(solid): (largest flat face, thickness) if it can be cut from one plate, else None");
+        add_varargs_method("laserCheck", &Module::laserCheck,
+                           "laserCheck(body): dict of plates (thickness of each solid that is a plate) and flat (all are)");
         add_varargs_method("millCheck", &Module::millCheck,
                            "millCheck(body[, up, tool, depth ratio]): dict of unreachable, narrow, deep areas (mm²) and "
                            "corners (names of sharp inner edges along up)");
@@ -104,6 +108,8 @@ public:
         add_varargs_method("tooBigToPrint", &Module::tooBigToPrint, "tooBigToPrint(doc): first visible body larger than the bed, or None");
         add_varargs_method("printSplitPlane", &Module::printSplitPlane,
                            "printSplitPlane(body): placement of the plane that halves the body where it is too big for the bed");
+        add_varargs_method("fingerJoints", &Module::fingerJoints,
+                           "fingerJoints(bodies): finger joints where these plates meet at their edges (E17)");
         add_varargs_method("fastenerAt", &Module::fastenerAt,
                            "fastenerAt(body, point, direction): screw from the top body into the next one below");
         add_varargs_method("stableRef", &Module::stableRef,
@@ -376,6 +382,27 @@ private:
     {
         return Py::String(Design::elementName(shapeArg(args[0]), shapeArg(args[1])));
     }
+    Py::Object plate(const Py::Tuple& args)
+    {
+        TopoDS_Face face;
+        double thickness = 0;
+        if (!Design::plateOf(shapeArg(args[0]), face, thickness)) {
+            return Py::None();
+        }
+        return Py::TupleN(Py::asObject(Part::TopoShape(face).getPyObject()), Py::Float(thickness));
+    }
+    Py::Object laserCheck(const Py::Tuple& args)
+    {
+        const Design::LaserCheckResult r = Design::laserCheck(obj<Body>(args[0])->Shape.getShape());
+        Py::List plates;
+        for (const double t : r.thicknesses) {
+            plates.append(Py::Float(t));
+        }
+        Py::Dict d;
+        d["plates"] = plates;
+        d["flat"] = Py::Boolean(r.notFlat.empty());
+        return d;
+    }
     Py::Object faceBefore(const Py::Tuple& args)
     {
         return Py::String(Design::sameFaceBefore(shapeArg(args[0]), shapeArg(args[1])));
@@ -539,6 +566,19 @@ private:
             throw Py::ValueError(e.what());
         }
     }
+    Py::Object fingerJoints(const Py::Tuple& args)
+    {
+        std::vector<Body*> bodies;
+        for (const auto& item : Py::Sequence(args[0])) {
+            bodies.push_back(obj<Body>(item));
+        }
+        try {
+            return py(Design::makeFingerJoints(bodies));
+        }
+        catch (const Base::ValueError& e) {
+            throw Py::ValueError(e.what());
+        }
+    }
     Py::Object stableRef(const Py::Tuple& args)
     {
         App::DocumentObject* o = obj(args[0]);
@@ -625,6 +665,8 @@ PyMOD_INIT_FUNC(Design)
     Design::Thread::init();
     Design::Fitting::init();
     Design::Fastener::init();
+    Design::FingerJoint::init();
+    Design::Slices::init();
     Design::Rib::init();
     Design::ReplaceFace::init();
     Design::SplitFace::init();

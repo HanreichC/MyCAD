@@ -6276,6 +6276,106 @@ void showPartsList(App::Document* doc)
     dlg.exec();
 }
 
+/// E17 Fingerzinken an allen Stößen der gewählten Platten, ohne Wahl aller sichtbaren
+void startFingerJoints(App::Document* doc)
+{
+    std::vector<Design::Body*> bodies = selectedBodies();
+    if (bodies.size() < 2) {
+        bodies.clear();
+        for (auto obj : doc->getObjectsOfType(Design::Body::getClassTypeId())) {
+            auto b = static_cast<Design::Body*>(obj);
+            const Part::TopoShape shape = b->Shape.getShape();
+            if (b->Visibility.getValue() && Design::stateAtMarker(b) && !shape.isNull()
+                && shape.countSubShapes(TopAbs_SOLID) == 1 && Design::laserCheck(shape).notFlat.empty()) {
+                bodies.push_back(b);
+            }
+        }
+    }
+    if (bodies.size() < 2) {
+        toolHint(T("Finger Joints"), T("Select two or more flat plates that meet at their edges, like the walls of a box."));
+        return;
+    }
+    doc->openTransaction("Finger Joints");
+    try {
+        startEditing(Design::makeFingerJoints(bodies), false, nullptr);
+    }
+    catch (const Base::ValueError& e) {
+        doc->abortTransaction();
+        toolHint(T("Finger Joints"), T(e.what()));
+    }
+}
+
+/// E17 Scheiben für den Laser: ein neuer Körper aus Platten, gestapelt oder gesteckt; das Original wird ausgeblendet
+void startSlices(App::Document* doc)
+{
+    const auto bodies = selectedBodies();
+    if (bodies.size() != 1) {
+        toolHint(T("Slice for Laser"), T("Select one body to cut into flat plates."));
+        return;
+    }
+    Design::Body* source = bodies.front();
+    auto feature = static_cast<Design::Slices*>(addFeature(doc, "Design::Slices", "Slices", source));
+    auto copy = static_cast<Design::Body*>(doc->addObject("Design::Body", "Body"));
+    copy->Label.setValue(std::string(source->Label.getValue()) + " Slices");
+    copyLook(source, copy);
+    Design::folder(Design::componentOf(source), "Bodies")->addObject(copy);
+    copy->Tip.setValue(feature);
+    feature->SourceBodies.setValues({source});
+    feature->SourceFeatures.setValues({Design::stateAtMarker(source)});
+    feature->Bodies.setValues({copy});
+    source->Visibility.setValue(false);  // die Scheiben liegen im Original
+    doc->recompute();
+    startEditing(feature, false, nullptr);
+}
+
+/// E17 Laser: die Platten (gewählte Körper, sonst alle sichtbaren) flach aufs Blatt gelegt als DXF, um die halbe
+/// Schnittbreite versetzt (DesignLaser); je Dicke und Blatt eine Datei
+void exportForLaser(App::Document* doc)
+{
+    const std::string pyDoc = "App.getDocument('" + std::string(doc->getName()) + "')";
+    std::string objs = "None";
+    if (const auto chosen = selectedBodies(); !chosen.empty()) {
+        objs = "[";
+        for (auto b : chosen) {
+            objs += pyDoc + ".getObject('" + b->getNameInDocument() + "'),";
+        }
+        objs += "]";
+    }
+    const QString file0 = QString::fromUtf8(doc->FileName.getValue());
+    const QDir dir = file0.isEmpty() ? QDir::home() : QFileInfo(file0).absoluteDir();
+    QString file = QFileDialog::getSaveFileName(Gui::getMainWindow(), T("Export for Laser"),
+                                                dir.filePath(QString::fromUtf8(doc->Label.getValue()) + QStringLiteral(".dxf")),
+                                                T("DXF for the laser (*.dxf)"));
+    if (file.isEmpty()) {
+        return;
+    }
+    if (QFileInfo(file).suffix().toLower() != QLatin1String("dxf")) {
+        file += QStringLiteral(".dxf");
+    }
+    QString path = file;
+    path.replace(QLatin1Char('\\'), QStringLiteral("\\\\")).replace(QLatin1Char('\''), QStringLiteral("\\'"));
+    try {
+        std::string result;
+        {
+            Gui::Shell::BusyScope busy(T("Laying out the plates …"));
+            Base::PyGILStateLocker lock;
+            result = Base::Interpreter().runStringWithKey(
+                ("import FreeCAD as App, DesignLaser\n_w, _s = DesignLaser.write(" + pyDoc + ", '" + path.toStdString() + "', "
+                 + objs + ")\n_r = '%d|%d|%d' % (len(_w), sum(n for _, _, n in _w), len(_s))").c_str(), "_r");
+        }
+        const QStringList n = QString::fromStdString(result).split(QLatin1Char('|'));
+        QString done = n.value(0) == QLatin1String("1") ? T("%1 plates for the laser saved to %2").arg(n.value(1), file)
+                                                        : T("%1 plates on %2 sheets for the laser saved next to %3").arg(n.value(1), n.value(0), file);
+        if (n.value(2) != QLatin1String("0")) {
+            done += QLatin1Char(' ') + T("(%1 parts are not flat and were left out)").arg(n.value(2));
+        }
+        notify(done);
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Export for Laser"), T(e.what()));
+    }
+}
+
 /// 12.5 Werkstattblatt: ein Blatt je Körper (die gewählten, sonst alle sichtbaren ohne Normteile) als PDF oder DXF
 /// (DesignSheet); das PDF öffnet danach im Standardbetrachter (im Flatpak über das Portal)
 void showWorkshopSheet(App::Document* doc)
@@ -8251,6 +8351,18 @@ void CreateDesignCommands()
                                      "Kerf Bend: rows of slits that let a laser-cut plate bend; select the plate's face, "
                                      "the pattern is as long as the bend needs",
                                      "Part_Box", "", [](App::Document* doc) { startPrimitive(doc, 29); }));
+    mgr.addCommand(new DesignCommand("Design_FingerJoint", "Finger Joints",
+                                     "Finger Joints: where flat plates meet at their edges, like the walls of a box, they "
+                                     "interlock with fingers; select the plates or use all visible ones",
+                                     "Part_Box", "", startFingerJoints));
+    mgr.addCommand(new DesignCommand("Design_LaserSlices", "Slice for Laser",
+                                     "Slice for Laser: cuts the selected body into flat plates for the laser, stacked in "
+                                     "layers or slotted together crosswise; the body itself is hidden",
+                                     "Part_Slice", "", startSlices));
+    mgr.addCommand(new DesignCommand("Design_LaserExport", "Export for Laser",
+                                     "Export for Laser: lays the flat plates on the laser sheet and saves them as DXF, "
+                                     "widened by half the kerf so the parts come out to size",
+                                     "Std_Export", "", exportForLaser));
     mgr.addCommand(new DesignCommand("Design_WorkshopSheet", "Workshop Sheet",
                                      "Workshop Sheet: a PDF or DXF drawing with the views, main dimensions, a table of the "
                                      "holes, threads and fits, and a title block, for whoever makes the part",
@@ -8282,7 +8394,7 @@ void CreateDesignCommands()
                                      nullptr, "", startRedPen));
     mgr.addCommand(new DesignCommand("Design_PrintView", "Print View",
                                      "Print View: shows overhangs, faces on the bed and thin walls, or for CNC milling "
-                                     "what the tool cannot reach; click again to hide",
+                                     "what the tool cannot reach, for the laser which parts are flat plates; click again to hide",
                                      "Std_ViewIvIssueCamPos", "", [](App::Document*) {
                                          DesignGui::setPrintView(!DesignGui::printView());
                                      }));
