@@ -107,6 +107,8 @@ def stacked():
     check("the panel counts it", status().startswith("2 gears turn with it"), status())
 
 
+# log-ok: nicht zur Ruhe – "Drehen" lässt den Getriebezug absichtlich laufen, bis "stop"; ohne diese Zeile fiel der
+# Test in der CI (unbelastet), lokal unter Last nur ein Hinweis
 def animate_on():
     S["a"] = gear(20).tooth
     # krumme Drehzahl: bei 30 U/min dreht das 20er je Takt 14,4°, nach 25 Takten stünde der Zahn wieder gleich

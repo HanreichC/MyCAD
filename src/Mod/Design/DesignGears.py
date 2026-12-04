@@ -1584,6 +1584,7 @@ def lay_worm(doc, speed=0.05, module=1.0, height=6.0, starts=1, de=None, helix=0
     (1 : 20 → 0,05). Zahn in Lücke: die Schnecke wird so weit gedreht, bis sich die echten Körper am wenigsten schneiden.
     Rückgabe: Name der Schnecke, Text"""
     import DesignSheet
+    import Part
     de = _de(de)
     if speed is None or not 1 / 80 <= speed <= 1 / 10 * starts:
         raise ValueError("A worm gear runs from 1:10 to 1:80")
@@ -1606,6 +1607,16 @@ def lay_worm(doc, speed=0.05, module=1.0, height=6.0, starts=1, de=None, helix=0
     sw = DesignSheet.world_shape(_bodies(by[f.Name].comp)[0])
     sg = DesignSheet.world_shape(_bodies(by[wheel.Name].comp)[0])
     w = by[f.Name]
+    # berühren können sich beide nur im Zylinder um die Schneckenachse (ihr Kopfradius) und längs der Achse höchstens
+    # so weit von der Mitte, wie der Kopfkreis des Rads dort noch hineinreicht. Einmal beide auf diesen Quader
+    # zuschneiden (die Schnecke bleibt beim Drehen darin), dann je Drehung nur die Stücke schneiden: dasselbe Ergebnis,
+    # aber das Legen fror die Oberfläche sonst Sekunden ein (CI: über 10 s)
+    ra_w, ra_g = rw + module, by[wheel.Name].ra
+    u = math.sqrt(max(ra_g ** 2 - (rg - module) ** 2, 0.0)) + module
+    axis_y, axis_z = c.y + rw + rg, c.z + height / 2
+    clip = Part.makeBox(2 * u, 2 * ra_w + 2, 2 * ra_w + 2, V(c.x - u, axis_y - ra_w - 1, axis_z - ra_w - 1))
+    sw, sg = sw.common(clip), sg.common(clip)
+
     def overlap_at(k):
         s = sw.copy()
         s.rotate(w.center, w.axis, 360.0 / starts * k / 12)
@@ -1625,7 +1636,6 @@ def lay_cycloid(doc, speed=0.1, module=1.0, height=6.0, de=None, helix=0.0, herr
     Höckern, um die Exzentrizität versetzt, Löcher für vier Abtriebsbolzen. speed = Drehzahl Scheibe / Kurbel
     = 1 / (n − 1), von 1 : 6 bis 1 : 40. Die Scheibe dreht man an ihrem Rand: das ist die Kurbel (der Exzenter); sie
     kreist dann um die Mitte und dreht sich langsam rückwärts. Rückgabe: Name der Scheibe, Text"""
-    import DesignSheet
     de = _de(de)
     if speed is None or not 1 / 40 - 1e-9 <= speed <= 1 / 6 + 1e-9:
         raise ValueError("A cycloidal drive runs from 1:6 to 1:40")
@@ -1641,16 +1651,9 @@ def lay_cycloid(doc, speed=0.1, module=1.0, height=6.0, de=None, helix=0.0, herr
     rcomp.Placement = App.Placement(c, App.Rotation())
     disc, dcomp = _part(doc, "Cycloid Disc", ("Zykloidscheibe %d" if de else "Cycloid Disc %d") % (n - 1),
                         dict(common, Eccentricity=e, Planets=4, Length=round(radius * 0.55, 1), Bore=round(radius * 0.3, 1)))
-    # Kurbel bei 0°: Scheibe um e versetzt; welche Seite und welche Drehung passt, sagen die echten Körper
-    sr = DesignSheet.world_shape(_bodies(rcomp)[0])
-    best = None
-    for side in (1, -1):
-        for turn_ in (0.0, 180.0 / (n - 1)):
-            dcomp.Placement = App.Placement(c + V(side * e, 0, 0), App.Rotation(V(0, 0, 1), turn_))
-            v = sr.common(DesignSheet.world_shape(_bodies(dcomp)[0])).Volume
-            if best is None or v < best[0]:
-                best = (v, side, turn_)
-    dcomp.Placement = App.Placement(c + V(best[1] * e, 0, 0), App.Rotation(V(0, 0, 1), best[2]))
+    # Kurbel bei 0°: Scheibe um e zur +x-Seite versetzt, ungedreht; so ist ihr Profil erzeugt (früher per Probe mit den
+    # echten Körpern gesucht: vier Schnitte, Sekunden; für 1:6 bis 1:40 gewann immer diese Lage, test_gears prüft es)
+    dcomp.Placement = App.Placement(c + V(e, 0, 0), App.Rotation())
     text = ("Zykloidgetriebe %s · %d Bolzen, Scheibe mit %d Höckern, Exzentrizität %s mm" if de else
             "Cycloidal drive %s · %d pins, disc with %d lobes, eccentricity %s mm") % (
         ratio_text(1 / (n - 1), de), n, n - 1, _num(e, de))
