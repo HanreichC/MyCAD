@@ -1372,6 +1372,26 @@ A("Design_Mirror", "create", "Design_Mirror", ("Mirror", "Spiegeln"),
          "Baue die Hälfte eines symmetrischen Teils und spiegle sie – Änderungen an der Hälfte übernimmt die Kopie.")],
   see=["Design_Pattern", "sketch_mirror"])
 
+A("Design_Stamp", "create", "Design_Stamp", ("Stamp", "Stempel"),
+  (["stamp", "reuse", "screw boss", "lid rim", "vent grille", "library", "save group", "feature library"],
+   ["Stempel", "wiederverwenden", "Schraubdom", "Deckelrand", "Lüftungsgitter", "Bibliothek", "Gruppe speichern"]),
+  ("Saves a group of steps (a screw boss with its fillet, a vent grille) as a stamp and puts it on any flat face, also in another design.",
+   "Speichert eine Gruppe von Schritten (einen Schraubdom mit Rundung, ein Lüftungsgitter) als Stempel und setzt ihn auf jede ebene Fläche, auch in einem anderen Design."),
+  [("Build the detail once: a sketch on a flat face of a body, then Extrude or Revolve from it, then Fillet or Chamfer if you like.",
+    "Baue das Detail einmal: eine Skizze auf einer ebenen Fläche eines Körpers, daraus Extrudieren oder Drehen, danach nach Belieben Abrunden oder Fasen."),
+   ("Group these steps in the timeline, right-click the group and choose Save as Stamp.",
+    "Fasse diese Schritte in der Timeline zu einer Gruppe zusammen, klicke die Gruppe rechts an und wähle Als Stempel speichern."),
+   tool("CREATE", ("Stamp", "Stempel")),
+   ("Pick the stamp from the list, then click a flat face of a body: the middle of the sketch sits where you click.",
+    "Wähle den Stempel aus der Liste und klicke dann eine ebene Fläche eines Körpers an: die Mitte der Skizze sitzt dort, wo du klickst.")],
+  tips=[("The stamp becomes ordinary steps in a new timeline group. Double-click a step to change its sizes, e.g. the height of the boss.",
+         "Der Stempel wird zu gewöhnlichen Schritten in einer neuen Gruppe der Timeline. Doppelklicke einen Schritt, um seine Maße zu ändern, z. B. die Höhe des Doms."),
+        ("Stamps are files in the Stamps folder of your projects folder. Saving a group with the same name replaces the stamp.",
+         "Stempel sind Dateien im Ordner Stamps deines Projektordners. Speicherst du eine Gruppe mit demselben Namen, ersetzt sie den Stempel."),
+        ("For now a stamp holds one sketch and Extrude, Revolve, Fillet and Chamfer. Formulas are saved as their values. Steps that need more say why when you save.",
+         "Vorerst enthält ein Stempel eine Skizze sowie Extrudieren, Drehen, Abrunden und Fasen. Formeln werden als ihre Werte gespeichert. Was mehr braucht, sagt beim Speichern, warum.")],
+  see=["Design_Mirror", "Design_Pattern"])
+
 # --- Ändern --------------------------------------------------------------------------------------------------------
 A("Design_PressPull", "modify", "Design_PressPull", ("Press Pull", "Drücken/Ziehen"),
   (["press pull", "push", "pull", "offset face", "thicker", "thinner", "move face"], ["drücken", "ziehen", "Fläche versetzen", "dicker", "dünner", "Fläche verschieben"]),

@@ -1145,7 +1145,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
         {QStringLiteral("CREATE"),
          {"Design_CreateSketch", "Design_Extrude", "Design_Revolve", "Design_Sweep", "Design_Loft", "Design_Rib", "Design_Web",
           "Design_Emboss", "Design_Box", "Design_Cylinder", "Design_Sphere", "Design_Torus", "Design_Coil", "Design_StandardPart", "Design_Gear", "Design_GearKit", "Design_Hinge", "Design_LivingHinge", "Design_Flexure", "Design_SnapHook", "Design_SnapRecess", "Design_KerfBend", "Design_Hole",
-          "Design_Fastener", "Design_Thread", "Design_Pattern", "Design_Mirror", "Design_PhotoToSketch", "Design_GridfinityPhoto", "Design_CodeStep"}},
+          "Design_Fastener", "Design_Thread", "Design_Pattern", "Design_Mirror", "Design_Stamp", "Design_PhotoToSketch", "Design_GridfinityPhoto", "Design_CodeStep"}},
         {QStringLiteral("MODIFY"),
          {"Design_PressPull", "Design_Fillet", "Design_Chamfer", "Design_Shell", "Design_Draft", "Design_Fit", "Design_RemoveFace",
           "Design_ReplaceFace", "Design_SplitFace", "Design_Combine", "Design_SplitBody", "Design_FingerJoint", "Design_LaserSlices", "Design_Move", "Design_Align", "Design_Scale"}},
@@ -4516,6 +4516,8 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
         {"Design_Publish", {"veroeffentlichen", "publish", "printables", "makerworld", "thingiverse", "hochladen", "upload",
                             "teilen", "share", "paket", "package", "zip", "titelbild", "explosionsansicht", "exploded",
                             "montageanleitung", "assembly instructions"}},
+        {"Design_Stamp", {"stempel", "stamp", "vorlage", "template", "wiederverwenden", "reuse", "schraubdom",
+                          "screw boss", "lueftungsgitter", "vent", "deckelrand", "lid rim", "bibliothek", "library"}},
         {"Design_ConnectPhone", {"handy", "phone", "smartphone", "iphone", "android", "qr", "ar", "augmented reality",
                                  "erweiterte realitaet", "kamera", "camera", "tisch", "table", "verbinden", "connect",
                                  "foto vom handy", "photo from phone", "1:1"}},
@@ -5800,13 +5802,26 @@ void rebuildTimeline()
                     QMenu menu;
                     QAction* rename = menu.addAction(T("Rename…"));
                     QAction* ungroup = menu.addAction(T("Ungroup"));
+                    QAction* stamp = menu.addAction(T("Save as Stamp"));
                     QAction* chosen = menu.exec(QCursor::pos());
-                    QTimer::singleShot(0, [docName, group, chosen, rename, ungroup] {
+                    QTimer::singleShot(0, [docName, group, chosen, rename, ungroup, stamp] {
                         App::Document* d = App::GetApplication().getDocument(docName.c_str());
                         if (!d || !chosen) {
                             return;
                         }
-                        if (chosen == ungroup) {
+                        if (chosen == stamp) {  // B11: in den Stempel-Ordner neben den Projekten (DesignStamp)
+                            const auto text = [](const QString& s) {
+                                return "bytes.fromhex('" + s.toUtf8().toHex().toStdString() + "').decode()";
+                            };
+                            const std::string saved = runDesign(d, "Save as Stamp",
+                                "__import__('DesignStamp').save(App.getDocument('" + std::string(d->getName()) + "'), "
+                                    + text(group) + ", " + text(Gui::Shell::projectsFolder() + QStringLiteral("/Stamps"))
+                                    + ", __import__('DesignSheet').german())");
+                            if (!saved.empty()) {
+                                shellHint(T("Stamp"), T("%1 is saved as a stamp. Put it on any flat face with Stamp.").arg(group));
+                            }
+                        }
+                        else if (chosen == ungroup) {
                             setGroup(d, groupMembers(d, group), QString());
                         }
                         else if (chosen == rename) {

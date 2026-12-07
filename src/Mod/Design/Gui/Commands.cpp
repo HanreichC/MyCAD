@@ -4443,6 +4443,47 @@ void startPhotoToSketch(App::Document*)
     askAndTrace(file);
 }
 
+/// B11 Stempel: einen gespeicherten Stempel wählen, dann die ebene Fläche anklicken, auf die er kommt (DesignStamp).
+/// Speichern: Rechtsklick auf eine Gruppe in der Timeline
+void startStamp(App::Document* doc)
+{
+    const auto text = [](const QString& s) { return "bytes.fromhex('" + s.toUtf8().toHex().toStdString() + "').decode()"; };
+    const QJsonArray list = versionsCall("[s[1] for s in __import__('DesignStamp').stamps("
+                                             + text(Gui::Shell::projectsFolder() + QStringLiteral("/Stamps")) + ")]",
+                                         T("Stamp")).toArray();
+    if (list.isEmpty()) {
+        toolHint(T("Stamp"), T("No stamps yet. Group steps in the timeline, right-click the group and choose Save as Stamp."));
+        return;
+    }
+    QMenu menu;
+    for (const QJsonValue& v : list) {
+        menu.addAction(QFileInfo(v.toString()).completeBaseName())->setData(v.toString());
+    }
+    const QAction* chosen = menu.exec(QCursor::pos());
+    if (!chosen) {
+        return;
+    }
+    const QString path = chosen->data().toString();
+    PlanePicker::start(activeContainer(doc), [path, text](App::DocumentObject* obj, const std::string& face, const Base::Vector3d& at) {
+        auto body = freecad_cast<Design::Body*>(obj);
+        if (!body) {
+            toolHint(T("Stamp"), T("Click a flat face of a body where the stamp goes."));
+            return;
+        }
+        App::Document* d = body->getDocument();
+        const std::string pyDoc = "App.getDocument('" + std::string(d->getName()) + "')";
+        d->openTransaction("Stamp");
+        const QJsonValue made = versionsCall(
+            "[o.Name for o in __import__('DesignStamp').insert(" + pyDoc + ", " + text(path) + ", " + pyDoc + ".getObject('"
+                + body->getNameInDocument() + "'), '" + face + "', App.Vector("
+                + QStringLiteral("%1, %2, %3").arg(at.x, 0, 'g', 17).arg(at.y, 0, 'g', 17).arg(at.z, 0, 'g', 17).toStdString()
+                + "), __import__('DesignSheet').german())]",
+            T("Stamp"));
+        made.isArray() ? d->commitTransaction() : d->abortTransaction();
+    }, false);
+    toolHint(T("Stamp"), T("Click a flat face of a body where the stamp goes."));
+}
+
 /// C13 Handy als Kamera und AR-Fenster: QR-Code zur kleinen Seite im eigenen Netz (DesignPhone). Fotos vom Handy gehen
 /// direkt in Foto zu Skizze, „Auf den Tisch stellen“ holt das Design, wie es gerade ist. Der Server läuft, solange das
 /// Fenster offen ist
@@ -8407,6 +8448,9 @@ void CreateDesignCommands()
     mgr.addCommand(new DesignCommand("Design_PhotoToSketch", "Photo to Sketch",
                                      "Photo to Sketch: trace a part photographed on plain paper into a sketch to scale",
                                      "Design_PhotoToSketch", "", startPhotoToSketch));
+    mgr.addCommand(new DesignCommand("Design_Stamp", "Stamp",
+                                     "Stamp: put a saved group of steps (screw boss, lid rim, vent grille) on a flat face",
+                                     "Design_Stamp", "", startStamp));
     mgr.addCommand(new DesignCommand("Design_ConnectPhone", "Connect Phone",
                                      "Connect Phone: scan a QR code to send photos from the phone into Photo to Sketch "
                                      "and to place the design on the table at 1:1 in AR",

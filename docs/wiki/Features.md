@@ -81,7 +81,7 @@ or search for it with Ctrl+K).
 
 **Create:** Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil ·
 **Standard Part** · **Gear** · **Gears** · **Hinge** · **Living Hinge** · **Flexure** · **Snap Hook** · **Snap Recess** · **Kerf Bend** · Hole · **Screw Here** · Thread · Pattern ·
-Mirror · **Photo to Sketch** · **Code Step**
+Mirror · **Stamp** · **Photo to Sketch** · **Code Step**
 
 **Modify:** Press Pull · **Fit** · **Remove Face** · Replace Face · Split Face · Fillet · Chamfer · Shell · Draft ·
 Combine · Split Body · Move · Align · Scale
@@ -139,6 +139,7 @@ Worth knowing:
   ![Pattern](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Pattern.gif)
 
 - **Mirror, Pattern, Move** work with any plane, face, edge or axis.
+- **Stamp**: save a timeline group (a screw boss with its fillet, a vent grille) as a stamp, then click any flat face, also in another design, to put it there as ordinary steps in a new group.
 
   ![Mirror](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Mirror.gif)
 

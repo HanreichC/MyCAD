@@ -722,6 +722,17 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
         {"Packing the design for publishing …", "Das Design wird zum Veröffentlichen gepackt …"},
         {"%1 parts and %2 pictures for publishing saved to %3 (and as ZIP next to it)",
          "%1 Teile und %2 Bilder zum Veröffentlichen gespeichert in %3 (und als ZIP daneben)"},
+        {"Stamp", "Stempel"},
+        {"Stamp: put a saved group of steps (screw boss, lid rim, vent grille) on a flat face",
+         "Stempel: eine gespeicherte Gruppe von Schritten (Schraubdom, Deckelrand, Lüftungsgitter) auf eine ebene Fläche "
+         "setzen"},
+        {"Save as Stamp", "Als Stempel speichern"},
+        {"%1 is saved as a stamp. Put it on any flat face with Stamp.",
+         "%1 ist als Stempel gespeichert. Mit Stempel kommt er auf jede ebene Fläche."},
+        {"No stamps yet. Group steps in the timeline, right-click the group and choose Save as Stamp.",
+         "Noch keine Stempel. Fasse Schritte in der Timeline zu einer Gruppe zusammen, klicke sie mit rechts an und wähle "
+         "Als Stempel speichern."},
+        {"Click a flat face of a body where the stamp goes.", "Klicke die ebene Fläche eines Körpers an, auf die der Stempel kommt."},
         {"Connect Phone", "Handy verbinden"},
         {"Connect Phone: scan a QR code to send photos from the phone into Photo to Sketch and to place the design on "
          "the table at 1:1 in AR",

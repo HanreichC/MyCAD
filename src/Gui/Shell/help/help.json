@@ -5535,6 +5535,71 @@
    ]
   },
   {
+   "id": "Design_Stamp",
+   "group": "create",
+   "icon": "Design_Stamp",
+   "commands": [],
+   "title": {
+    "en": "Stamp",
+    "de": "Stempel"
+   },
+   "keywords": {
+    "en": [
+     "stamp",
+     "reuse",
+     "screw boss",
+     "lid rim",
+     "vent grille",
+     "library",
+     "save group",
+     "feature library"
+    ],
+    "de": [
+     "Stempel",
+     "wiederverwenden",
+     "Schraubdom",
+     "Deckelrand",
+     "Lüftungsgitter",
+     "Bibliothek",
+     "Gruppe speichern"
+    ]
+   },
+   "summary": {
+    "en": "Saves a group of steps (a screw boss with its fillet, a vent grille) as a stamp and puts it on any flat face, also in another design.",
+    "de": "Speichert eine Gruppe von Schritten (einen Schraubdom mit Rundung, ein Lüftungsgitter) als Stempel und setzt ihn auf jede ebene Fläche, auch in einem anderen Design."
+   },
+   "steps": {
+    "en": [
+     "Build the detail once: a sketch on a flat face of a body, then Extrude or Revolve from it, then Fillet or Chamfer if you like.",
+     "Group these steps in the timeline, right-click the group and choose Save as Stamp.",
+     "In the toolbar at the top, click CREATE ▾ and choose Stamp.",
+     "Pick the stamp from the list, then click a flat face of a body: the middle of the sketch sits where you click."
+    ],
+    "de": [
+     "Baue das Detail einmal: eine Skizze auf einer ebenen Fläche eines Körpers, daraus Extrudieren oder Drehen, danach nach Belieben Abrunden oder Fasen.",
+     "Fasse diese Schritte in der Timeline zu einer Gruppe zusammen, klicke die Gruppe rechts an und wähle Als Stempel speichern.",
+     "Klicke in der Werkzeugleiste oben auf ERSTELLEN ▾ und wähle Stempel.",
+     "Wähle den Stempel aus der Liste und klicke dann eine ebene Fläche eines Körpers an: die Mitte der Skizze sitzt dort, wo du klickst."
+    ]
+   },
+   "see": [
+    "Design_Mirror",
+    "Design_Pattern"
+   ],
+   "tips": {
+    "en": [
+     "The stamp becomes ordinary steps in a new timeline group. Double-click a step to change its sizes, e.g. the height of the boss.",
+     "Stamps are files in the Stamps folder of your projects folder. Saving a group with the same name replaces the stamp.",
+     "For now a stamp holds one sketch and Extrude, Revolve, Fillet and Chamfer. Formulas are saved as their values. Steps that need more say why when you save."
+    ],
+    "de": [
+     "Der Stempel wird zu gewöhnlichen Schritten in einer neuen Gruppe der Timeline. Doppelklicke einen Schritt, um seine Maße zu ändern, z. B. die Höhe des Doms.",
+     "Stempel sind Dateien im Ordner Stamps deines Projektordners. Speicherst du eine Gruppe mit demselben Namen, ersetzt sie den Stempel.",
+     "Vorerst enthält ein Stempel eine Skizze sowie Extrudieren, Drehen, Abrunden und Fasen. Formeln werden als ihre Werte gespeichert. Was mehr braucht, sagt beim Speichern, warum."
+    ]
+   }
+  },
+  {
    "id": "Design_PressPull",
    "group": "modify",
    "icon": "Design_PressPull",

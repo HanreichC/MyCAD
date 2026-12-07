@@ -81,7 +81,7 @@ The other sketch tools:
 
 | Section | Tools |
 |---|---|
-| CREATE | Sketch · Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Hinge · Living Hinge · Flexure · Snap Hook · Snap Recess · Kerf Bend · Hole · Screw Here · Thread · Pattern · Mirror · Photo to Sketch · Code Step |
+| CREATE | Sketch · Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Hinge · Living Hinge · Flexure · Snap Hook · Snap Recess · Kerf Bend · Hole · Screw Here · Thread · Pattern · Mirror · Stamp · Photo to Sketch · Code Step |
 | MODIFY | Press Pull · Fillet · Chamfer · Shell · Draft · Fit · Remove Face · Replace Face · Split Face · Combine · Split Body · Move · Align · Scale |
 | CONSTRUCT | Offset Plane · Plane at Angle · Midplane · Plane · Axis · Point |
 | ASSEMBLE | New Component · Joint |
@@ -193,6 +193,15 @@ printed threads, or tick "Clearance for 3D printing" and let MyCAD pick it.
   can turn along the path. Works for features (extrusion, hole) and whole bodies.
 - **Mirror** across any plane or flat face.
 - **Move** by distances and rotations, also around a chosen axis.
+
+### Stamp
+
+Build a detail once, say a screw boss: a sketch on a flat face, Extrude from it, a Fillet on top. Group these steps,
+right-click the group in the timeline and choose **Save as Stamp**. **Stamp** (CREATE) lists your stamps; pick one and
+click a flat face of any body, also in another design. The middle of the sketch sits where you click, the steps become
+ordinary steps in a new group, and a double-click changes their sizes. Stamps are files in the Stamps folder of your
+projects folder. For now a stamp holds one sketch on one face and Extrude, Revolve, Fillet and Chamfer; formulas are
+saved as their values. Anything else says why when you save.
 
 | | |
 |---|---|

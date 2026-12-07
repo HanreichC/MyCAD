@@ -751,7 +751,59 @@ def output_problems(doc):
                     problems.append("gears %s and %s collide at %.1f° while turning (%.3f mm³)" % (a, b, at, v))
     except Exception as e:
         problems.append("gears failed: %s: %s" % (type(e).__name__, e))
+    try:  # B11 Stempel: ein Dom mit Rundung auf die größte ebene Fläche (an einer Kopie): fehlerfrei, nie mehr als er selbst
+        problems += stamp_problems(doc)
+    except Exception as e:
+        problems.append("stamp failed: %s: %s" % (type(e).__name__, e))
     return problems
+
+
+_stamp = {}
+
+
+def stamp_problems(doc):
+    import DesignStamp
+    if "path" not in _stamp:  # einmal je Lauf: Platte, Dom r 4 × 8 mit 1 mm Rundung oben
+        src = new_doc("StampSource")
+        _, a = box(src, 30, 30, 5)
+        plate = a.Shape.Volume
+        sk = sketch(src, [], support=(a, top_face(a)))
+        c = sk.Placement.inverse().multVec(App.Vector(15, 15, 5))
+        sk.addGeometry(Part.Circle(App.Vector(c.x, c.y, 0), App.Vector(0, 0, 1), 4))
+        src.recompute()
+        f, _ = extrude(src, sk, 8, op="Join", bodies=[a])
+        fil = dress(src, "Design::Fillet", a, [edge_where(a, lambda p: abs(p.z - 13) < 1e-6)], Size=1)
+        Design.setTimelineGroup([sk, f, fil], "Boss")
+        _stamp["gain"] = a.Shape.Volume - plate
+        _stamp["path"] = DesignStamp.save(src, "Boss", os.path.join(tempfile.mkdtemp(), "Stamps"))
+        App.closeDocument(src.Name)
+    best = None
+    for b in doc.Objects:
+        if b.TypeId != "Design::Body" or b.Shape.isNull() or not b.Shape.Solids:
+            continue
+        for i, f in enumerate(b.Shape.Faces, 1):
+            c = f.CenterOfMass
+            if f.Surface.TypeId == "Part::GeomPlane" and f.isInside(c, 1e-6, True) and (not best or f.Area > best[0]):
+                best = (f.Area, b.Name, "Face%d" % i, c)
+    if not best or best[0] < 400:
+        return []
+    copy = os.path.join(tempfile.mkdtemp(), "copy.FCStd")
+    doc.saveCopy(copy)
+    d = App.openDocument(copy, True)
+    try:
+        d.recompute()
+        body = d.getObject(best[1])
+        before = body.Shape.Volume
+        at = Design.componentOf(body).getGlobalPlacement().multVec(best[3])  # Shape liegt in der Komponente
+        made = DesignStamp.insert(d, _stamp["path"], body, best[2], at)
+        bad = [(o.Name, o.getStatusString()) for o in made if "Invalid" in o.State]
+        gain = body.Shape.Volume - before
+        tol = 1e-5 * before + 1e-6 * _stamp["gain"]  # Volumen von BSpline-Flächen ist nur auf ~1e-6 genau (Seed 9)
+        if bad or gain < -tol or gain > _stamp["gain"] + tol:
+            return ["stamp on %s.%s: %s, gained %.3f of %.3f mm³" % (best[1], best[2], bad, gain, _stamp["gain"])]
+        return []
+    finally:
+        App.closeDocument(d.Name)
 
 
 class Fuzz(DesignTest):
