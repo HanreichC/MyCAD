@@ -259,6 +259,9 @@ Worth knowing:
 - **Convert to Sketch:** strokes become a real sketch; a written `Ø12` next to a circle becomes its dimension.
 - **Red Pen:** write corrections right on the model, such as `R2`, `C2`, `2×45°`, `+5`, `−5`, `M5`, `Ø8`, `H7`,
   `print`, `3×`, a size, `remove`, or a line through a face. Each one becomes a card with Show, Apply and Discard.
+- **Send for Review** (FILE): one HTML file with the model and a viewer for any browser, offline, no MyCAD needed.
+  Turn, measure, write with the red pen, pin notes to faces, save into the same file. Dragged back into MyCAD, the
+  ink becomes a red pen scribble and every note a card at its face; notes that are no correction stay as text cards.
 
   ![Red Pen](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_RedPen.gif)
 

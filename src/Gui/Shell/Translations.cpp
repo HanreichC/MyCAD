@@ -713,6 +713,32 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
          "Schnittbreite größer, damit die Teile maßhaltig herauskommen"},
         {"Plates", "Platten"},
         {"Publish Package", "Zum Veröffentlichen"},
+        {"Send for Review", "Zum Ansehen senden"},
+        {"Send for Review: one HTML file with the model that opens in any browser; others turn, measure, write on it with "
+         "the red pen and pin notes. Drag it back in for the cards",
+         "Zum Ansehen senden: eine HTML-Datei mit dem Modell, die in jedem Browser aufgeht; andere drehen, messen, "
+         "schreiben mit dem Rotstift drauf und heften Notizen an. Zurück ins Fenster gezogen werden Karten daraus"},
+        {"There is no visible body to send.", "Es gibt keinen sichtbaren Körper zum Senden."},
+        {"Review file for any browser (*.html)", "Datei zum Ansehen in jedem Browser (*.html)"},
+        {"Writing the review file …", "Schreibe die Datei zum Ansehen …"},
+        {"Saved to %1. Send it by mail or messenger: it opens in any browser, without MyCAD. When it comes back with "
+         "notes, drag it into MyCAD.",
+         "Gespeichert unter %1. Schick sie per Mail oder Messenger: sie geht in jedem Browser auf, ohne MyCAD. Kommt sie "
+         "mit Notizen zurück, zieh sie in MyCAD."},
+        {"Review", "Durchsicht"},
+        {"This review has no notes yet.", "In dieser Durchsicht steht noch nichts."},
+        {"%1 notes and %2 red pen strokes from the review. The cards show what MyCAD can do with them.",
+         "%1 Notizen und %2 Rotstift-Striche aus der Durchsicht. Die Karten zeigen, was MyCAD damit machen kann."},
+        {"Note from the review", "Notiz aus der Durchsicht"},
+        {"Review with notes (*.html)", "Durchsicht mit Notizen (*.html)"},
+        {"Open the design first, then insert its review file.", "Öffne zuerst das Design, dann füge seine Durchsicht ein."},
+        {"This review belongs to another design. Open that design and insert the review there.",
+         "Diese Durchsicht gehört zu einem anderen Design. Öffne es und füge sie dort ein."},
+        {"This is not a MyCAD review file.", "Das ist keine Durchsicht aus MyCAD."},
+        {"The review file is damaged (notes).", "Die Durchsicht ist beschädigt (Notizen)."},
+        {"The review file is damaged (too many notes).", "Die Durchsicht ist beschädigt (zu viele Notizen)."},
+        {"The review file is damaged (note).", "Die Durchsicht ist beschädigt (Notiz)."},
+        {"The review file is damaged (stroke).", "Die Durchsicht ist beschädigt (Strich)."},
         {"Publish Package: one folder and ZIP for Printables or MakerWorld with a 3MF per part in print direction, cover "
          "pictures, exploded view, assembly steps and a description",
          "Zum Veröffentlichen: ein Ordner und ein ZIP für Printables oder MakerWorld mit je Teil einem 3MF in "
@@ -1012,12 +1038,12 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
         {"Photo to Sketch: trace a part photographed on plain paper into a sketch to scale",
          "Foto zu Skizze: ein Teil, auf hellem Papier fotografiert, maßstäblich als Skizze nachzeichnen"},
         {"Images (*.png *.jpg *.jpeg *.bmp *.webp)", "Bilder (*.png *.jpg *.jpeg *.bmp *.webp)"},
-        {"CAD files, meshes and photos (*.mycad *.FCStd *.step *.stp *.stl *.3mf *.obj *.dxf *.svg *.png *.jpg *.jpeg *.bmp *.webp);;"
+        {"CAD files, meshes and photos (*.mycad *.FCStd *.step *.stp *.stl *.3mf *.obj *.dxf *.svg *.png *.jpg *.jpeg *.bmp *.webp *.html);;"
          "MyCAD design (*.mycad *.FCStd);;STEP (*.step *.stp);;Mesh (*.stl *.3mf *.obj);;DXF (*.dxf);;SVG (*.svg);;"
-         "Photo to Sketch (*.png *.jpg *.jpeg *.bmp *.webp)",
-         "CAD-Dateien, Meshes und Fotos (*.mycad *.FCStd *.step *.stp *.stl *.3mf *.obj *.dxf *.svg *.png *.jpg *.jpeg *.bmp *.webp);;"
+         "Photo to Sketch (*.png *.jpg *.jpeg *.bmp *.webp);;Review with notes (*.html)",
+         "CAD-Dateien, Meshes und Fotos (*.mycad *.FCStd *.step *.stp *.stl *.3mf *.obj *.dxf *.svg *.png *.jpg *.jpeg *.bmp *.webp *.html);;"
          "MyCAD-Design (*.mycad *.FCStd);;STEP (*.step *.stp);;Mesh (*.stl *.3mf *.obj);;DXF (*.dxf);;SVG (*.svg);;"
-         "Foto zu Skizze (*.png *.jpg *.jpeg *.bmp *.webp)"},
+         "Foto zu Skizze (*.png *.jpg *.jpeg *.bmp *.webp);;Durchsicht mit Notizen (*.html)"},
         {"This is the design you are working on.", "Das ist das Design, an dem du gerade arbeitest."},
         {"This design has no visible body.", "Dieses Design hat keinen sichtbaren Körper."},
         // 12.7 Normteile

@@ -1141,7 +1141,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
 {
     static const std::map<QString, std::vector<const char*>> all = {
         {QStringLiteral("FILE"),
-         {"Std_New", "Std_Open", "MyCAD_SaveVersion", "Design_Versions", "Design_Import", "Design_ConnectPhone", "Design_Export", "Design_WorkshopSheet", "Design_LaserExport", "Design_Publish", "Design_Print"}},
+         {"Std_New", "Std_Open", "MyCAD_SaveVersion", "Design_Versions", "Design_Import", "Design_ConnectPhone", "Design_Export", "Design_WorkshopSheet", "Design_LaserExport", "Design_Publish", "Design_Review", "Design_Print"}},
         {QStringLiteral("CREATE"),
          {"Design_CreateSketch", "Design_Extrude", "Design_Revolve", "Design_Sweep", "Design_Loft", "Design_Rib", "Design_Web",
           "Design_Emboss", "Design_Box", "Design_Cylinder", "Design_Sphere", "Design_Torus", "Design_Coil", "Design_StandardPart", "Design_Gear", "Design_GearKit", "Design_Hinge", "Design_LivingHinge", "Design_Flexure", "Design_SnapHook", "Design_SnapRecess", "Design_KerfBend", "Design_Hole",
@@ -4516,6 +4516,9 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
         {"Design_Publish", {"veroeffentlichen", "publish", "printables", "makerworld", "thingiverse", "hochladen", "upload",
                             "teilen", "share", "paket", "package", "zip", "titelbild", "explosionsansicht", "exploded",
                             "montageanleitung", "assembly instructions"}},
+        {"Design_Review", {"ansehen", "review", "durchsicht", "kunde", "customer", "feedback", "rueckmeldung",
+                           "korrektur", "anmerkung", "kommentar", "comment", "html", "browser", "senden", "send", "mail",
+                           "freigabe", "approval"}},
         {"Design_BuildLinkage", {"gestaenge", "linkage", "mechanismus", "mechanism", "viergelenk", "four bar",
                                  "kurbel", "crank", "strichmaennchen", "stick figure", "glieder", "links", "bolzen", "pin"}},
         {"Design_TracePath", {"bahnkurve", "trace path", "koppelkurve", "coupler curve", "bahn", "path", "kurbel drehen",
@@ -6566,7 +6569,7 @@ void Gui::Shell::install()
                  "#@PRINT", "Design_PrintView",
                  "#@UTILITIES", "MyCAD_Search"});
     state.fullBar =
-        toolbar({"#FILE", "Std_New", "Std_Open", "MyCAD_SaveVersion|Design_Versions", "Design_Import|Design_ConnectPhone", "Design_Export|Design_WorkshopSheet|Design_LaserExport|Design_Publish", "Design_Print",
+        toolbar({"#FILE", "Std_New", "Std_Open", "MyCAD_SaveVersion|Design_Versions", "Design_Import|Design_ConnectPhone", "Design_Export|Design_WorkshopSheet|Design_LaserExport|Design_Publish|Design_Review", "Design_Print",
                  "Std_Undo", "Std_Redo",
                  "#CREATE", "Design_CreateSketch", "Design_Extrude", "Design_Revolve",
                  "Design_Sweep|Design_Loft|Design_Rib|Design_Web|Design_Emboss",

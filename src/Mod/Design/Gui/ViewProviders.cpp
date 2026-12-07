@@ -875,7 +875,9 @@ private:
         lay->setContentsMargins(0, 0, 0, 0);
         lay->setSpacing(4);
         auto line = new QHBoxLayout;
-        auto text = new QLabel(QStringLiteral("%1  →  %2").arg(QString::fromStdString(c.text), correctionText(c)));
+        const QString said = QString::fromStdString(c.text), does = correctionText(c);
+        auto text = new QLabel(does == said ? said : QStringLiteral("%1  →  %2").arg(said, does));  // Notiz: nur ihr Text
+        text->setWordWrap(true);
         line->addWidget(text, 1);
         Row r;
         r.apply = new QPushButton(T("Apply"));

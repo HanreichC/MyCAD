@@ -657,7 +657,9 @@ A("Design_Import", "file", "Design_Import", ("Insert", "Einfügen"),
         ("A mesh must be closed (watertight). If MyCAD says it is not, repair it in your slicer first, e.g. with Fix model in OrcaSlicer or Bambu Studio.",
          "Ein Mesh muss geschlossen (wasserdicht) sein. Meldet MyCAD, dass es das nicht ist, reparier es zuerst in deinem Slicer, z. B. mit Modell reparieren in OrcaSlicer oder Bambu Studio."),
         ("Click a closed area of an inserted drawing and use Extrude to make a part from it.",
-         "Klicke eine geschlossene Fläche einer eingefügten Zeichnung an und mache mit Extrudieren ein Teil daraus.")],
+         "Klicke eine geschlossene Fläche einer eingefügten Zeichnung an und mache mit Extrudieren ein Teil daraus."),
+        ("A review file (.html from Send for Review) brings back its notes and red pen ink as cards.",
+         "Eine Durchsicht (.html von Zum Ansehen senden) bringt ihre Notizen und die Rotstift-Tinte als Karten zurück.")],
   see=["Design_Export", "Design_Extrude"])
 
 A("Design_Print", "file", "Design_Print", ("Print", "Drucken"),
@@ -733,6 +735,26 @@ A("Design_Publish", "file", "Design_Publish", ("Publish Package", "Zum Veröffen
         ("Print time and filament are the estimate of the Print View, with your calibration.",
          "Druckzeit und Filament sind die Schätzung der Druckansicht, mit deinem Abgleich.")],
   see=["Design_Print", "Design_Export", "Design_PrintView", "Design_PartsList", "Design_Variants"])
+
+A("Design_Review", "file", "Design_Review", ("Send for Review", "Zum Ansehen senden"),
+  (["review", "send", "share", "feedback", "comment", "notes", "browser", "customer", "colleague", "viewer", "markup", "html"],
+   ["Durchsicht", "ansehen", "senden", "teilen", "Rückmeldung", "Kommentar", "Notizen", "Browser", "Kunde", "Kollege", "Betrachter", "Anmerkungen", "HTML"]),
+  ("Sends the design to someone without MyCAD: one HTML file that opens in any browser, offline. They turn it, measure, write on it with a red pen and pin notes to faces, then save and send the file back. Dragged into MyCAD, the ink becomes a red pen scribble and the notes become cards at their faces, ready to apply. No cloud, no account.",
+   "Schickt das Design an jemanden ohne MyCAD: eine HTML-Datei, die in jedem Browser aufgeht, auch offline. Dort wird gedreht, gemessen, mit dem Rotstift draufgeschrieben und Notizen an Flächen geheftet, dann gespeichert und die Datei zurückgeschickt. Ins MyCAD-Fenster gezogen wird die Tinte ein Rotstift-Scribble und die Notizen werden Karten an ihren Flächen, bereit zum Ausführen. Keine Cloud, kein Konto."),
+  [tool("FILE", ("Send for Review", "Zum Ansehen senden")),
+   ("Click Save. The file „Name – Review.html“ lies next to the design; send it by mail or messenger.",
+    "Klicke Speichern. Die Datei „Name – Ansehen.html“ liegt neben dem Design; schick sie per Mail oder Messenger."),
+   ("In the browser: drag to turn (right button or Shift to move, wheel to zoom). Measure clicks two corners or faces, Red Pen writes on the screen, Note asks for a text at the face you click. Save writes everything into the same file.",
+    "Im Browser: Ziehen dreht (rechte Taste oder Umschalt verschiebt, Mausrad zoomt). Messen klickt zwei Ecken oder Flächen, Rotstift schreibt auf den Bildschirm, Notiz fragt an der angeklickten Fläche nach einem Text. Speichern schreibt alles in dieselbe Datei."),
+   ("When the file comes back, drag it into the MyCAD window (or FILE › Insert). The cards show what MyCAD reads: „R2“ at an edge becomes a fillet, „8“ a dimension. Click Apply, or Discard.",
+    "Kommt die Datei zurück, zieh sie ins MyCAD-Fenster (oder DATEI › Einfügen). Die Karten zeigen, was MyCAD liest: „R2“ an einer Kante wird eine Rundung, „8“ ein Maß. Klicke Ausführen oder Verwerfen.")],
+  tips=[("Notes that are no correction („Too thin?“) stay as cards with their text, at their face. Ink in the file is read like the red pen in MyCAD; one scribble per view it was written in, under Scribbles in the tree.",
+         "Notizen, die keine Korrektur sind („Zu dünn?“), bleiben als Karte mit ihrem Text, an ihrer Fläche. Tinte aus der Datei wird gelesen wie der Rotstift in MyCAD; je Blickrichtung, in der geschrieben wurde, ein Scribble, im Baum unter Scribbles."),
+        ("Only visible bodies are sent, in their colors. The file belongs to its design: a review of another design is refused.",
+         "Nur sichtbare Körper werden geschickt, in ihren Farben. Die Datei gehört zu ihrem Design: Die Durchsicht eines anderen Designs wird abgelehnt."),
+        ("Chrome and Edge save into the same file; other browsers download a copy. Send back whichever file has the notes. Ctrl+Z in the browser takes the last note or stroke back.",
+         "Chrome und Edge speichern in dieselbe Datei; andere Browser laden eine Kopie herunter. Schick die Datei mit den Notizen zurück. Strg+Z im Browser nimmt die letzte Notiz oder den letzten Strich zurück.")],
+  see=["Design_RedPen", "Design_Publish", "Design_Import"])
 
 A("Design_ConnectPhone", "file", "Design_ConnectPhone", ("Connect Phone", "Handy verbinden"),
   (["phone", "smartphone", "iPhone", "Android", "QR code", "camera", "photo", "AR", "augmented reality", "table", "1:1"],

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="MyCAD review">
+<title>{{TITLE}} – MyCAD</title>
+<!-- D15 Review-Datei: Modell, Betrachter und Anmerkungen in einer Datei, offline in jedem Browser. Farben, Radien und
+     Abstände aus MyStyle (platforms/web/tokens.css), nur die gebrauchten. Schrift Inter, wenn installiert
+     (ponytail: nicht eingebettet, sonst je Datei ~300 kB mehr; Rückfall system-ui) -->
+<style>
+:root { --bg-top: #F4F5F7; --bg-bottom: #D5D9E0; --label: #1D1D1F; --label2: #5E5E63; --accent: #0088FF;
+        --accent-text: #0071E3; --on-accent: #FFFFFF; --focus: #0071E3; --red: #FF383C; --fill: rgb(120 120 128 / 0.2);
+        --separator: rgb(60 60 67 / 0.29); --glass-top: rgb(255 255 255 / 0.99); --glass-bottom: rgb(244 245 248 / 0.99);
+        --glass-border: rgb(255 255 255 / 0.95); --shadow: rgb(0 0 0 / 0.13); --model: #9EA8B8; --edge: #1D1D1F;
+        --r-panel: 20px; --r-control: 8px; --r-capsule: 9999px; --s-xs: 4px; --s-s: 8px; --s-m: 12px; --s-l: 16px;
+        --font: Inter, "Inter Variable", system-ui, sans-serif; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg-top: #2A2A2E; --bg-bottom: #1C1C1F; --label: #F5F5F7; --label2: #A1A1A6; --accent: #0091FF;
+          --accent-text: #3D9BFF; --focus: #3D9BFF; --red: #FF4245; --fill: rgb(120 120 128 / 0.36);
+          --separator: rgb(84 84 88 / 0.65); --glass-top: rgb(44 44 48 / 0.99); --glass-bottom: rgb(36 36 40 / 0.99);
+          --glass-border: rgb(255 255 255 / 0.12); --shadow: rgb(0 0 0 / 0.45); --edge: #F5F5F7; }
+}
+@media (prefers-contrast: more) { :root { --separator: var(--label); --glass-border: var(--label); } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; color: var(--label);
+             font: 400 14px/20px var(--font); background: linear-gradient(var(--bg-top), var(--bg-bottom)); }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#ink { pointer-events: none; }
+.glass { position: fixed; background: linear-gradient(var(--glass-top), var(--glass-bottom));
+         border: 1px solid var(--glass-border); border-radius: var(--r-panel); box-shadow: 0 8px 24px var(--shadow); }
+#bar { top: var(--s-m); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: var(--s-xs);
+       padding: var(--s-s); max-width: calc(100% - 2 * var(--s-m)); justify-content: center; }
+#bar .sep { width: 1px; background: var(--separator); margin: var(--s-xs) var(--s-xs); }
+button { font: 500 13px/18px var(--font); color: var(--label); background: transparent; border: 0; cursor: pointer;
+         min-height: 30px; min-width: 24px; padding: 0 var(--s-m); border-radius: var(--r-control); }
+button:hover { background: var(--fill); }
+button[aria-pressed="true"] { background: var(--fill); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+button.prominent { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+button:disabled { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#side { top: var(--s-m); right: var(--s-m); width: 260px; max-height: calc(100% - 2 * var(--s-m)); overflow: auto;
+        padding: var(--s-l); }
+#side h1 { font: 600 15px/20px var(--font); margin: 0 0 var(--s-s); overflow-wrap: anywhere; }
+#side h2 { font: 600 11px/14px var(--font); letter-spacing: 0.55px; text-transform: uppercase; color: var(--label2);
+           margin: var(--s-l) 0 var(--s-s); }
+#side p { color: var(--label2); margin: 0; }
+#notes { list-style: none; margin: 0; padding: 0; }
+#notes li { display: flex; gap: var(--s-s); align-items: flex-start; padding: var(--s-xs) 0; overflow-wrap: anywhere; }
+#notes li span.n, .pin { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 20px;
+         height: 20px; border-radius: var(--r-capsule); background: var(--red); color: var(--on-accent);
+         font: 600 12px/16px var(--font); font-variant-numeric: tabular-nums; }
+#notes li span.t { flex: 1; }
+#notes li button { min-height: 24px; padding: 0 var(--s-s); color: var(--label2); }
+.pin { position: fixed; transform: translate(-50%, -50%); pointer-events: none; }
+#status { bottom: var(--s-m); left: 50%; transform: translateX(-50%); padding: var(--s-s) var(--s-l);
+          max-width: calc(100% - 2 * var(--s-m)); text-align: center; color: var(--label2); }
+#status b { color: var(--label); font-variant-numeric: tabular-nums; }
+#ask { display: none; padding: var(--s-s); gap: var(--s-s); align-items: center; }
+#ask input { font: 400 14px/20px var(--font); color: var(--label); background: transparent; border: 1px solid var(--separator);
+             border-radius: var(--r-control); padding: var(--s-xs) var(--s-s); width: 240px; }
+@media (max-width: 700px) { #side { display: none; } }
+</style></head><body>
+<canvas id="gl" aria-label="{{TITLE}}"></canvas>
+<canvas id="ink" aria-hidden="true"></canvas>
+<div id="pins" aria-hidden="true"></div>
+<div id="bar" class="glass" role="toolbar">
+  <button id="t-rotate" data-tool="rotate" aria-pressed="true"></button>
+  <button id="t-measure" data-tool="measure" aria-pressed="false"></button>
+  <button id="t-pen" data-tool="pen" aria-pressed="false"></button>
+  <button id="t-note" data-tool="note" aria-pressed="false"></button>
+  <span class="sep"></span>
+  <button id="fit"></button>
+  <button id="undo"></button>
+  <button id="save" class="prominent"></button>
+</div>
+<aside id="side" class="glass"><h1 id="title"></h1><p id="about"></p><h2 id="notes-title"></h2><ol id="notes"></ol>
+  <p id="no-notes"></p></aside>
+<div id="ask" class="glass"><input id="ask-text" maxlength="500"><button id="ask-ok" class="prominent"></button></div>
+<div id="status" class="glass" role="status" aria-live="polite"></div>
+<script id="model" type="application/json">{{MODEL}}</script>
+<script id="review" type="application/json">{"v":1,"notes":[],"strokes":[]}</script>
+<script>
+"use strict";
+// Seiteninhalt, bevor der Betrachter etwas ändert: daraus wird beim Speichern die neue Datei (Anmerkungen ersetzt)
+const SOURCE = typeof document !== "undefined" ? "<!DOCTYPE html>\n" + document.documentElement.outerHTML : "";
+
+// --- Kern ohne Browser (tests/design/test_review.py rechnet ihn mit QJSEngine nach) ------------------------------
+const Review = (function () {
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function bytes(s) {
+    const out = new Uint8Array(Math.floor(s.replace(/=+$/, "").length * 3 / 4));
+    let bits = 0, n = 0, k = 0;
+    for (let i = 0; i < s.length && s[i] !== "="; i++) {
+      bits = (bits << 6) | B64.indexOf(s[i]); n += 6;
+      if (n >= 8) { n -= 8; out[k++] = (bits >> n) & 255; }
+    }
+    return out;
+  }
+  const floats = s => new Float32Array(bytes(s).buffer);
+  const ints = s => new Uint32Array(bytes(s).buffer);
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+  /// Körper aus dem eingebetteten Modell: Punkte, Dreiecke, Fläche je Dreieck, glatte Normalen je Fläche
+  function bodies(model) {
+    return model.bodies.map(b => {
+      const pos = floats(b.pos), tri = ints(b.tri), face = ints(b.face), nrm = new Float32Array(pos.length);
+      const faceOfVertex = new Uint32Array(pos.length / 3);
+      for (let t = 0; t < face.length; t++) {
+        const i = tri[3 * t], j = tri[3 * t + 1], k = tri[3 * t + 2];
+        const p = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]];
+        const n = cross(sub([pos[3 * j], pos[3 * j + 1], pos[3 * j + 2]], p), sub([pos[3 * k], pos[3 * k + 1], pos[3 * k + 2]], p));
+        for (const v of [i, j, k]) { nrm[3 * v] += n[0]; nrm[3 * v + 1] += n[1]; nrm[3 * v + 2] += n[2]; faceOfVertex[v] = face[t]; }
+      }
+      for (let v = 0; v < nrm.length; v += 3) {
+        const n = norm([nrm[v], nrm[v + 1], nrm[v + 2]]); nrm[v] = n[0]; nrm[v + 1] = n[1]; nrm[v + 2] = n[2];
+      }
+      return {name: b.name, color: b.color, pos, tri, face, nrm, faceOfVertex, edges: floats(b.edges || ""),
+              verts: floats(b.verts || "")};
+    });
+  }
+
+  /// Kamera (orthografisch, Z oben wie in MyCAD): Blick aus yaw/pitch auf target, h = halbe Bildhöhe in mm
+  function frame(cam) {
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const toEye = [cp * cy, cp * sy, sp];
+    const right = norm(cross([0, 0, 1], toEye)), up = cross(toEye, right);
+    return {toEye, right, up};
+  }
+  function matrix(cam, aspect) {  // Spalten (WebGL): Welt -> Clip
+    const f = frame(cam), d = cam.depth, h = cam.h, w = h * aspect;
+    const row = (v, s, o) => [v[0] / s, v[1] / s, v[2] / s, -(dot(v, cam.target) + o) / s];
+    const r0 = row(f.right, w, 0), r1 = row(f.up, h, 0), r2 = row(f.toEye, -d, 0);  // näher am Auge: kleineres z
+    return new Float32Array([r0[0], r1[0], r2[0], 0, r0[1], r1[1], r2[1], 0, r0[2], r1[2], r2[2], 0, r0[3], r1[3], r2[3], 1]);
+  }
+  /// Sehstrahl durch Bildpunkt (x, y) im Fenster w × h
+  function ray(cam, x, y, w, h) {
+    const f = frame(cam), u = (2 * x / w - 1) * cam.h * w / h, v = (1 - 2 * y / h) * cam.h;
+    const origin = add(add(add(cam.target, mul(f.right, u)), mul(f.up, v)), mul(f.toEye, cam.depth));
+    return {origin, dir: mul(f.toEye, -1)};
+  }
+  function project(cam, p, w, h) {
+    const f = frame(cam), d = sub(p, cam.target);
+    return [(dot(d, f.right) / (cam.h * w / h) + 1) * w / 2, (1 - dot(d, f.up) / cam.h) * h / 2];
+  }
+  /// nächster Treffer des Strahls (Möller–Trumbore): {body, face, point, normal, t} oder null
+  function pick(list, r) {
+    let best = null;
+    list.forEach((b, bi) => {
+      const p = b.pos, tri = b.tri;
+      for (let t = 0; t < b.face.length; t++) {
+        const i = 3 * tri[3 * t], j = 3 * tri[3 * t + 1], k = 3 * tri[3 * t + 2];
+        const a = [p[i], p[i + 1], p[i + 2]], e1 = sub([p[j], p[j + 1], p[j + 2]], a), e2 = sub([p[k], p[k + 1], p[k + 2]], a);
+        const q = cross(r.dir, e2), det = dot(e1, q);
+        if (Math.abs(det) < 1e-12) continue;
+        const s = sub(r.origin, a), u = dot(s, q) / det;
+        if (u < 0 || u > 1) continue;
+        const o = cross(s, e1), v = dot(r.dir, o) / det;
+        if (v < 0 || u + v > 1) continue;
+        const d = dot(e2, o) / det;
+        if (d > 0 && (!best || d < best.t)) {
+          let n = norm(cross(e1, e2));
+          if (dot(n, r.dir) > 0) n = mul(n, -1);
+          best = {body: bi, face: b.face[t], point: add(r.origin, mul(r.dir, d)), normal: n, t: d};
+        }
+      }
+    });
+    return best;
+  }
+  /// Rotstift-Blatt wie in MyCAD: quer zum Blick, vor dem Modell (Mitte + Radius + 1 mm zum Auge)
+  function sheet(cam, box) {
+    const f = frame(cam), c = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+    const radius = Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2;
+    return {point: add(c, mul(f.toEye, radius + 1)), normal: f.toEye};
+  }
+  function onSheet(s, r) {
+    const t = dot(sub(s.point, r.origin), s.normal) / dot(r.dir, s.normal);
+    return add(r.origin, mul(r.dir, t));
+  }
+  const ESCAPE = s => s.replace(/</g, "\\u003c");
+  /// neue Datei: dieselbe Seite, die Anmerkungen ersetzt (JSON ohne „<“, damit kein Text den Block beendet; aus dem
+  /// selben Grund steht hier nirgends das schließende Script-Tag am Stück)
+  function withReview(source, review) {
+    const open = '<script id="review" type="application/json">', at = source.indexOf(open);
+    const end = source.indexOf("<\/script>", at);
+    if (at < 0 || end < 0) throw new Error("no review block");
+    return source.slice(0, at + open.length) + ESCAPE(JSON.stringify(review)) + source.slice(end);
+  }
+  return {bytes, floats, ints, bodies, frame, matrix, ray, project, pick, sheet, onSheet, withReview, dot, sub, add, mul};
+})();
+
+// --- Oberfläche ----------------------------------------------------------------------------------------------------
+if (typeof document !== "undefined") (function () {
+  const TEXT = {
+    en: {rotate: "Rotate", measure: "Measure", pen: "Red Pen", note: "Note", fit: "Fit", undo: "Undo", save: "Save",
+         add: "Add", notes: "Notes", none: "No notes yet.", remove: "Remove",
+         about: "Drag to turn, scroll to zoom, right-drag to move. Measure, write on it with the red pen or pin notes to faces, then Save.",
+         hint_rotate: "Drag to turn, scroll to zoom, right-drag or Shift-drag to move.",
+         hint_measure: "Click two points on the model.", hint_pen: "Write on the model, e.g. R2 next to an edge or M5 on a hole.",
+         hint_note: "Click a face to pin a note to it.", ask: "Note for this face", saved: "Saved. Send this file back.",
+         unsaved: "Your notes are not saved yet.", nogl: "This browser cannot show 3D (WebGL is off).",
+         distance: "Distance", saving: "Choose where to save the file."},
+    de: {rotate: "Drehen", measure: "Messen", pen: "Rotstift", note: "Notiz", fit: "Einpassen", undo: "Rückgängig",
+         save: "Speichern", add: "Anheften", notes: "Notizen", none: "Noch keine Notizen.", remove: "Entfernen",
+         about: "Ziehen dreht, Scrollen zoomt, mit rechts ziehen verschiebt. Messen, mit dem Rotstift draufschreiben oder Notizen an Flächen heften, dann Speichern.",
+         hint_rotate: "Ziehen dreht, Scrollen zoomt, mit rechts oder Umschalt ziehen verschiebt.",
+         hint_measure: "Klicke zwei Punkte am Modell an.", hint_pen: "Schreib aufs Modell, z. B. R2 an eine Kante oder M5 an ein Loch.",
+         hint_note: "Klicke eine Fläche an, um eine Notiz daran zu heften.", ask: "Notiz zu dieser Fläche",
+         saved: "Gespeichert. Schick diese Datei zurück.", unsaved: "Deine Notizen sind noch nicht gespeichert.",
+         nogl: "Dieser Browser kann kein 3D zeigen (WebGL ist aus).", distance: "Abstand",
+         saving: "Wähle, wo die Datei hin soll."}};
+  const T = TEXT[(navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en"];
+  const $ = id => document.getElementById(id);
+  const model = JSON.parse($("model").textContent), review = JSON.parse($("review").textContent);
+  const list = Review.bodies(model), box = model.box;
+  const size = Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) || 1;
+  const cam = {target: [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2], yaw: -Math.PI / 4,
+               pitch: Math.atan(1 / Math.SQRT2), h: size * 0.6, depth: size * 4};
+  let tool = "rotate", dirty = false, measure = [], hover = 0, drag = null, stroke = null, asking = null;
+  for (const [id, key] of [["t-rotate", "rotate"], ["t-measure", "measure"], ["t-pen", "pen"], ["t-note", "note"],
+                           ["fit", "fit"], ["undo", "undo"], ["save", "save"], ["ask-ok", "add"]]) $(id).textContent = T[key];
+  $("title").textContent = model.name; $("about").textContent = T.about; $("notes-title").textContent = T.notes;
+  $("ask-text").setAttribute("aria-label", T.ask); $("ask-text").placeholder = T.ask;
+
+  // WebGL: Körper mit Licht von vorn oben, gewählte Fläche aufgehellt, Kanten als Linien
+  const glc = $("gl"), ink = $("ink"), ctx = ink.getContext("2d");
+  const gl = glc.getContext("webgl", {antialias: true}) || glc.getContext("experimental-webgl");
+  const status = (text, value) => {  // Text, dazu ein hervorgehobener Wert (immer als Text, nie als HTML)
+    const s = $("status"); s.textContent = text;
+    if (value) { const b = document.createElement("b"); b.textContent = value; s.append(" ", b); }
+  };
+  if (!gl) { status(T.nogl); }
+  const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const program = (vs, fs) => {
+    const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p); return p;
+  };
+  let mesh, lines;
+  if (gl) {
+    mesh = program("attribute vec3 p; attribute vec3 n; attribute float f; uniform mat4 m; varying vec3 vn; varying float vf;" +
+                   "void main() { gl_Position = m * vec4(p, 1.0); vn = n; vf = f; }",
+                   "precision mediump float; varying vec3 vn; varying float vf; uniform vec3 c; uniform vec3 eye; uniform float hi;" +
+                   "void main() { vec3 n = normalize(vn); float l = 0.35 + 0.65 * abs(dot(n, normalize(eye + vec3(0.0, 0.0, 0.6))));" +
+                   " vec3 col = c * l; if (abs(vf - hi) < 0.5) col = mix(col, vec3(0.0, 0.53, 1.0), 0.35);" +
+                   " gl_FragColor = vec4(col, 1.0); }");
+    lines = program("attribute vec3 p; uniform mat4 m; void main() { gl_Position = m * vec4(p, 1.0); gl_Position.z -= 0.0005; }",
+                    "precision mediump float; uniform vec3 c; void main() { gl_FragColor = vec4(c, 1.0); }");
+    gl.getExtension("OES_element_index_uint");
+    for (const b of list) {
+      const buf = (target, data) => { const x = gl.createBuffer(); gl.bindBuffer(target, x); gl.bufferData(target, data, gl.STATIC_DRAW); return x; };
+      b.gl = {pos: buf(gl.ARRAY_BUFFER, b.pos), nrm: buf(gl.ARRAY_BUFFER, b.nrm), face: buf(gl.ARRAY_BUFFER, new Float32Array(b.faceOfVertex)),
+              tri: buf(gl.ELEMENT_ARRAY_BUFFER, b.tri), edges: buf(gl.ARRAY_BUFFER, b.edges)};
+    }
+  }
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+  function draw() {
+    const w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1;
+    for (const c of [glc, ink]) { if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); } }
+    if (gl) {
+      gl.viewport(0, 0, glc.width, glc.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      const m = Review.matrix(cam, w / h), eye = Review.frame(cam).toEye;
+      list.forEach((b, bi) => {
+        gl.useProgram(mesh);
+        gl.uniformMatrix4fv(gl.getUniformLocation(mesh, "m"), false, m);
+        gl.uniform3fv(gl.getUniformLocation(mesh, "c"), b.color);
+        gl.uniform3fv(gl.getUniformLocation(mesh, "eye"), eye);
+        gl.uniform1f(gl.getUniformLocation(mesh, "hi"), hover && hover.body === bi ? hover.face : -1);
+        for (const [name, buf, n] of [["p", b.gl.pos, 3], ["n", b.gl.nrm, 3], ["f", b.gl.face, 1]]) {
+          const a = gl.getAttribLocation(mesh, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(a);
+          gl.vertexAttribPointer(a, n, gl.FLOAT, false, 0, 0);
+        }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b.gl.tri);
+        gl.drawElements(gl.TRIANGLES, b.tri.length, gl.UNSIGNED_INT, 0);
+        for (const name of ["n", "f"]) gl.disableVertexAttribArray(gl.getAttribLocation(mesh, name));
+        if (b.edges.length) {
+          gl.useProgram(lines);
+          gl.uniformMatrix4fv(gl.getUniformLocation(lines, "m"), false, m);
+          gl.uniform3fv(gl.getUniformLocation(lines, "c"), rgb(css("--edge")));
+          const a = gl.getAttribLocation(lines, "p"); gl.bindBuffer(gl.ARRAY_BUFFER, b.gl.edges); gl.enableVertexAttribArray(a);
+          gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.LINES, 0, b.edges.length / 3);
+        }
+      });
+    }
+    // Tinte, Messung und Nadeln obenauf (2D), in Fensterpunkten
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    const P = p => Review.project(cam, p, w, h);
+    ctx.lineCap = ctx.lineJoin = "round";
+    for (const s of review.strokes.concat(stroke ? [stroke] : [])) {
+      ctx.strokeStyle = css("--red"); ctx.lineWidth = Math.max(1.5, s.width * h / (2 * cam.h)); ctx.beginPath();
+      s.pts.forEach((p, i) => { const q = P(Review.add(p, Review.mul(s.view, s.depth || 0))); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); });
+      ctx.stroke();
+    }
+    if (measure.length) {
+      ctx.strokeStyle = ctx.fillStyle = css("--accent"); ctx.lineWidth = 2; ctx.beginPath();
+      measure.forEach((p, i) => { const q = P(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); });
+      ctx.stroke();
+      for (const p of measure) { const q = P(p); ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    const pins = $("pins"); pins.textContent = "";
+    review.notes.forEach((n, i) => {
+      const q = P(n.at), e = document.createElement("span");
+      e.className = "pin"; e.textContent = i + 1; e.style.left = q[0] + "px"; e.style.top = q[1] + "px"; pins.appendChild(e);
+    });
+  }
+  let queued = false;
+  const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+
+  function setTool(t) {
+    tool = t; measure = []; hideAsk();
+    for (const b of document.querySelectorAll("[data-tool]")) b.setAttribute("aria-pressed", String(b.dataset.tool === t));
+    status(T["hint_" + t]); redraw();
+  }
+  function notesList() {
+    const ol = $("notes"); ol.textContent = "";
+    review.notes.forEach((n, i) => {
+      const li = document.createElement("li"), num = document.createElement("span"), t = document.createElement("span");
+      const del = document.createElement("button");
+      num.className = "n"; num.textContent = i + 1; t.className = "t"; t.textContent = n.text;
+      del.textContent = T.remove; del.setAttribute("aria-label", T.remove + " " + (i + 1));
+      del.onclick = () => { review.notes.splice(i, 1); changed(); };
+      li.append(num, t, del); ol.appendChild(li);
+    });
+    $("no-notes").textContent = review.notes.length ? "" : T.none;
+    $("undo").disabled = !review.notes.length && !review.strokes.length;
+  }
+  function changed() { dirty = true; notesList(); redraw(); }
+  function hideAsk() { asking = null; $("ask").style.display = "none"; }
+  const at = e => Review.ray(cam, e.clientX, e.clientY, innerWidth, innerHeight);
+
+  glc.addEventListener("contextmenu", e => e.preventDefault());
+  glc.addEventListener("pointerdown", e => {
+    try { glc.setPointerCapture(e.pointerId); } catch (err) { /* kein aktiver Zeiger (Test) */ }
+    const pan = e.button === 2 || e.button === 1 || e.shiftKey;
+    if (tool === "pen" && !pan && e.button === 0) {
+      const s = Review.sheet(cam, box), f = Review.frame(cam);
+      stroke = {pts: [Review.onSheet(s, at(e))], view: Review.mul(f.toEye, -1), up: f.up, width: 5 * cam.h / innerHeight,
+                depths: [], sheet: s};
+      return;
+    }
+    drag = {x: e.clientX, y: e.clientY, pan, moved: false};
+  });
+  glc.addEventListener("pointermove", e => {
+    if (stroke) {
+      const r = at(e), p = Review.onSheet(stroke.sheet, r), hit = Review.pick(list, r);
+      if (hit) stroke.depths.push(Review.dot(Review.sub(hit.point, p), stroke.view));
+      stroke.pts.push(p); redraw(); return;
+    }
+    if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      drag.x = e.clientX; drag.y = e.clientY;
+      if (drag.pan) {
+        const f = Review.frame(cam), k = 2 * cam.h / innerHeight;
+        cam.target = Review.add(cam.target, Review.add(Review.mul(f.right, -dx * k), Review.mul(f.up, dy * k)));
+      } else {
+        cam.yaw -= dx * 0.008; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy * 0.008));
+      }
+      redraw(); return;
+    }
+    if (tool !== "rotate") {
+      const hit = Review.pick(list, at(e));
+      const next = hit ? {body: hit.body, face: hit.face} : 0;
+      if (JSON.stringify(next) !== JSON.stringify(hover)) { hover = next; redraw(); }
+    }
+  });
+  glc.addEventListener("pointerup", e => {
+    if (stroke) {
+      if (stroke.pts.length > 1) {
+        const d = stroke.depths.sort((a, b) => a - b);
+        review.strokes.push({pts: stroke.pts, view: stroke.view, up: stroke.up, width: stroke.width,
+                             depth: d.length ? d[d.length >> 1] : 0});
+        changed();
+      }
+      stroke = null; redraw(); return;
+    }
+    const click = drag && !drag.moved && !drag.pan;
+    drag = null;
+    if (!click) return;
+    const hit = Review.pick(list, at(e));
+    if (tool === "measure" && hit) {
+      let p = hit.point, best = 10;  // Ecken fangen: Eckpunkte des Körpers nahe am Klick
+      for (const b of list) for (let i = 0; i < b.verts.length; i += 3) {
+        const q = [b.verts[i], b.verts[i + 1], b.verts[i + 2]], s = Review.project(cam, q, innerWidth, innerHeight);
+        const d = Math.hypot(s[0] - e.clientX, s[1] - e.clientY);
+        if (d < best) { best = d; p = q; }
+      }
+      measure = measure.length === 2 ? [p] : measure.concat([p]);
+      if (measure.length === 2) {
+        const d = Review.sub(measure[1], measure[0]), f = v => v.toFixed(2);
+        status(T.distance, f(Math.hypot(d[0], d[1], d[2])) + " mm · X " + f(Math.abs(d[0])) + " · Y " +
+               f(Math.abs(d[1])) + " · Z " + f(Math.abs(d[2])));
+      }
+      redraw();
+    } else if (tool === "note" && hit) {
+      asking = {at: hit.point, view: Review.mul(Review.frame(cam).toEye, -1), body: list[hit.body].name, face: hit.face};
+      const a = $("ask");
+      a.style.display = "flex"; a.style.left = Math.min(e.clientX + 12, innerWidth - 320) + "px";
+      a.style.top = Math.min(e.clientY + 12, innerHeight - 60) + "px";
+      $("ask-text").value = ""; $("ask-text").focus();
+    }
+  });
+  glc.addEventListener("pointerleave", () => { if (hover) { hover = 0; redraw(); } });
+  glc.addEventListener("wheel", e => {
+    e.preventDefault();
+    const before = at(e).origin;
+    cam.h = Math.max(size * 0.01, Math.min(size * 10, cam.h * Math.exp(e.deltaY * 0.0015)));
+    const after = at(e).origin;  // zum Mauszeiger hin zoomen
+    cam.target = Review.add(cam.target, Review.sub(before, after)); redraw();
+  }, {passive: false});
+  function addNote() {
+    const text = $("ask-text").value.trim();
+    if (asking && text) { review.notes.push(Object.assign({text}, asking)); changed(); }
+    hideAsk(); glc.focus && glc.focus();
+  }
+  $("ask-ok").onclick = addNote;
+  $("ask-text").addEventListener("keydown", e => {
+    if (e.key === "Enter") addNote();
+    if (e.key === "Escape") hideAsk();
+    e.stopPropagation();
+  });
+  for (const b of document.querySelectorAll("[data-tool]")) b.onclick = () => setTool(b.dataset.tool);
+  $("fit").onclick = () => { cam.target = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2]; cam.h = size * 0.6; redraw(); };
+  $("undo").onclick = () => {  // das zuletzt Hinzugefügte: Strich oder Notiz
+    const s = review.strokes.length, n = review.notes.length;
+    if (!s && !n) return;
+    if (s && (!n || (review.strokes[s - 1].order || 0) >= (review.notes[n - 1].order || 0))) review.strokes.pop();
+    else review.notes.pop();
+    changed();
+  };
+  // Reihenfolge fürs Rückgängig: jedes neue Stück bekommt eine laufende Nummer
+  let counter = 0;
+  const stamp = arr => { const push = arr.push.bind(arr); arr.push = x => push(Object.assign(x, {order: ++counter})); };
+  stamp(review.strokes); stamp(review.notes);
+  // Promise-Kette statt async/await: so liest auch der Test (QJSEngine) die Datei
+  function save() {
+    const html = Review.withReview(SOURCE, review), name = decodeURIComponent(location.pathname.split("/").pop() || "") || "review.html";
+    const done = () => { dirty = false; status(T.saved); };
+    const failed = err => status(err && err.name === "AbortError" ? T.unsaved : String(err));
+    if (window.showSaveFilePicker) {  // Chrome, Edge: dieselbe Datei überschreiben
+      status(T.saving);
+      showSaveFilePicker({suggestedName: name, types: [{description: "HTML", accept: {"text/html": [".html"]}}]})
+        .then(handle => handle.createWritable())
+        .then(out => out.write(html).then(() => out.close()))
+        .then(done, failed);
+      return;
+    }
+    const a = document.createElement("a");  // sonst herunterladen (Firefox, Safari)
+    a.href = URL.createObjectURL(new Blob([html], {type: "text/html"})); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    done();
+  }
+  $("save").onclick = save;
+  addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); $("undo").click(); return; }
+    if (e.target.tagName === "INPUT") return;
+    const keys = {r: "rotate", m: "measure", p: "pen", n: "note"};
+    if (keys[e.key.toLowerCase()]) setTool(keys[e.key.toLowerCase()]);
+    if (e.key === "Escape") setTool("rotate");
+  });
+  addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = T.unsaved; } });
+  addEventListener("resize", redraw);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+  notesList(); setTool("rotate"); if (!gl) status(T.nogl);
+})();
+</script></body></html>

@@ -714,6 +714,37 @@ def output_problems(doc):
             DesignPhone.write_usdz(ms, os.path.join(folder, "m.usdz"))
     except Exception as e:
         problems.append("phone model failed: %s: %s" % (type(e).__name__, e))
+    try:  # D15 Review-Datei: jede Fläche im Betrachter (sonst ein Loch), Fläche wie der Körper, Zahlen endlich, liest sich zurück
+        import base64
+        import struct
+        import DesignPublish
+        import DesignReview
+        import DesignSheet
+        m = DesignReview.model(doc)
+        # gleiche Reihenfolge wie model() (Namen können doppelt sein)
+        pairs = [(b.Label, s) for bs in DesignPublish.groups(doc).values() for b in bs
+                 for s in [DesignSheet.world_shape(b)] if s.Faces]
+        if [n for n, _ in pairs] != [b["name"] for b in m["bodies"]]:
+            problems.append("review model has %s, design %s" % ([b["name"] for b in m["bodies"]], [n for n, _ in pairs]))
+        for b, (_, s) in zip(m["bodies"], pairs):
+            pos = struct.unpack("<%df" % (len(base64.b64decode(b["pos"])) // 4), base64.b64decode(b["pos"]))
+            tri = struct.unpack("<%dI" % (len(base64.b64decode(b["tri"])) // 4), base64.b64decode(b["tri"]))
+            face = set(struct.unpack("<%dI" % (len(base64.b64decode(b["face"])) // 4), base64.b64decode(b["face"])))
+            area = 0.0
+            for t in range(0, len(tri), 3):
+                p = [App.Vector(*pos[3 * tri[t + k]:3 * tri[t + k] + 3]) for k in range(3)]
+                area += (p[1] - p[0]).cross(p[2] - p[0]).Length / 2
+            missing = [n for n, f in enumerate(s.Faces, 1) if n not in face and f.Area > 1e-3]
+            if missing or not all(map(math.isfinite, pos)) or abs(area - s.Area) > 0.02 * s.Area + 0.01:
+                problems.append("review model %s: faces %s missing, area %.3f of %.3f" % (b["name"], missing, area, s.Area))
+        if m["bodies"]:
+            path = os.path.join(tempfile.mkdtemp(), "review.html")
+            DesignReview.export(doc, path)
+            r = DesignReview.read(path)
+            if r["uid"] != doc.Uid or r["notes"] or r["strokes"]:
+                problems.append("review file reads back as %r" % ({k: r[k] for k in ("uid", "notes", "strokes")},))
+    except Exception as e:
+        problems.append("review file failed: %s: %s" % (type(e).__name__, e))
     try:  # F1 Zahnräder: Räder im Eingriff mit Zahn in Lücke überlappen nie (solange niemand ihren Körper änderte)
         import json
         import DesignGears as G

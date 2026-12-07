@@ -207,6 +207,8 @@ Happy with an idea? **Convert to Sketch** turns your lines, circles, ellipses an
 
 Mark up your model the way you'd mark up a drawing. Pick the **Red Pen**, write `R2` next to an edge, `M5` on a face, `+5` on a face you want thicker, or cross out a face to get rid of it. **Apply Corrections** reads what you wrote and turns each line into a card: `R2 → Fillet R2 on 1 edge`. Point at a card to see its target, **Show** to try it on the model, **Apply** to keep it. If two edges are equally close, the card asks which one instead of guessing.
 
+**Someone else has the pen?** **Send for Review** (FILE) saves one HTML file with the model and a small viewer inside. It opens in any browser, offline, without MyCAD: turn it, measure, write on it with the red pen, pin notes to faces, save. When the file comes back, drag it into MyCAD: the ink and the notes turn into the same cards, at the right faces. No cloud, no account.
+
 The red pen knows arrows (draw one from a face and it is pulled by the arrow's length), fillets (`R2`), chamfers (`C2`, `2×45°`), press-pull (`+5`, `−5`), tapped holes and threads (`M5`), holes and diameters (`Ø8`), fits (`H7`, `print`), patterns (`3×`), plain dimensions (`12`) and removing a face (`remove`, or a line through it). German works too: `Druck`, `weg`. Every correction becomes a normal step in the timeline.
 
 ![Red Pen](src/Gui/Shell/help/images/Design_RedPen.gif)
@@ -319,6 +321,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **Dimensions** | Double-click a face to change the dimensions that make it; errors explain themselves and offer a value that works |
 | **Notes** | Saved in the design, lines ending in `=` are calculated, `Name = value` lines are parameters (both ways) |
 | **Red Pen** | Handwritten corrections on the model become features: R, C, ±, M, Ø, H7, 3×, dimensions, remove face |
+| **Review** | Send for Review: one HTML file for any browser (WebGL, offline) to turn, measure, write on with the red pen and pin notes; dragged back in, they become red pen cards |
 | **3D printing** | Print View (overhangs, bed, thin walls), print direction (chosen or suggested), bed size check, Printer Test (clearance, overhang, wall), Print to OrcaSlicer, Bambu Studio, PrusaSlicer and Cura (program, Flatpak, AppImage) |
 | **CNC milling** | Milling View for a 3-axis mill (undercuts, gaps narrower than the tool, too deep, sharp inner corners), corners rounded or dogboned in a click, tool diameter and cutting depth in Settings |
 | **Laser cutting** | Laser View (flat plates, cut outlines), finger joints for boxes, stacked or interlocked slices from any body, Export for Laser: plates flat on the sheet as DXF with kerf compensation, one file per thickness and sheet |

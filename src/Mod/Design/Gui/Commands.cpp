@@ -576,10 +576,11 @@ void startRedPen(App::Document* doc)
     gdoc->setEdit(gdoc->getViewProvider(scribble));
 }
 
+}  // namespace
+
 /// Gelesene Zeilen des Scribbles als Rotstift-Korrekturen: Tinte zielt entlang der Blatt-Normale aufs Modell
-void readCorrections(DesignGui::ViewProviderScribble* vp)
+std::vector<Design::Correction> DesignGui::correctionsOf(Design::Scribble* scribble)
 {
-    auto scribble = static_cast<Design::Scribble*>(vp->getObject());
     App::Document* doc = scribble->getDocument();
     const auto strokes = scribble->strokes();
     const Base::Matrix4D toSheet = scribble->Sheet.getValue().inverse().toMatrix();
@@ -667,11 +668,20 @@ void readCorrections(DesignGui::ViewProviderScribble* vp)
             corrections.push_back(c);
         }
     }
+    return corrections;
+}
+
+namespace
+{
+void readCorrections(DesignGui::ViewProviderScribble* vp)
+{
+    auto scribble = static_cast<Design::Scribble*>(vp->getObject());
+    const auto corrections = DesignGui::correctionsOf(scribble);
     if (corrections.empty()) {  // nur ein Hinweis, kein Meldungsfenster (MyStyle: keine Alerts nur zur Information)
         notify(T("No corrections found. Write for example R2 next to an edge, M5 on a face or +5 on a face."));
         return;
     }
-    DesignGui::showCorrections(doc, corrections);
+    DesignGui::showCorrections(scribble->getDocument(), corrections);
 }
 
 /// Befehl im offenen Scribble (Toolbar und Palette des Zeichenmodus)
@@ -2883,6 +2893,40 @@ Part::TopoShape meshBody(const QString& file)
     return shape;
 }
 
+/// Fehlertext aus Python ohne „ValueError: …“ davor, übersetzt (die Module melden englisch)
+QString pythonMessage(const Base::Exception& e)
+{
+    const QString text = QString::fromUtf8(e.what()).trimmed();
+    const int at = text.lastIndexOf(QLatin1String("Error: "));
+    return T((at >= 0 ? text.mid(at + 7) : text).toUtf8().constData());
+}
+
+/// D15 Review-Datei: Anmerkungen ins Design (DesignReview.insert), Ergebnis als Hinweis, Fehler als Fenster
+void insertReview(App::Document* doc, const QString& file)
+{
+    const auto hex = [](const QString& s) { return QString::fromLatin1(s.toUtf8().toHex()).toStdString(); };
+    try {
+        Base::PyGILStateLocker lock;
+        const QString result = QString::fromStdString(Base::Interpreter().runStringWithKey(
+            ("import DesignReview\n_r = DesignReview.insert(bytes.fromhex('" + hex(file) + "').decode(), '"
+             + doc->getName() + "')\n_r = '%d|%d' % (_r['notes'], _r['strokes'])")
+                .c_str(),
+            "_r"));
+        const int notes = result.section(QLatin1Char('|'), 0, 0).toInt(), strokes = result.section(QLatin1Char('|'), 1).toInt();
+        if (!notes && !strokes) {
+            toolHint(T("Review"), T("This review has no notes yet."));
+        }
+        else {
+            toolHint(T("Review"), T("%1 notes and %2 red pen strokes from the review. The cards show what MyCAD can do with them.")
+                                      .arg(notes)
+                                      .arg(strokes));
+        }
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Review"), pythonMessage(e));
+    }
+}
+
 void importFile(App::Document* doc)
 {
     // startet im zuletzt benutzten Ordner, sonst im Projektordner wie Öffnen und Speichern
@@ -2890,9 +2934,9 @@ void importFile(App::Document* doc)
     const QString file = QFileDialog::getOpenFileName(
         Gui::getMainWindow(), T("Insert"),
         QString::fromStdString(params->GetASCII("InsertFolder", Gui::Shell::projectsFolder().toStdString().c_str())),
-        T("CAD files, meshes and photos (*.mycad *.FCStd *.step *.stp *.stl *.3mf *.obj *.dxf *.svg *.png *.jpg *.jpeg *.bmp *.webp);;"
+        T("CAD files, meshes and photos (*.mycad *.FCStd *.step *.stp *.stl *.3mf *.obj *.dxf *.svg *.png *.jpg *.jpeg *.bmp *.webp *.html);;"
           "MyCAD design (*.mycad *.FCStd);;STEP (*.step *.stp);;Mesh (*.stl *.3mf *.obj);;DXF (*.dxf);;SVG (*.svg);;"
-          "Photo to Sketch (*.png *.jpg *.jpeg *.bmp *.webp)")
+          "Photo to Sketch (*.png *.jpg *.jpeg *.bmp *.webp);;Review with notes (*.html)")
     );
     if (file.isEmpty()) {
         return;
@@ -2900,6 +2944,11 @@ void importFile(App::Document* doc)
     params->SetASCII("InsertFolder", QFileInfo(file).absolutePath().toStdString());
     const QString stem = QFileInfo(file).completeBaseName();
     const QString suffix = QFileInfo(file).suffix().toLower();
+    // D15: eine zurückgeschickte Review-Datei bringt Rotstift und Notizen als Karten (ebenso ins Fenster gezogen)
+    if (suffix == QLatin1String("html") || suffix == QLatin1String("htm")) {
+        insertReview(doc, file);
+        return;
+    }
     // Phase 11.9: ein Foto wird zur Skizze nachgezeichnet (Breite fragen, Maßstab daraus)
     if (QStringList {QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("bmp"),
                      QStringLiteral("webp")}
@@ -6681,6 +6730,51 @@ void publishPackage(App::Document* doc)
     }
 }
 
+/// D15 Zum Ansehen senden: eine HTML-Datei mit Modell und Betrachter (DesignReview), läuft offline in jedem Browser
+void sendForReview(App::Document* doc)
+{
+    const std::string pyDoc = "App.getDocument('" + std::string(doc->getName()) + "')";
+    const auto hex = [](const QString& s) { return QString::fromLatin1(s.toUtf8().toHex()).toStdString(); };
+    QString suggestion;
+    try {
+        Base::PyGILStateLocker lock;
+        if (Base::Interpreter().runStringWithKey(
+                ("import FreeCAD as App, DesignPublish; _r = str(len(DesignPublish.groups(" + pyDoc + ")))").c_str(), "_r")
+            == "0") {
+            toolHint(T("Send for Review"), T("There is no visible body to send."));
+            return;
+        }
+        suggestion = QString::fromStdString(Base::Interpreter().runStringWithKey(
+            ("import FreeCAD as App, DesignReview, DesignSheet; _r = DesignReview.target(" + pyDoc + ", DesignSheet.german())").c_str(),
+            "_r"));
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Send for Review"), QString::fromUtf8(e.what()));
+        return;
+    }
+    QString file = QFileDialog::getSaveFileName(Gui::getMainWindow(), T("Send for Review"), suggestion,
+                                                T("Review file for any browser (*.html)"));
+    if (file.isEmpty()) {
+        return;
+    }
+    if (!file.endsWith(QLatin1String(".html"), Qt::CaseInsensitive)) {
+        file += QStringLiteral(".html");
+    }
+    try {
+        Gui::Shell::BusyScope busy(T("Writing the review file …"));
+        Base::PyGILStateLocker lock;
+        Base::Interpreter().runString(("import FreeCAD as App, DesignReview, DesignSheet\nDesignReview.export(" + pyDoc
+                                       + ", bytes.fromhex('" + hex(file) + "').decode(), DesignSheet.german())")
+                                          .c_str());
+        notify(T("Saved to %1. Send it by mail or messenger: it opens in any browser, without MyCAD. When it comes back with "
+                 "notes, drag it into MyCAD.")
+                   .arg(file));
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Send for Review"), pythonMessage(e));
+    }
+}
+
 /// 12.5 Werkstattblatt: ein Blatt je Körper (die gewählten, sonst alle sichtbaren ohne Normteile) als PDF oder DXF
 /// (DesignSheet); das PDF öffnet danach im Standardbetrachter (im Flatpak über das Portal)
 void showWorkshopSheet(App::Document* doc)
@@ -8679,6 +8773,10 @@ void CreateDesignCommands()
                                      "Publish Package: one folder and ZIP for Printables or MakerWorld with a 3MF per part "
                                      "in print direction, cover pictures, exploded view, assembly steps and a description",
                                      "document-package", "", publishPackage));
+    mgr.addCommand(new DesignCommand("Design_Review", "Send for Review",
+                                     "Send for Review: one HTML file with the model that opens in any browser; others turn, "
+                                     "measure, write on it with the red pen and pin notes. Drag it back in for the cards",
+                                     "Design_Review", "", sendForReview));
     mgr.addCommand(new DesignCommand("Design_WorkshopSheet", "Workshop Sheet",
                                      "Workshop Sheet: a PDF or DXF drawing with the views, main dimensions, a table of the "
                                      "holes, threads and fits, and a title block, for whoever makes the part",

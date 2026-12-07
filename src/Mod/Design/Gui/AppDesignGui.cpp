@@ -10,6 +10,7 @@
 #include <Gui/Shell/Shell.h>
 #include <App/VarSet.h>
 #include <App/DocumentPy.h>
+#include <App/DocumentObjectPy.h>
 #include <Base/VectorPy.h>
 #include <Gui/Document.h>
 #include <Gui/ViewProviderDocumentObject.h>
@@ -46,6 +47,8 @@ public:
         add_varargs_method("showDependents", &Module::showDependents, "showDependents(): what uses the selection, selected");
         add_varargs_method("showCorrections", &Module::showCorrections,
                            "showCorrections(doc, [(text, at, view), ...]): red pen cards as if read from ink");
+        add_varargs_method("readReview", &Module::readReview,
+                           "readReview(doc, [scribble], [(text, at, view)]): cards for review ink and notes; their count");
         initialize("MyCAD Design GUI");
     }
 
@@ -114,6 +117,44 @@ private:
         }
         DesignGui::showCorrections(doc, list);
         return Py::None();
+    }
+    /// D15 Review-Datei zurück: was die Tinte sagt und jede Notiz als Karte. Eine Notiz, die keine Korrektur ist
+    /// („Wand zu dünn“), bleibt eine Karte mit ihrem Text an der Fläche unter ihr (Überfahren hebt sie hervor)
+    Py::Object readReview(const Py::Tuple& args)
+    {
+        if (!PyObject_TypeCheck(args[0].ptr(), &App::DocumentPy::Type)) {
+            throw Py::TypeError("expected a document");
+        }
+        App::Document* doc = static_cast<App::DocumentPy*>(args[0].ptr())->getDocumentPtr();
+        const auto vec = [](const Py::Object& o) { return *static_cast<Base::VectorPy*>(o.ptr())->getVectorPtr(); };
+        std::vector<Design::Correction> list;
+        for (const auto& item : Py::List(args[1])) {
+            if (!PyObject_TypeCheck(item.ptr(), &App::DocumentObjectPy::Type)) {
+                continue;
+            }
+            if (auto scribble = dynamic_cast<Design::Scribble*>(
+                    static_cast<App::DocumentObjectPy*>(item.ptr())->getDocumentObjectPtr())) {
+                const auto found = DesignGui::correctionsOf(scribble);
+                list.insert(list.end(), found.begin(), found.end());
+            }
+        }
+        for (const auto& item : Py::List(args[2])) {
+            const Py::Tuple t(item);
+            const std::string text = Py::String(t[0]).as_std_string();
+            Design::Correction c = Design::readCorrection(doc, text, vec(t[1]), vec(t[2]));
+            if (c.command.kind == RedPen::Kind::None) {
+                // ponytail: die Fläche wie für „+1“ suchen (zielt auf Flächen), dann nur Text; eigene Suche wäre dasselbe
+                const Design::Correction face = Design::readCorrection(doc, "+1", vec(t[1]), vec(t[2]));
+                c.body = face.body;
+                c.element = face.element;
+                c.error = "Note from the review";
+            }
+            list.push_back(c);
+        }
+        if (!list.empty()) {
+            DesignGui::showCorrections(doc, list);
+        }
+        return Py::Long(long(list.size()));
     }
 };
 
