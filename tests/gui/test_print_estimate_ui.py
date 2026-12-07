@@ -56,9 +56,17 @@ def match():
         d[0].findChild(QtWidgets.QLineEdit, "SlicerTime").setText("%d:%02d" % divmod(int(round(2 * t / 60)), 60))
         d[0].findChild(QtWidgets.QLineEdit, "SlicerGrams").setText("%.1f g" % (1.5 * g))
         L("  answer %s / %s" % (d[0].findChild(QtWidgets.QLineEdit, "SlicerTime").text(), d[0].findChild(QtWidgets.QLineEdit, "SlicerGrams").text()))
-        d[0].accept()
-        QtCore.QTimer.singleShot(300, lambda: [w.reject() for w in visible(QtWidgets.QDialog)
-                                               if w.findChild(QtWidgets.QPushButton, "MatchSlicer")])
+        confirm(10)
+
+    def confirm(tries):
+        # unter Last kam OK, bevor exec() seine Schleife lief, und verpuffte: der Dialog blieb offen (CI, halbe Läufe).
+        # Jedes Mal neu suchen: der Dialog lebt nur, solange exec() läuft, eine alte Python-Hülle zeigt danach ins Leere
+        d = [w for w in visible(QtWidgets.QDialog) if w.findChild(QtWidgets.QLineEdit, "SlicerTime")]
+        if d and tries:
+            d[0].findChild(QtWidgets.QDialogButtonBox).button(QtWidgets.QDialogButtonBox.Ok).click()
+            QtCore.QTimer.singleShot(300, lambda: confirm(tries - 1))
+            return
+        [w.reject() for w in visible(QtWidgets.QDialog) if w.findChild(QtWidgets.QPushButton, "MatchSlicer")]
 
     def press():
         settings = [w for w in visible(QtWidgets.QDialog) if w.findChild(QtWidgets.QPushButton, "MatchSlicer")]

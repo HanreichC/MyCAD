@@ -46,16 +46,18 @@ def grid(direction):
     v = Gui.ActiveDocument.ActiveView
     a, b = v.getPointOnViewport(V(7.3, 4.8, 20)), v.getPointOnViewport(V(7.3, 4.8, 20) + direction * 10)
     px = ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 / 10
-    return next((g for g in (0.1, 0.2, 0.5, 1.0, 2.0, 5.0) if g * px >= 6), 10.0)
+    return next((g for g in (0.1, 0.2, 0.5, 1.0, 2.0, 5.0) if g * px >= 6), 10.0), px
 
 
 def rounded():
     """geklickt bei (7,3 | 4,8): auf das Raster des Zooms nahe daran, je Richtung eigenes Raster (schräg gesehen)"""
     pt, dims, types, solved = placed()
-    gx, gy = grid(V(1, 0, 0)), grid(V(0, 1, 0))
+    (gx, px), (gy, py) = grid(V(1, 0, 0)), grid(V(0, 1, 0))
     on = lambda d, g: abs(d / g - round(d / g)) < 1e-6
     on_grid = on(dims[1], gx) and on(dims[0], gy) and abs(pt.x - dims[1]) < 1e-9 and abs(pt.y - dims[0]) < 1e-9
-    near = abs(pt.x - 7.3) <= gx / 2 + 1e-6 and abs(pt.y - 4.8) <= gy / 2 + 1e-6
+    # der Klick landet auf ganzen Pixeln (und y gespiegelt): bis 2 px neben (7,3 | 4,8). In CI lag er bei x ≥ 7,5
+    # und rundete richtig auf 8; der Test verlangte 7
+    near = abs(pt.x - 7.3) <= gx / 2 + 2 / px and abs(pt.y - 4.8) <= gy / 2 + 2 / py
     check("elsewhere it rounds to a grid that fits the zoom, dimensioned to the two nearest edges",
           types == ["Distance", "Distance"] and on_grid and near and solved == 0,
           "point=%s dims=%s grid=%s/%s types=%s solve=%s" % (pt, dims, gx, gy, types, solved))
