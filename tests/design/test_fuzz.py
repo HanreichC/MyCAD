@@ -692,6 +692,28 @@ def output_problems(doc):
                 for k in text0 if text1.get(k) != text0[k]]))
     except Exception as e:
         problems.append("publish failed: %s: %s" % (type(e).__name__, e))
+    try:  # C13 Handy: das Modell fürs Handy ist das sichtbare Design 1:1 in Metern, y oben, auf dem Tisch (y = 0)
+        import DesignPhone
+        import DesignPublish
+        import DesignSheet
+        ms = DesignPhone.meshes(doc)
+        if ms:
+            bb = App.BoundBox()
+            for b in [b for bs in DesignPublish.groups(doc).values() for b in bs]:
+                bb.add(DesignSheet.world_shape(b).optimalBoundingBox(False, False))  # BoundBox umfasst Pole
+            pts = [p for _, ps, _, _ in ms for p in ps]
+            size = [1000 * (max(p[k] for p in pts) - min(p[k] for p in pts)) for k in range(3)]
+            want = (bb.XLength, bb.ZLength, bb.YLength)
+            # Tessellierung liegt auf den Flächen: höchstens die Toleranz kleiner als der Hüllquader
+            if any(abs(s - w) > max(0.05, bb.DiagonalLength / 500) for s, w in zip(size, want)) \
+                    or abs(min(p[1] for p in pts)) > 1e-6:
+                problems.append("phone model %s mm, design %s mm" % ([round(s, 3) for s in size],
+                                                                     [round(w, 3) for w in want]))
+            folder = tempfile.mkdtemp()
+            DesignPhone.write_glb(ms, os.path.join(folder, "m.glb"))
+            DesignPhone.write_usdz(ms, os.path.join(folder, "m.usdz"))
+    except Exception as e:
+        problems.append("phone model failed: %s: %s" % (type(e).__name__, e))
     try:  # F1 Zahnräder: Räder im Eingriff mit Zahn in Lücke überlappen nie (solange niemand ihren Körper änderte)
         import json
         import DesignGears as G

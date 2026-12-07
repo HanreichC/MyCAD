@@ -258,7 +258,8 @@ def main():
             'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
             + body + "</svg>\n"
         )
-    files = "\n".join(f"        <file>{n}.svg</file>" for n in ICONS)
+    # alle SVGs im Ordner, auch die von Hand gezeichneten (sonst fallen sie beim nächsten Lauf aus dem qrc)
+    files = "\n".join(f"        <file>{p.name}</file>" for p in sorted(OUT.glob("*.svg")))
     (OUT / "icons.qrc").write_text(newline="\n", data=f'<RCC>\n    <qresource prefix="/mycad/icons">\n{files}\n    </qresource>\n</RCC>\n')
     print(f"{len(ICONS)} icons -> {OUT}")
 

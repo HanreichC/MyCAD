@@ -722,6 +722,26 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
         {"Packing the design for publishing …", "Das Design wird zum Veröffentlichen gepackt …"},
         {"%1 parts and %2 pictures for publishing saved to %3 (and as ZIP next to it)",
          "%1 Teile und %2 Bilder zum Veröffentlichen gespeichert in %3 (und als ZIP daneben)"},
+        {"Connect Phone", "Handy verbinden"},
+        {"Connect Phone: scan a QR code to send photos from the phone into Photo to Sketch and to place the design on "
+         "the table at 1:1 in AR",
+         "Handy verbinden: QR-Code scannen, um Fotos vom Handy direkt in Foto zu Skizze zu schicken und das Design 1:1 "
+         "in AR auf den Tisch zu stellen"},
+        {"Scan the code with the phone's camera. Phone and computer need to be in the same Wi-Fi.",
+         "Den Code mit der Kamera des Handys scannen. Handy und Computer müssen im selben WLAN sein."},
+        {"QR code for the phone", "QR-Code fürs Handy"},
+        {"Waiting for the phone …", "Warte auf das Handy …"},
+        {"On the phone, Take Photo sends a photo straight into Photo to Sketch, Place on the Table shows the design at "
+         "1:1 in AR. The connection ends when you close this window.",
+         "Auf dem Handy schickt „Foto aufnehmen“ ein Foto direkt in Foto zu Skizze, „Auf den Tisch stellen“ zeigt das "
+         "Design 1:1 in AR. Die Verbindung endet, wenn du dieses Fenster schließt."},
+        {"Disconnect", "Trennen"},
+        {"Phone connected. Take a photo or place the design on the table.",
+         "Handy verbunden. Mach ein Foto oder stell das Design auf den Tisch."},
+        {"Photo received and traced into a sketch.", "Foto empfangen und als Skizze nachgezeichnet."},
+        {"Photo received, not traced.", "Foto empfangen, nicht nachgezeichnet."},
+        {"The computer is in no network. Connect it to the Wi-Fi the phone uses",
+         "Der Computer ist in keinem Netz. Verbinde ihn mit dem WLAN, in dem auch das Handy ist"},
         {"None yet: a plate is a flat part with straight edges, like an extrusion.",
          "Noch keine: eine Platte ist ein flaches Teil mit geraden Kanten, wie ein Extrudieren."},
         {"%1 bodies are not flat and are left out", "%1 Körper sind nicht flach und bleiben weg"},

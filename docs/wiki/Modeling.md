@@ -143,6 +143,10 @@ all four corners in the photo, angle doesn't matter: MyCAD straightens the persp
 finds the squares and only asks their size (usually 5 mm); on plain paper type how wide the part really is: MyCAD traces the outline and every hole
 as a sketch to scale, ready to extrude. Round holes become real circles, everything else straight lines.
 
+No cable for the photo: FILE → **Connect Phone** shows a QR code. Scan it with the phone (same Wi-Fi), tap **Take
+Photo**, and the photo lands right here in Photo to Sketch. **Place on the Table** on the same page shows the design at
+1:1 on your real table through the phone's camera. If the phone can't open the page, a firewall may block port 48080.
+
 ### Extrude
 
 Direction **One Side**, **Symmetric**, **Two Sides**, **To Object** (up to a face or plane) or **All** (through

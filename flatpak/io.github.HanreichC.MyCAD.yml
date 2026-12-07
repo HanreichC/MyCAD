@@ -10,6 +10,7 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --share=ipc
+  - --share=network                         # Handy verbinden (C13): kleine Seite im eigenen WLAN für Fotos und AR
   - --device=dri
   - --device=input                          # Tasten von Grafiktablett und Touchpad selbst lesen (libinput)
   - --require-version=1.16.0                # --device=input: der Flathub-Linter verlangt dafür mindestens 1.16.0

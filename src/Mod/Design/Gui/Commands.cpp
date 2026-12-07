@@ -4443,6 +4443,96 @@ void startPhotoToSketch(App::Document*)
     askAndTrace(file);
 }
 
+/// C13 Handy als Kamera und AR-Fenster: QR-Code zur kleinen Seite im eigenen Netz (DesignPhone). Fotos vom Handy gehen
+/// direkt in Foto zu Skizze, „Auf den Tisch stellen“ holt das Design, wie es gerade ist. Der Server läuft, solange das
+/// Fenster offen ist
+void connectPhone(App::Document* doc)
+{
+    static QPointer<QDialog> open;
+    if (open) {
+        open->raise();
+        open->activateWindow();
+        return;
+    }
+    const QString url = versionsCall("__import__('DesignPhone').start(App.getDocument('" + std::string(doc->getName())
+                                         + "'), __import__('DesignSheet').german())", T("Connect Phone")).toString();
+    if (url.isEmpty()) {
+        return;
+    }
+    const QJsonArray rows = versionsCall("__import__('DesignPhone').qr_rows('" + url.toStdString() + "')",
+                                         T("Connect Phone")).toArray();
+    const int n = int(rows.size()), scale = 7, quiet = 4;  // Ruhezone 4 Module, dunkel auf hell wie verlangt
+    QImage code((n + 2 * quiet) * scale, (n + 2 * quiet) * scale, QImage::Format_RGB32);
+    code.fill(Qt::white);
+    {
+        QPainter p(&code);
+        for (int y = 0; y < n; ++y) {
+            const QString row = rows[y].toString();
+            for (int x = 0; x < row.size(); ++x) {
+                if (row[x] == QLatin1Char('1')) {
+                    p.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale, Qt::black);
+                }
+            }
+        }
+    }
+    auto dlg = new QDialog(Gui::getMainWindow());
+    open = dlg;
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setObjectName(QStringLiteral("ConnectPhone"));
+    dlg->setWindowTitle(T("Connect Phone"));
+    auto lay = new QVBoxLayout(dlg);
+    lay->setContentsMargins(24, 20, 24, 20);
+    lay->setSpacing(12);
+    auto intro = new QLabel(T("Scan the code with the phone's camera. Phone and computer need to be in the same Wi-Fi."));
+    intro->setWordWrap(true);
+    lay->addWidget(intro);
+    auto picture = new QLabel;
+    picture->setPixmap(QPixmap::fromImage(code));
+    picture->setAlignment(Qt::AlignCenter);
+    picture->setAccessibleName(T("QR code for the phone"));
+    lay->addWidget(picture);
+    auto link = new QLabel(url);  // zum Abtippen, falls die Kamera den Code nicht liest
+    link->setObjectName(QStringLiteral("phoneUrl"));
+    link->setAlignment(Qt::AlignCenter);
+    link->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    lay->addWidget(link);
+    auto status = new QLabel(T("Waiting for the phone …"));
+    status->setObjectName(QStringLiteral("phoneStatus"));
+    status->setWordWrap(true);
+    lay->addWidget(status);
+    auto help = new QLabel(T("On the phone, Take Photo sends a photo straight into Photo to Sketch, Place on the Table "
+                             "shows the design at 1:1 in AR. The connection ends when you close this window."));
+    help->setWordWrap(true);
+    lay->addWidget(help);
+    auto buttons = new QDialogButtonBox;
+    buttons->addButton(T("Disconnect"), QDialogButtonBox::RejectRole);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dlg, &QDialog::reject);
+    lay->addWidget(buttons);
+    QObject::connect(dlg, &QDialog::finished, [] { versionsCall("__import__('DesignPhone').stop()", T("Connect Phone")); });
+    auto timer = new QTimer(dlg);
+    auto visits = std::make_shared<int>(0);
+    auto busy = std::make_shared<bool>(false);
+    QObject::connect(timer, &QTimer::timeout, dlg, [status, visits, busy] {
+        if (*busy) {  // Foto zu Skizze fragt gerade nach dem Maßstab
+            return;
+        }
+        const QJsonObject r = versionsCall("__import__('DesignPhone').poll()", T("Connect Phone")).toObject();
+        if (r[QStringLiteral("visits")].toInt() > *visits) {
+            *visits = r[QStringLiteral("visits")].toInt();
+            status->setText(T("Phone connected. Take a photo or place the design on the table."));
+        }
+        for (const QJsonValue& photo : r[QStringLiteral("photos")].toArray()) {
+            *busy = true;
+            Gui::getMainWindow()->activateWindow();
+            const bool traced = askAndTrace(photo.toString()) != nullptr;
+            status->setText(traced ? T("Photo received and traced into a sketch.") : T("Photo received, not traced."));
+            *busy = false;
+        }
+    });
+    timer->start(300);
+    dlg->show();
+}
+
 /// Material per Ziehen: Kugel oder Chip ziehen, auf einem Körper in der Ansicht loslassen
 constexpr const char* MaterialMime = "application/x-mycad-material";
 
@@ -8317,6 +8407,10 @@ void CreateDesignCommands()
     mgr.addCommand(new DesignCommand("Design_PhotoToSketch", "Photo to Sketch",
                                      "Photo to Sketch: trace a part photographed on plain paper into a sketch to scale",
                                      "Design_PhotoToSketch", "", startPhotoToSketch));
+    mgr.addCommand(new DesignCommand("Design_ConnectPhone", "Connect Phone",
+                                     "Connect Phone: scan a QR code to send photos from the phone into Photo to Sketch "
+                                     "and to place the design on the table at 1:1 in AR",
+                                     "Design_ConnectPhone", "", connectPhone));
     mgr.addCommand(new DesignCommand("Design_CheckReferences", "Check References",
                                      "Check References: list every step that no longer finds its edges or faces for certain",
                                      "Design_CheckReferences", "", startCheckReferences));

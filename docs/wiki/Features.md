@@ -109,6 +109,10 @@ Worth knowing:
 - **Photo to Sketch** (Import a PNG or JPG, or Ctrl+K): a flat part photographed on plain paper becomes a sketch to
   scale, outline and holes (round ones as circles). On a whole A4 sheet the photo may be taken at an angle: it is
   straightened and needs no input; on grid paper the squares set the scale, otherwise you type its real width.
+- **Connect Phone** (FILE): a QR code opens a small page on the phone, only in your own Wi-Fi and only with the
+  one-time key in the code. **Take Photo** sends the photo straight into Photo to Sketch; **Place on the Table** stands
+  the design at 1:1 in AR (iPhone: AR Quick Look, Android: Scene Viewer), always as it is right now. Closing the
+  window ends the connection and deletes the photos.
 - **Check References** (Ctrl+K, or the menu of a step with a warning): every uncertain reference in one list.
 - **Web** from lines, arcs and splines from wall to wall; a circle becomes a ring wall on the floor (e.g. around a
   screw post).

@@ -734,6 +734,30 @@ A("Design_Publish", "file", "Design_Publish", ("Publish Package", "Zum Veröffen
          "Druckzeit und Filament sind die Schätzung der Druckansicht, mit deinem Abgleich.")],
   see=["Design_Print", "Design_Export", "Design_PrintView", "Design_PartsList", "Design_Variants"])
 
+A("Design_ConnectPhone", "file", "Design_ConnectPhone", ("Connect Phone", "Handy verbinden"),
+  (["phone", "smartphone", "iPhone", "Android", "QR code", "camera", "photo", "AR", "augmented reality", "table", "1:1"],
+   ["Handy", "Smartphone", "iPhone", "Android", "QR-Code", "Kamera", "Foto", "AR", "erweiterte Realität", "Tisch", "1:1"]),
+  ("Your phone becomes the camera and the window into the room: scan a QR code, and the phone sends photos straight into Photo to Sketch, or stands the design on your real table at 1:1, so you see before printing whether it fits. No app, no account, no cloud: the phone talks only to your computer, in your own Wi-Fi.",
+   "Dein Handy wird zur Kamera und zum Fenster in den Raum: QR-Code scannen, und das Handy schickt Fotos direkt in Foto zu Skizze oder stellt das Design 1:1 auf deinen echten Tisch, damit du vor dem Drucken siehst, ob es passt. Keine App, kein Konto, keine Cloud: Das Handy spricht nur mit deinem Computer, in deinem eigenen WLAN."),
+  [tool("FILE", ("Connect Phone", "Handy verbinden")),
+   ("Scan the QR code with the camera of the phone and open the page. Phone and computer need to be in the same Wi-Fi.",
+    "Scanne den QR-Code mit der Kamera des Handys und öffne die Seite. Handy und Computer müssen im selben WLAN sein."),
+   ("Take Photo: photograph the part on plain white paper (or on an A4 sheet, or on grid paper). The photo arrives on the computer and Photo to Sketch asks for the size as usual.",
+    "Foto aufnehmen: Fotografiere das Teil auf weißem Papier (oder auf einem A4-Blatt oder auf Rechenpapier). Das Foto kommt am Computer an, und Foto zu Skizze fragt wie gewohnt nach der Größe."),
+   ("Place on the Table: the phone shows the design at 1:1 through its camera. Walk around it, hold your hand next to it. The phone fetches the design as it is now, so change it on the computer and tap again.",
+    "Auf den Tisch stellen: Das Handy zeigt das Design 1:1 durch seine Kamera. Geh drumherum, halt die Hand daneben. Das Handy holt das Design, wie es gerade ist; ändere es am Computer und tippe noch einmal."),
+   ("Close the window or click Disconnect when you are done. The page on the phone stops working, and the photos on the computer are deleted.",
+    "Schließ das Fenster oder klicke Trennen, wenn du fertig bist. Die Seite auf dem Handy geht dann nicht mehr, und die Fotos auf dem Computer werden gelöscht.")],
+  tips=[("AR on the table needs an iPhone (AR Quick Look) or an Android phone with Google Play Services for AR (Scene Viewer). Both come with the phone; nothing to install.",
+         "AR auf dem Tisch braucht ein iPhone (AR Quick Look) oder ein Android-Handy mit Google Play-Dienste für AR (Scene Viewer). Beides ist auf dem Handy schon da, nichts zu installieren."),
+        ("The page lives only as long as the window is open, and only with the key in the QR code; a new window makes a new key. It is plain HTTP in your own network: fine at home, but not in a public Wi-Fi.",
+         "Die Seite lebt nur, solange das Fenster offen ist, und nur mit dem Schlüssel im QR-Code; ein neues Fenster macht einen neuen Schlüssel. Es ist einfaches HTTP im eigenen Netz: gut zu Hause, aber nicht im öffentlichen WLAN."),
+        ("The phone does not open the page? A firewall on the computer may block it. Allow port 48080 (TCP), for example with sudo ufw allow 48080/tcp. If that port is busy, MyCAD takes another one; the address under the code shows it.",
+         "Das Handy öffnet die Seite nicht? Vielleicht sperrt eine Firewall am Computer. Gib Port 48080 (TCP) frei, zum Beispiel mit sudo ufw allow 48080/tcp. Ist der Port belegt, nimmt MyCAD einen anderen; die Adresse unter dem Code zeigt ihn."),
+        ("The design on the table has the colors of the bodies and stands with its underside on the table. Hidden bodies stay away.",
+         "Das Design auf dem Tisch hat die Farben der Körper und steht mit seiner Unterseite auf dem Tisch. Ausgeblendete Körper bleiben weg.")],
+  see=["Design_PhotoToSketch", "Design_GridfinityPhoto", "Design_Publish"])
+
 A("Design_WorkshopSheet", "file", "Design_WorkshopSheet", ("Workshop Sheet", "Werkstattblatt"),
   (["workshop sheet", "drawing", "technical drawing", "pdf", "blueprint", "hole table", "dimensions", "machining", "title block"],
    ["Werkstattblatt", "Zeichnung", "technische Zeichnung", "PDF", "Bohrungstabelle", "Maße", "Fertigung", "Schriftfeld"]),
@@ -815,7 +839,7 @@ A("Design_PhotoToSketch", "create", "Design_PhotoToSketch", ("Photo to Sketch", 
          "Je schärfer und gerader das Foto, desto genauer die Skizze: ein paar Zehntel Millimeter bei einem Teil von Handgröße."),
         ("Round holes and round parts become real circles; everything else becomes straight lines. Round a measured diameter off in the sketch if you like (e.g. 7.96 to 8 mm).",
          "Runde Löcher und runde Teile werden echte Kreise, alles andere gerade Linien. Runde einen gemessenen Durchmesser in der Skizze ab, wenn du magst (z. B. 7,96 auf 8 mm).")],
-  see=["Design_CreateSketch", "Design_Extrude", "Design_Measure"])
+  see=["Design_ConnectPhone", "Design_CreateSketch", "Design_Extrude", "Design_Measure"])
 
 A("Design_Extrude", "create", "Design_Extrude", ("Extrude", "Extrudieren"),
   (["extrude", "pull", "solid", "thickness", "block", "plate", "tube", "cut hole", "pocket"],
