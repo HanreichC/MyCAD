@@ -1299,7 +1299,7 @@
    "steps": {
     "en": [
      "Start a sketch: toolbar at the top → CREATE → Sketch, then click a plane or a flat face of a body.",
-     "While sketching, the toolbar shows the sketch tools in four sections: CREATE (shapes), MODIFY (change shapes), CONSTRAINTS (dimensions and rules) and UTILITIES (Note). The Sketch Palette on the right holds Look At, Slice, Grid, Snap and Construction.",
+     "While sketching, the toolbar shows the sketch tools in four sections: CREATE (shapes), MODIFY (change shapes), CONSTRAINTS (dimensions and rules) and UTILITIES (Trace Path, Note). The Sketch Palette on the right holds Look At, Slice, Grid, Snap and Construction.",
      "Draw shapes; ends and corners snap onto existing points and lines, and lines snap to whole degrees and common angles. Hold Shift to draw completely freely. Many tools show small input fields next to the cursor – type a value and press Tab to go to the next field, Enter to confirm.",
      "With a graphics tablet, draw straight into the open sketch with the pen: hold the pen still at the end of a stroke and it becomes a line, circle or rectangle, otherwise lines and curves along your stroke. Ends near a point of the sketch snap onto it. The mouse keeps selecting as usual.",
      "Two gestures with the pen: scratch back and forth over lines to delete them, and draw a tick (short down, long up to the right) to finish the sketch. Ctrl+Z brings deleted lines back.",
@@ -1309,7 +1309,7 @@
     ],
     "de": [
      "Skizze beginnen: Werkzeugleiste oben → ERSTELLEN → Skizze, dann eine Ebene oder eine flache Körperfläche anklicken.",
-     "Beim Skizzieren zeigt die Werkzeugleiste die Skizzenwerkzeuge in vier Bereichen: ERSTELLEN (Formen), ÄNDERN (Formen bearbeiten), ABHÄNGIGKEITEN (Maße und Regeln) und WERKZEUGE (Notiz). Die Skizzenpalette rechts enthält Senkrecht ansehen, Schnittansicht, Raster, Fangen und Konstruktion.",
+     "Beim Skizzieren zeigt die Werkzeugleiste die Skizzenwerkzeuge in vier Bereichen: ERSTELLEN (Formen), ÄNDERN (Formen bearbeiten), ABHÄNGIGKEITEN (Maße und Regeln) und WERKZEUGE (Bahnkurve, Notiz). Die Skizzenpalette rechts enthält Senkrecht ansehen, Schnittansicht, Raster, Fangen und Konstruktion.",
      "Zeichne Formen; Enden und Ecken rasten an vorhandenen Punkten und Linien ein, Linien außerdem an vollen Grad und gängigen Winkeln. Halte Umschalt, um ganz frei zu zeichnen. Viele Werkzeuge zeigen kleine Eingabefelder neben dem Cursor – Wert eintippen, mit Tab zum nächsten Feld, Enter bestätigt.",
      "Mit einem Grafiktablett zeichnest du mit dem Stift direkt in die offene Skizze: Hältst du den Stift am Ende eines Strichs still, wird er zur Linie, zum Kreis oder Rechteck, sonst zu Linien und Kurven entlang deines Strichs. Enden nahe an einem Skizzenpunkt rasten dort ein. Die Maus wählt wie gewohnt aus.",
      "Zwei Gesten mit dem Stift: Kritzle über Linien hin und her, um sie zu löschen, und zeichne ein Häkchen (kurz nach unten, lang nach rechts oben), um die Skizze fertig zu stellen. Strg+Z holt gelöschte Linien zurück.",
@@ -7364,6 +7364,126 @@
    ]
   },
   {
+   "id": "Design_BuildLinkage",
+   "group": "assemble",
+   "icon": "Design_BuildLinkage",
+   "commands": [],
+   "title": {
+    "en": "Build Linkage",
+    "de": "Gestänge bauen"
+   },
+   "keywords": {
+    "en": [
+     "linkage",
+     "four-bar",
+     "four bar",
+     "mechanism",
+     "crank",
+     "rocker",
+     "coupler",
+     "stick figure",
+     "kinematics",
+     "pin",
+     "lever"
+    ],
+    "de": [
+     "Gestänge",
+     "Viergelenk",
+     "Mechanismus",
+     "Kurbel",
+     "Schwinge",
+     "Koppel",
+     "Strichmännchen",
+     "Kinematik",
+     "Zapfen",
+     "Hebel"
+    ]
+   },
+   "summary": {
+    "en": "Turns a stick-figure sketch into a working linkage: every line becomes a printable link with pins and holes, every meeting point a joint.",
+    "de": "Macht aus einer Strichmännchen-Skizze ein Gestänge, das sich bewegt: jede Linie wird ein druckbares Glied mit Zapfen und Löchern, jeder Treffpunkt ein Gelenk."
+   },
+   "steps": {
+    "en": [
+     "Sketch the mechanism with lines that meet at their ends: each line is a link, each meeting point a pivot.",
+     "Draw the frame as one line between the two fixed pivots and fix it with Block. Dimension the other lines if you like.",
+     "Leave the sketch and click it in the browser or the timeline.",
+     "In the toolbar at the top, click ASSEMBLE ▾ and choose Build Linkage.",
+     "A panel opens on the right; the model shows a live preview of the result.",
+     "The linkage is there right away. Change the sizes and it is built again.",
+     "Click OK at the top of the panel. Cancel (next to it) or Esc discards the tool without changing anything."
+    ],
+    "de": [
+     "Skizziere den Mechanismus mit Linien, die sich an ihren Enden treffen: jede Linie ist ein Glied, jeder Treffpunkt ein Drehpunkt.",
+     "Zeichne den Steg als eine Linie zwischen den beiden festen Drehpunkten und halte sie mit Fixieren fest. Die anderen Linien kannst du bemaßen.",
+     "Verlasse die Skizze und klicke sie im Browser oder in der Timeline an.",
+     "Klicke in der Werkzeugleiste oben auf ZUSAMMENFÜGEN ▾ und wähle Gestänge bauen.",
+     "Rechts öffnet sich ein Panel; das Modell zeigt das Ergebnis gleich als Vorschau.",
+     "Das Gestänge steht sofort da. Änderst du die Maße, wird es neu gebaut.",
+     "Klicke oben im Panel auf OK. Abbrechen (daneben) oder Esc verwirft das Werkzeug, ohne etwas zu ändern."
+    ]
+   },
+   "see": [
+    "Design_TracePath",
+    "Design_Joint",
+    "Design_NewComponent"
+   ],
+   "options": {
+    "en": [
+     [
+      "Width",
+      "How wide each link is. It must be at least 2 mm wider than the pin holes."
+     ],
+     [
+      "Thickness",
+      "How thick each link is."
+     ],
+     [
+      "Pin diameter",
+      "Diameter of the pins that hold the links together."
+     ],
+     [
+      "Clearance",
+      "Gap between pin and hole so the links turn freely after printing."
+     ]
+    ],
+    "de": [
+     [
+      "Breite",
+      "Wie breit jedes Glied ist. Mindestens 2 mm breiter als die Löcher für die Zapfen."
+     ],
+     [
+      "Dicke",
+      "Wie dick jedes Glied ist."
+     ],
+     [
+      "Zapfendurchmesser",
+      "Durchmesser der Zapfen, die die Glieder zusammenhalten."
+     ],
+     [
+      "Spiel",
+      "Luft zwischen Zapfen und Loch, damit sich die Glieder nach dem Druck frei drehen."
+     ]
+    ]
+   },
+   "tips": {
+    "en": [
+     "The shortest link at the frame is the crank: its joint drives the linkage. Change the joint's Angle and the rest follows.",
+     "Each link gets its own layer; at each pivot a pin with a cap holds the other link. MyCAD turns the crank once and stacks the links so that none sweeps over a pin. All parts lie apart, so the whole linkage prints in one go; upper links need supports where nothing lies below them.",
+     "Each link is a component, the joints are in the Joints folder; Ctrl+Z takes it all back in one step. Changes to the sketch later do not change the linkage: build it again.",
+     "For now at most two links may meet at a pivot. Construction lines are ignored, so use them as helpers.",
+     "Want to see the path first? In the sketch, Trace Path draws where the pivots go."
+    ],
+    "de": [
+     "Das kürzeste Glied am Steg ist die Kurbel: ihr Gelenk treibt das Gestänge. Ändere den Winkel des Gelenks, der Rest folgt.",
+     "Jedes Glied bekommt eine eigene Lage; an jedem Drehpunkt hält ein Zapfen mit Kappe das andere Glied. MyCAD dreht die Kurbel einmal herum und stapelt die Glieder so, dass keins über einen Zapfen streicht. Alle Teile liegen getrennt, so druckt das ganze Gestänge in einem Stück; obere Glieder brauchen Stützen, wo nichts unter ihnen liegt.",
+     "Jedes Glied ist eine Komponente, die Gelenke stehen im Ordner Gelenke; Strg+Z nimmt alles in einem Schritt zurück. Spätere Änderungen an der Skizze ändern das Gestänge nicht: baue es neu.",
+     "Vorerst dürfen sich an einem Drehpunkt höchstens zwei Glieder treffen. Konstruktionslinien zählen nicht mit, nutze sie als Hilfslinien.",
+     "Erst den Weg sehen? In der Skizze zeichnet Bahnkurve, wohin die Drehpunkte laufen."
+    ]
+   }
+  },
+  {
    "id": "Design_PrintView",
    "group": "inspect",
    "icon": "Design_PrintView",
@@ -11087,6 +11207,71 @@
      }
     }
    ]
+  },
+  {
+   "id": "Design_TracePath",
+   "group": "sketch_modify",
+   "icon": "Design_TracePath",
+   "commands": [],
+   "title": {
+    "en": "Trace Path",
+    "de": "Bahnkurve"
+   },
+   "keywords": {
+    "en": [
+     "trace path",
+     "path",
+     "coupler curve",
+     "locus",
+     "linkage",
+     "mechanism",
+     "crank",
+     "motion"
+    ],
+    "de": [
+     "Bahnkurve",
+     "Bahn",
+     "Koppelkurve",
+     "Ortskurve",
+     "Gestänge",
+     "Mechanismus",
+     "Kurbel",
+     "Bewegung"
+    ]
+   },
+   "summary": {
+    "en": "Turns the crank of a stick-figure linkage once round and draws the path of its pivots as construction curves.",
+    "de": "Dreht die Kurbel eines Strichmännchen-Gestänges einmal herum und zeichnet die Wege seiner Drehpunkte als Hilfskurven."
+   },
+   "steps": {
+    "en": [
+     "These tools are in the sketch toolbar, which appears while you edit a sketch (CREATE → Sketch, or double-click a sketch).",
+     "Draw the linkage as for Build Linkage: lines that meet at their ends, the frame fixed with Block.",
+     "Click the points whose path you want to see, or nothing for all moving pivots.",
+     "In the sketch toolbar at the top, in the UTILITIES section, click Trace Path.",
+     "A message says whether the crank turns all the way round or only part of the way."
+    ],
+    "de": [
+     "Diese Werkzeuge liegen in der Skizzen-Werkzeugleiste, die erscheint, während du eine Skizze bearbeitest (ERSTELLEN → Skizze oder Doppelklick auf eine Skizze).",
+     "Zeichne das Gestänge wie für Gestänge bauen: Linien, die sich an ihren Enden treffen, den Steg mit Fixieren festgehalten.",
+     "Klicke die Punkte an, deren Weg du sehen willst, oder nichts für alle beweglichen Drehpunkte.",
+     "Klicke in der Skizzen-Werkzeugleiste oben im Bereich WERKZEUGE auf Bahnkurve.",
+     "Eine Meldung sagt, ob sich die Kurbel ganz herum dreht oder nur ein Stück weit."
+    ]
+   },
+   "see": [
+    "Design_BuildLinkage"
+   ],
+   "tips": {
+    "en": [
+     "Running it again replaces the old curves. The curves are fixed, so they add no missing dimensions.",
+     "Change a length and trace again to compare: a crank turns all the way round when shortest + longest link ≤ the other two together."
+    ],
+    "de": [
+     "Ein zweiter Lauf ersetzt die alten Kurven. Die Kurven sind fixiert und bringen keine fehlenden Maße dazu.",
+     "Ändere eine Länge und zeichne neu, um zu vergleichen: eine Kurbel dreht ganz herum, wenn kürzestes + längstes Glied ≤ die anderen beiden zusammen."
+    ]
+   }
   },
   {
    "id": "sketch_finish",

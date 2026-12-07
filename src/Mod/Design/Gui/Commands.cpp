@@ -368,6 +368,14 @@ private:
 
 void toolHint(const QString& tool, const QString& text);
 
+/// Skizze, die gerade bearbeitet wird (oder keine)
+Sketcher::SketchObject* editedSketch()
+{
+    Gui::Document* gdoc = Gui::Application::Instance->activeDocument();
+    auto vp = gdoc ? dynamic_cast<Gui::ViewProviderDocumentObject*>(gdoc->getInEdit()) : nullptr;
+    return vp ? freecad_cast<Sketcher::SketchObject*>(vp->getObject()) : nullptr;
+}
+
 /// Phase 11.6 "Was fehlt noch?" in der Sketch Palette: die Zeile sagt, wie viele Maße fehlen ("Fully defined", wenn
 /// nichts), ein Klick ergänzt sie nach Absicht (Design::completeDimensions), in einer Transaktion.
 class SketchCompleteCommand: public DesignCommand
@@ -380,16 +388,9 @@ public:
     {}
 
 private:
-    static Sketcher::SketchObject* edited()
-    {
-        Gui::Document* gdoc = Gui::Application::Instance->activeDocument();
-        auto vp = gdoc ? dynamic_cast<Gui::ViewProviderDocumentObject*>(gdoc->getInEdit()) : nullptr;
-        return vp ? freecad_cast<Sketcher::SketchObject*>(vp->getObject()) : nullptr;
-    }
-
     static void complete()
     {
-        Sketcher::SketchObject* sketch = edited();
+        Sketcher::SketchObject* sketch = editedSketch();
         if (!sketch) {
             return;
         }
@@ -409,7 +410,7 @@ private:
 protected:
     bool isActive() override
     {
-        Sketcher::SketchObject* sketch = edited();
+        Sketcher::SketchObject* sketch = editedSketch();
         const int dof = sketch ? sketch->getLastDoF() : 0;
         if (QAction* action = getAction() ? getAction()->action() : nullptr) {
             // Text der Zeile in der Palette (Shell liest paletteText, wenn sich die Aktion ändert)
@@ -4441,6 +4442,144 @@ void startPhotoToSketch(App::Document*)
         return;
     }
     askAndTrace(file);
+}
+
+/// Skizze für Python: App.getDocument('…').getObject('…')
+std::string pySketch(const Sketcher::SketchObject* sketch)
+{
+    return "App.getDocument('" + std::string(sketch->getDocument()->getName()) + "').getObject('"
+        + sketch->getNameInDocument() + "')";
+}
+
+/// B8 Bahnkurve: in der Strichmännchen-Skizze die Kurbel einmal herumdrehen; der Weg der gewählten Punkte (sonst aller
+/// beweglichen Drehpunkte) kommt als Hilfskurve in die Skizze (DesignLinkage.trace)
+class TracePathCommand: public DesignCommand
+{
+public:
+    TracePathCommand()
+        : DesignCommand("Design_TracePath", "Trace Path",
+                        "Trace Path: turn the crank of a linkage sketch once and draw the path of the selected points",
+                        "Design_TracePath", "", [](App::Document*) { trace(); })
+    {}
+
+protected:
+    bool isActive() override
+    {
+        return editedSketch() != nullptr;
+    }
+
+private:
+    static void trace()
+    {
+        Sketcher::SketchObject* sketch = editedSketch();
+        if (!sketch) {
+            return;
+        }
+        std::string picked = "[";
+        for (const auto& sel : Gui::Selection().getSelectionEx(sketch->getDocument()->getName())) {
+            if (sel.getObject() == sketch) {
+                for (const auto& sub : sel.getSubNames()) {
+                    if (sub.rfind("Vertex", 0) == 0) {
+                        picked += "'" + sub + "',";
+                    }
+                }
+            }
+        }
+        App::Document* doc = sketch->getDocument();
+        const bool own = !doc->hasPendingTransaction();
+        if (own) {
+            doc->openTransaction("Trace Path");
+        }
+        const QJsonValue r = versionsCall("__import__('DesignLinkage').trace(" + pySketch(sketch) + ", " + picked
+                                              + "], __import__('DesignSheet').german())",
+                                          T("Trace Path"));
+        if (own) {
+            r.isObject() ? doc->commitTransaction() : doc->abortTransaction();
+        }
+        if (r.isObject()) {
+            toolHint(T("Trace Path"), r.toObject().value(QStringLiteral("full")).toBool()
+                                          ? T("The crank turns all the way round. The new construction curve shows the path.")
+                                          : T("The crank turns only part of the way, then the links pull straight. The "
+                                              "curve shows how far it gets."));
+        }
+    }
+};
+
+/// B8 Gestänge bauen: aus der Strichmännchen-Skizze Stäbe in Lagen, Bolzen mit Kappe und Joints (DesignLinkage.build).
+/// Jede Änderung im Panel baut neu (Transaktion zurück, neu bauen); OK behält das Gestänge, Abbrechen nimmt es zurück
+class TaskBuildLinkage: public Gui::TaskView::TaskDialog
+{
+public:
+    explicit TaskBuildLinkage(Sketcher::SketchObject* sketch)
+        : sketch(sketch)
+    {
+        auto w = new QWidget;
+        w->setWindowTitle(T("Build Linkage"));
+        auto form = new QFormLayout(w);
+        const auto field = [&](const QString& label, double value, double lowest) {
+            auto box = new Gui::QuantitySpinBox;
+            box->setUnit(Base::Unit::Length);
+            box->setRange(lowest, 1000);
+            box->setValue(Base::Quantity(value, Base::Unit::Length));
+            form->addRow(label, box);
+            QObject::connect(box, qOverload<double>(&Gui::QuantitySpinBox::valueChanged), [this] { build(); });
+            return box;
+        };
+        width = field(T("Width"), 8, 1);
+        thickness = field(T("Thickness"), 3, 0.2);
+        pin = field(T("Pin diameter"), 3, 0.5);
+        clearance = field(T("Clearance"),  // wie das Scharnier: Spiel „locker“ aus dem Druckertest
+                          App::GetApplication()
+                              .GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD")
+                              ->GetFloat("PrintFitLoose", 0.3),
+                          0);
+        addTaskBox(w, false);
+        build();
+    }
+    QDialogButtonBox::StandardButtons getStandardButtons() const override
+    {
+        return QDialogButtonBox::Ok | QDialogButtonBox::Cancel;
+    }
+    bool accept() override
+    {
+        sketch->getDocument()->commitTransaction();
+        return true;
+    }
+    bool reject() override
+    {
+        App::Document* doc = sketch->getDocument();
+        doc->abortTransaction();
+        doc->recompute();
+        return true;
+    }
+
+private:
+    void build()
+    {
+        App::Document* doc = sketch->getDocument();
+        if (doc->hasPendingTransaction()) {
+            doc->abortTransaction();
+        }
+        doc->openTransaction("Build Linkage");
+        const auto mm = [](const Gui::QuantitySpinBox* box) { return QString::number(box->rawValue(), 'g', 17).toStdString(); };
+        versionsCall("__import__('DesignLinkage').build(" + pySketch(sketch) + ", " + mm(width) + ", " + mm(thickness)
+                         + ", " + mm(pin) + ", " + mm(clearance) + ", __import__('DesignSheet').german())",
+                     T("Build Linkage"));
+    }
+    Sketcher::SketchObject* sketch;
+    Gui::QuantitySpinBox *width, *thickness, *pin, *clearance;
+};
+
+void startBuildLinkage(App::Document* doc)
+{
+    std::vector<App::DocumentObject*> picked = Gui::Selection().getObjectsOfType(
+        Sketcher::SketchObject::getClassTypeId(), doc->getName());
+    if (picked.empty()) {
+        toolHint(T("Build Linkage"), T("Select the sketch with the links first. Lines are links, where they meet are "
+                                       "pivots; draw the frame between two fixed points."));
+        return;
+    }
+    Gui::Control().showDialog(new TaskBuildLinkage(static_cast<Sketcher::SketchObject*>(picked.front())));
 }
 
 /// B11 Stempel: einen gespeicherten Stempel wählen, dann die ebene Fläche anklicken, auf die er kommt (DesignStamp).
@@ -8732,6 +8871,10 @@ void CreateDesignCommands()
     mgr.addCommand(new DesignCommand("Design_Joint", "Joint",
                                      "Joint: select a snap point on the component to move, then where to join it",
                                      "Assembly_CreateJointFixed", "J", startJoint));
+    mgr.addCommand(new DesignCommand("Design_BuildLinkage", "Build Linkage",
+                                     "Build Linkage: turn a stick-figure sketch into printable links with pins and joints",
+                                     "Design_BuildLinkage", "", startBuildLinkage));
+    mgr.addCommand(new TracePathCommand);
     mgr.addCommand(new DesignCommand("Design_NewComponent", "New Component",
                                      "New Component: an empty part with its own origin, active right away",
                                      "Std_Part", "", startNewComponent));

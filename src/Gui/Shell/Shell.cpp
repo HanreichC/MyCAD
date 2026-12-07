@@ -1151,7 +1151,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
           "Design_ReplaceFace", "Design_SplitFace", "Design_Combine", "Design_SplitBody", "Design_FingerJoint", "Design_LaserSlices", "Design_Move", "Design_Align", "Design_Scale"}},
         {QStringLiteral("CONSTRUCT"),
          {"Design_OffsetPlane", "Design_AnglePlane", "Design_Midplane", "Design_Plane", "Design_Axis", "Design_Point"}},
-        {QStringLiteral("ASSEMBLE"), {"Design_NewComponent", "Design_Joint"}},
+        {QStringLiteral("ASSEMBLE"), {"Design_NewComponent", "Design_Joint", "Design_BuildLinkage"}},
         {QStringLiteral("INSPECT"), {"Design_Measure", "Design_Compare", "Design_Section", "Design_CheckReferences", "Std_ViewFitAll"}},
         // alles für den Druck an einer Stelle (heute verteilt auf Prüfen, Datei und Strg+K)
         {QStringLiteral("PRINT"),
@@ -4516,6 +4516,10 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
         {"Design_Publish", {"veroeffentlichen", "publish", "printables", "makerworld", "thingiverse", "hochladen", "upload",
                             "teilen", "share", "paket", "package", "zip", "titelbild", "explosionsansicht", "exploded",
                             "montageanleitung", "assembly instructions"}},
+        {"Design_BuildLinkage", {"gestaenge", "linkage", "mechanismus", "mechanism", "viergelenk", "four bar",
+                                 "kurbel", "crank", "strichmaennchen", "stick figure", "glieder", "links", "bolzen", "pin"}},
+        {"Design_TracePath", {"bahnkurve", "trace path", "koppelkurve", "coupler curve", "bahn", "path", "kurbel drehen",
+                              "turn crank", "mechanismus", "mechanism"}},
         {"Design_Stamp", {"stempel", "stamp", "vorlage", "template", "wiederverwenden", "reuse", "schraubdom",
                           "screw boss", "lueftungsgitter", "vent", "deckelrand", "lid rim", "bibliothek", "library"}},
         {"Design_ConnectPhone", {"handy", "phone", "smartphone", "iphone", "android", "qr", "ar", "augmented reality",
@@ -6571,7 +6575,7 @@ void Gui::Shell::install()
                  "#MODIFY", "Design_PressPull|Design_Fit|Design_RemoveFace|Design_ReplaceFace|Design_SplitFace", "Design_Fillet", "Design_Chamfer",
                  "Design_Shell", "Design_Draft", "Design_Combine|Design_SplitBody|Design_FingerJoint|Design_LaserSlices", "Design_Move|Design_Align|Design_Scale",
                  "#CONSTRUCT", "Design_OffsetPlane|Design_AnglePlane|Design_Midplane|Design_Plane|Design_Axis|Design_Point",
-                 "#ASSEMBLE", "Design_NewComponent", "Design_Joint",
+                 "#ASSEMBLE", "Design_NewComponent", "Design_Joint", "Design_BuildLinkage",
                  "#INSPECT", "Design_Measure|Design_Compare", "Design_Section", "Design_PrintView", "Std_ViewFitAll",
                  "#UTILITIES", "MyCAD_Search", "Design_Parameters|Design_Variants", "Design_Appearance", "Design_Scribble|Design_RedPen", "Design_Note"});
     state.sketchBar =
@@ -6586,7 +6590,7 @@ void Gui::Shell::install()
                  "Sketcher_ConstrainHorizontal|Sketcher_ConstrainVertical",
                  "Sketcher_ConstrainParallel|Sketcher_ConstrainPerpendicular", "Sketcher_ConstrainTangent",
                  "Sketcher_ConstrainEqual", "Sketcher_ConstrainSymmetric", "Sketcher_ConstrainBlock",
-                 "#UTILITIES", "Design_Note"});
+                 "#UTILITIES", "Design_TracePath", "Design_Note"});
     state.scribbleBar =
         toolbar({"#FILE", "MyCAD_SaveVersion", "Std_Undo", "Std_Redo",
                  "#DRAW", "Design_ScribbleSelect", "Design_ScribblePencil", "Design_ScribblePen", "Design_ScribbleMarker", "Design_ScribbleText", "Design_ScribbleFill",

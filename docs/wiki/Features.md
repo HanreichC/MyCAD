@@ -346,6 +346,9 @@ Worth knowing:
 
 - **Chains:** a part joined to a moving part moves along.
 - **Closed loops** (a four-bar linkage, say) solved together; the first joint drives, the others follow.
+- **Build Linkage:** a sketch of lines (links) meeting at pivots, the frame fixed, becomes printable links with pins,
+  caps and play, one layer per link, with the joints; the shortest link at the frame is the crank. **Trace Path** (in the
+  sketch) draws the paths of the pivots as construction curves.
 - **Animate** with **collision** reporting.
 
 ## Inspect

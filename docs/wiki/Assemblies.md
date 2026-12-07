@@ -46,6 +46,24 @@ closed. Then a solver (OndselSolver, as in FreeCAD's Assembly workbench) works o
 - If joints contradict each other (two fixed positions for the same part), the joint shows an error.
 - Every joint type works in closed loops, Pin-Slot included.
 
+## Linkages from a sketch
+
+Draw the mechanism as a stick figure: lines that meet at their ends. Each line is a link, each meeting point a pivot.
+Draw the frame as one line between the two fixed pivots and fix it with **Block**; construction lines are helpers and
+do not count.
+
+- **Trace Path** (sketch toolbar, UTILITIES) turns the crank once round and draws the path of every moving pivot as a
+  construction curve, or only of the points you clicked. The message says whether the crank turns all the way round or
+  only part of the way. Running it again replaces the curves.
+- **Build Linkage** (ASSEMBLE): select the sketch, click it. Each link becomes a component with a body of the chosen
+  **Width** and **Thickness**; at each pivot one link carries a pin with a cap, the other a hole with the
+  **Clearance** (from your Printer Test, loose fit). Each link has its own layer. MyCAD turns the crank once and
+  stacks the links so that no link ever sweeps over a pin or cap of another, leaving a layer empty where it has to, so
+  the linkage prints in one piece (upper links need supports where nothing lies below them). The joints land in the Joints folder: the shortest link at the frame is the crank and drives,
+  the rest follows as a closed loop. Ctrl+Z takes it all back in one step.
+- Limits for now: at most two links per pivot; one layer per link makes long chains thick; changes to the sketch later
+  do not change the linkage, build it again. If no stacking order works, it says so: narrower links help.
+
 ## Measure and material
 
 **Measure** shows volume, **mass**, **material** and **center of mass** for a whole body. The material comes from the

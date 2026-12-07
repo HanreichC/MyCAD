@@ -4,6 +4,7 @@
 #include <App/Document.h>
 #include <App/VarSet.h>
 #include <cstring>
+#include <App/DocumentObjectGroup.h>
 #include <App/DocumentObjectPy.h>
 #include <App/DocumentPy.h>
 #include <App/Part.h>
@@ -120,6 +121,7 @@ public:
                            "fastenerAt(body, point, direction): screw from the top body into the next one below");
         add_varargs_method("stableRef", &Module::stableRef,
                            "stableRef(obj, element): (obj, element) with a body replaced by its timeline state");
+        add_varargs_method("folder", &Module::folder, "folder(component, label): its folder (Joints …), created if missing");
         initialize("MyCAD Design: components, bodies and timeline features");
     }
 
@@ -615,6 +617,10 @@ private:
         std::string element = Py::String(args[1]).as_std_string();
         Design::stableRef(o, element);
         return Py::TupleN(py(o), Py::String(element));
+    }
+    Py::Object folder(const Py::Tuple& args)
+    {
+        return py(Design::folder(obj<App::Part>(args[0]), Py::String(args[1]).as_std_string().c_str()));
     }
 };
 }  // namespace Design

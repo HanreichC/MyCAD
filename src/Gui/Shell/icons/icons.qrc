@@ -13,6 +13,7 @@
         <file>Design_Appearance.svg</file>
         <file>Design_Axis.svg</file>
         <file>Design_Box.svg</file>
+        <file>Design_BuildLinkage.svg</file>
         <file>Design_Chamfer.svg</file>
         <file>Design_CheckReferences.svg</file>
         <file>Design_CodeStep.svg</file>
@@ -102,6 +103,7 @@
         <file>Design_Sweep.svg</file>
         <file>Design_Thread.svg</file>
         <file>Design_Torus.svg</file>
+        <file>Design_TracePath.svg</file>
         <file>Design_Variants.svg</file>
         <file>Design_Versions.svg</file>
         <file>Design_Web.svg</file>

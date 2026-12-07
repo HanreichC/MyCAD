@@ -722,6 +722,20 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
         {"Packing the design for publishing …", "Das Design wird zum Veröffentlichen gepackt …"},
         {"%1 parts and %2 pictures for publishing saved to %3 (and as ZIP next to it)",
          "%1 Teile und %2 Bilder zum Veröffentlichen gespeichert in %3 (und als ZIP daneben)"},
+        {"Build Linkage", "Gestänge bauen"},
+        {"Build Linkage: turn a stick-figure sketch into printable links with pins and joints",
+         "Gestänge bauen: aus einer Strichmännchen-Skizze druckbare Glieder mit Bolzen und Joints machen"},
+        {"Select the sketch with the links first. Lines are links, where they meet are pivots; draw the frame between "
+         "two fixed points.",
+         "Wähle zuerst die Skizze mit den Gliedern. Linien sind Glieder, wo sie sich treffen, sind Drehpunkte; zeichne "
+         "den Steg zwischen zwei festen Punkten."},
+        {"Trace Path", "Bahnkurve"},
+        {"Trace Path: turn the crank of a linkage sketch once and draw the path of the selected points",
+         "Bahnkurve: die Kurbel einer Gestänge-Skizze einmal drehen und den Weg der gewählten Punkte zeichnen"},
+        {"The crank turns all the way round. The new construction curve shows the path.",
+         "Die Kurbel dreht sich ganz herum. Die neue Hilfskurve zeigt den Weg."},
+        {"The crank turns only part of the way, then the links pull straight. The curve shows how far it gets.",
+         "Die Kurbel dreht sich nur ein Stück, dann ziehen sich die Glieder gerade. Die Kurve zeigt, wie weit sie kommt."},
         {"Stamp", "Stempel"},
         {"Stamp: put a saved group of steps (screw boss, lid rim, vent grille) on a flat face",
          "Stempel: eine gespeicherte Gruppe von Schritten (Schraubdom, Deckelrand, Lüftungsgitter) auf eine ebene Fläche "
