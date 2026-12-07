@@ -189,3 +189,18 @@ class Configurations(DesignTest):
         self.doc.recompute()
         doc = save_and_reload(self.doc)
         self.assertEqual(doc.getObject("Note").Text, "C1: S | M\nP1 = 12.11 mm | 11.31 mm")
+
+    def test_a_formula_with_a_unit_on_a_new_parameter(self):
+        # Fuzz-Fund (C13, Seed 23): eine neue Größe hatte bis zum nächsten Recompute keine Einheit, mm + nichts
+        n = note(self.doc, "Wand = 10 mm\nRand = Wand + 5 mm\nTiefe = -5 mm")
+        self.assertEqual(n.Text, "Wand = 10 mm\nRand = Wand + 5 mm → 15.00 mm\nTiefe = -5 mm")  # Vorzeichen: keine Formel
+        self.assertEqual(str(params(self.doc).Rand), "15.0 mm")
+
+    def test_reload_keeps_units_and_hints(self):
+        # nach dem Laden hatten die Parameter keine Einheit: das erste Recompute schrieb "→ 15.00" ohne mm in die Notiz
+        note(self.doc, "Wand = 10 mm\nRand = Wand + 5 mm")
+        doc = save_and_reload(self.doc)
+        self.assertEqual(str(Design.parameterSet(doc, False).Rand), "15.0 mm")
+        self.assertNotIn("Touched", Design.parameterSet(doc, False).State)  # Öffnen ändert nichts
+        doc.recompute()
+        self.assertEqual(doc.getObject("Note").Text, "Wand = 10 mm\nRand = Wand + 5 mm → 15.00 mm")

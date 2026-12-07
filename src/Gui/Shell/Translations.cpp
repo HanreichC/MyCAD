@@ -712,6 +712,16 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
          "Für den Laser exportieren: legt die flachen Platten aufs Blatt und speichert sie als DXF, um die halbe "
          "Schnittbreite größer, damit die Teile maßhaltig herauskommen"},
         {"Plates", "Platten"},
+        {"Publish Package", "Zum Veröffentlichen"},
+        {"Publish Package: one folder and ZIP for Printables or MakerWorld with a 3MF per part in print direction, cover "
+         "pictures, exploded view, assembly steps and a description",
+         "Zum Veröffentlichen: ein Ordner und ein ZIP für Printables oder MakerWorld mit je Teil einem 3MF in "
+         "Druckrichtung, Titelbildern, Explosionsansicht, Montageschritten und einer Beschreibung"},
+        {"There is nothing to print in this design. Standard parts are bought, so they get no file.",
+         "In diesem Design gibt es nichts zu drucken. Normteile kauft man, sie bekommen keine Datei."},
+        {"Packing the design for publishing …", "Das Design wird zum Veröffentlichen gepackt …"},
+        {"%1 parts and %2 pictures for publishing saved to %3 (and as ZIP next to it)",
+         "%1 Teile und %2 Bilder zum Veröffentlichen gespeichert in %3 (und als ZIP daneben)"},
         {"None yet: a plate is a flat part with straight edges, like an extrusion.",
          "Noch keine: eine Platte ist ein flaches Teil mit geraden Kanten, wie ein Extrudieren."},
         {"%1 bodies are not flat and are left out", "%1 Körper sind nicht flach und bleiben weg"},

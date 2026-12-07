@@ -714,6 +714,26 @@ A("Design_LaserExport", "file", "Design_LaserExport", ("Export for Laser", "Expo
          "Kreise und Bögen bleiben im DXF echte Kreise und Bögen, auf dem Layer CUT.")],
   see=["Design_FingerJoint", "Design_LaserSlices", "Design_PrintView", "Design_Export"])
 
+A("Design_Publish", "file", "Design_Publish", ("Publish Package", "Zum Veröffentlichen"),
+  (["publish", "printables", "makerworld", "thingiverse", "upload", "share", "package", "zip", "cover picture", "exploded view", "assembly instructions"],
+   ["veröffentlichen", "Printables", "MakerWorld", "Thingiverse", "hochladen", "teilen", "Paket", "ZIP", "Titelbild", "Explosionsansicht", "Montageanleitung"]),
+  ("One click packs the design for Printables or MakerWorld: a folder next to the design with a 3MF for every part, already in print direction, cover pictures in studio light (light and dark), an exploded view and a picture for each assembly step, and a description with print time and filament per part, the hardware to buy and the assembly order. The same folder lies next to it as ZIP.",
+   "Ein Klick packt das Design für Printables oder MakerWorld: ein Ordner neben dem Design mit je Teil einem 3MF, schon in Druckrichtung, Titelbildern im Studiolicht (hell und dunkel), einer Explosionsansicht und je Montageschritt einem Bild, dazu eine Beschreibung mit Druckzeit und Filament je Teil, den Normteilen zum Kaufen und der Reihenfolge der Montage. Derselbe Ordner liegt daneben als ZIP."),
+  [("Save the design. The package goes next to the design file (unsaved: into your home folder) as „Name – to publish“; an existing folder is never overwritten, the next one gets a number.",
+    "Speichere das Design. Das Paket kommt neben die Design-Datei (ungespeichert: in deinen Persönlichen Ordner) als „Name – zum Veröffentlichen“; ein vorhandener Ordner wird nie überschrieben, der nächste bekommt eine Nummer."),
+   tool("FILE", ("Publish Package", "Zum Veröffentlichen")),
+   ("The folder opens. Drag the pictures into the gallery and the 3MF files into the files of your model page; copy README.md into the description.",
+    "Der Ordner öffnet sich. Zieh die Bilder in die Galerie und die 3MF-Dateien zu den Dateien deiner Modellseite; kopiere README.md in die Beschreibung.")],
+  tips=[("Parts are the visible bodies without standard parts and the screws of Screw Here; those are listed as hardware. All parts lie in the print direction of the design (Print View › Choose Bottom Face); the slicer puts them on the bed.",
+         "Teile sind die sichtbaren Körper ohne Normteile und ohne die Schrauben von Schraube hier; die stehen als Normteile in der Liste. Alle Teile liegen in der Druckrichtung des Designs (Druckansicht › Unterseite wählen); der Slicer legt sie aufs Bett."),
+        ("Assembly steps follow the components and their joints: first the design itself, then each component a joint sets onto what is already there. The new part is blue, the rest gray, and the description names it too. With one component there are no steps and no exploded view.",
+         "Die Montageschritte folgen den Komponenten und ihren Gelenken: zuerst das Design selbst, dann jede Komponente, die ein Gelenk an schon Montiertes setzt. Das neue Teil ist blau, der Rest grau, und die Beschreibung nennt es auch. Mit einer Komponente gibt es keine Schritte und keine Explosionsansicht."),
+        ("A configuration in a note (Size: S | M | L) gets a folder per column with its own 3MF files. Afterwards the note and the design are exactly as before.",
+         "Eine Konfiguration in einer Notiz (Größe: S | M | L) bekommt je Spalte einen Ordner mit eigenen 3MF-Dateien. Danach stehen Notiz und Design genau wie vorher."),
+        ("Print time and filament are the estimate of the Print View, with your calibration.",
+         "Druckzeit und Filament sind die Schätzung der Druckansicht, mit deinem Abgleich.")],
+  see=["Design_Print", "Design_Export", "Design_PrintView", "Design_PartsList", "Design_Variants"])
+
 A("Design_WorkshopSheet", "file", "Design_WorkshopSheet", ("Workshop Sheet", "Werkstattblatt"),
   (["workshop sheet", "drawing", "technical drawing", "pdf", "blueprint", "hole table", "dimensions", "machining", "title block"],
    ["Werkstattblatt", "Zeichnung", "technische Zeichnung", "PDF", "Bohrungstabelle", "Maße", "Fertigung", "Schriftfeld"]),

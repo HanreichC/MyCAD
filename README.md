@@ -81,6 +81,8 @@ Every step goes into the **Timeline**. Go back, change a dimension, and the rest
 
 **Printed in resin?** Switch the legend to **Resin**: closed hollows show right through the body, where resin would stay trapped and the suction could tear the print off. **Add Drain Holes** drills two holes from the floor of each hollow out through the bottom, as one step that follows the body.
 
+**Sharing it on Printables or MakerWorld?** **Publish Package** (FILE) puts everything for the upload into one folder next to your design, and the same as a ZIP: a 3MF per part, already lying in print direction, cover pictures in studio light (light and dark), an exploded view, one picture per assembly step (from components and joints, the new part in blue), and a description with print time and grams per part, the standard parts to buy and the assembly order. Every configuration gets its own folder.
+
 ![Print View](src/Gui/Shell/help/images/Design_PrintView.gif)
 
 **Fit** makes a hole and its pin fit: with a little play for printing (tight, normal, loose) or exactly to ISO 286 (H7/g6, H7/h6, H7/k6, H7/p6, H8/f7), with the resulting play shown in microns. **Screw Here** joins two parts in one click: a clearance hole with counterbore or countersink in the top part, and a tapped hole, a hole for a heat-set insert or a nut trap in the bottom part, with the screw length picked from the standard. The screw itself sits in the hole as a body and lands in the Parts List. Threads have a 3D print setting that adds the play and warns when the pitch is too fine for a 0.4 mm nozzle.
@@ -316,6 +318,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **CNC milling** | Milling View for a 3-axis mill (undercuts, gaps narrower than the tool, too deep, sharp inner corners), corners rounded or dogboned in a click, tool diameter and cutting depth in Settings |
 | **Laser cutting** | Laser View (flat plates, cut outlines), finger joints for boxes, stacked or interlocked slices from any body, Export for Laser: plates flat on the sheet as DXF with kerf compensation, one file per thickness and sheet |
 | **Resin printing** | Resin View (closed hollows seen through the body, overhangs, walls thinner than the resin limit), drain holes in a click, wall limit and hole diameter in Settings |
+| **Publishing** | Publish Package: folder and ZIP for Printables or MakerWorld with a 3MF per part in print direction, cover pictures light and dark, exploded view, assembly steps, description with print time, grams and standard parts, configurations as subfolders |
 | **Saving** | Always saved, versions with Time Machine retention, compare as a ghost, restore, variants |
 | **Assembly** | 7 joint types with limits, animate with collisions, chains, closed loops solved with OndselSolver, mass and center of mass |
 | **Search** | Ctrl+K for commands, bodies and sketches, typo-tolerant, English and German; sentences (*4 holes M3 in the corners*) and questions (*Why is this red?*) |

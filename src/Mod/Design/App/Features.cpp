@@ -4407,8 +4407,30 @@ void Design::setParameterExpression(App::DocumentObject* set, App::Property* pro
     std::shared_ptr<App::Expression> expr(App::Expression::parse(set, toParameterExpression(set->getDocument(), expression)).release());
     // Erst rechnen: ein unbekannter Name ("abc") ließe sonst das Set bei jedem Recompute scheitern, und kein
     // Parameter bekäme mehr seinen Wert
-    App::anyToQuantity(expr->getValueAsAny());
+    const Base::Quantity value = App::anyToQuantity(expr->getValueAsAny());
     set->setExpression(App::ObjectIdentifier(*prop), expr);
+    // gleich mit Einheit: eine neue Größe hätte bis zum nächsten Recompute keine, und die nächste Zeile
+    // ("Rand = Wand + 5 mm") scheiterte an mm + nichts
+    if (auto q = freecad_cast<App::PropertyQuantity*>(prop)) {
+        q->setUnit(value.getUnit());
+        q->setValue(value.getValue());
+    }
+}
+
+void Design::restoreParameterUnits(App::Document* doc)
+{
+    // Eine dynamische Größe speichert ihre Einheit nicht: nach dem Laden stünde "8" statt "8 mm" in Hinweisen und
+    // "Rand = Wand + 5 mm" scheiterte bis zum nächsten Recompute des Sets. Ausdrücke einmal rechnen (in Abhängigkeits-
+    // reihenfolge); geändert ist dadurch nichts
+    App::DocumentObject* set = parameterSet(doc, false);
+    if (!set) {
+        return;
+    }
+    const bool touched = set->isTouched();
+    delete set->ExpressionEngine.execute();
+    if (!touched) {
+        set->purgeTouched();
+    }
 }
 
 std::vector<std::string> Design::parameterUsers(App::DocumentObject* set, const std::string& id)
@@ -4469,7 +4491,10 @@ void writeNoteHints(std::vector<std::string>& lines, App::DocumentObject* set, c
         if (!errors.contains(i)) {
             auto q = freecad_cast<App::PropertyQuantity*>(set->getPropertyByName(line.id.c_str()));
             // Formel: Rechenzeichen oder ein anderer Parameter; eine bloße Zahl mit Einheit braucht keinen Hinweis
-            bool formula = line.expression.find_first_of("+-*/^()") != std::string::npos;
+            // das Vorzeichen einer Zahl ("-5 mm") ist kein Rechenzeichen
+            const size_t sign = line.expression.find_first_not_of(" \t");
+            const size_t from = sign != std::string::npos && (line.expression[sign] == '-' || line.expression[sign] == '+') ? sign + 1 : 0;
+            bool formula = line.expression.find_first_of("+-*/^()", from) != std::string::npos;
             static const std::regex word(R"([A-Za-z_]\w*)");
             const std::string folded = NoteParameters::identifier(line.expression);
             for (auto it = std::sregex_iterator(folded.begin(), folded.end(), word); !formula && it != std::sregex_iterator(); ++it) {

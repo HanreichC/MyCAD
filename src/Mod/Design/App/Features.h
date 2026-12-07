@@ -1243,6 +1243,8 @@ DesignExport std::string toParameterExpression(App::Document* doc, const std::st
 DesignExport std::string fromParameterExpression(App::Document* doc, const std::string& text);
 /// Ausdruck des Parameters setzen (Namen mit Umlauten, Dezimalkomma); wirft, wenn er keinen Wert ergibt
 DesignExport void setParameterExpression(App::DocumentObject* set, App::Property* prop, const std::string& text);
+/// nach dem Laden: Einheiten der Parameter wiederherstellen (dynamische Größen speichern sie nicht)
+DesignExport void restoreParameterUnits(App::Document* doc);
 /// Objekte, deren Formeln den Parameter noch brauchen (Beschriftungen)
 DesignExport std::vector<std::string> parameterUsers(App::DocumentObject* set, const std::string& id);
 /// Zeilen "Name = Ausdruck" in Parameter übernehmen; schreibt Werte (→) und Fehler (⚠) in die Zeilen

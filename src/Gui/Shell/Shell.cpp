@@ -1141,7 +1141,7 @@ const std::vector<const char*>& categoryTools(const QString& key)
 {
     static const std::map<QString, std::vector<const char*>> all = {
         {QStringLiteral("FILE"),
-         {"Std_New", "Std_Open", "MyCAD_SaveVersion", "Design_Versions", "Design_Import", "Design_Export", "Design_WorkshopSheet", "Design_LaserExport", "Design_Print"}},
+         {"Std_New", "Std_Open", "MyCAD_SaveVersion", "Design_Versions", "Design_Import", "Design_Export", "Design_WorkshopSheet", "Design_LaserExport", "Design_Publish", "Design_Print"}},
         {QStringLiteral("CREATE"),
          {"Design_CreateSketch", "Design_Extrude", "Design_Revolve", "Design_Sweep", "Design_Loft", "Design_Rib", "Design_Web",
           "Design_Emboss", "Design_Box", "Design_Cylinder", "Design_Sphere", "Design_Torus", "Design_Coil", "Design_StandardPart", "Design_Gear", "Design_GearKit", "Design_Hinge", "Design_LivingHinge", "Design_Flexure", "Design_SnapHook", "Design_SnapRecess", "Design_KerfBend", "Design_Hole",
@@ -4513,6 +4513,9 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
                                 "gesteckt", "interlocked", "laser", "platten", "sperrholz", "plywood", "pappe", "cardboard"}},
         {"Design_LaserExport", {"laser", "lasercutter", "laser cutter", "laserschneider", "lasern", "kerf", "schnittbreite",
                                 "platten", "plates", "blatt", "sheet", "dxf"}},
+        {"Design_Publish", {"veroeffentlichen", "publish", "printables", "makerworld", "thingiverse", "hochladen", "upload",
+                            "teilen", "share", "paket", "package", "zip", "titelbild", "explosionsansicht", "exploded",
+                            "montageanleitung", "assembly instructions"}},
         {"Design_Import", {"einfuegen", "step", "dxf", "svg", "insert"}},
         {"Design_Note", {"notiz", "post-it", "rechnen", "taschenrechner", "calculator"}},
         {"Design_Compare", {"groessenvergleich", "vergleich", "massstab", "wie gross", "muenze", "batterie", "handy",
@@ -6541,7 +6544,7 @@ void Gui::Shell::install()
                  "#@PRINT", "Design_PrintView",
                  "#@UTILITIES", "MyCAD_Search"});
     state.fullBar =
-        toolbar({"#FILE", "Std_New", "Std_Open", "MyCAD_SaveVersion|Design_Versions", "Design_Import", "Design_Export|Design_WorkshopSheet|Design_LaserExport", "Design_Print",
+        toolbar({"#FILE", "Std_New", "Std_Open", "MyCAD_SaveVersion|Design_Versions", "Design_Import", "Design_Export|Design_WorkshopSheet|Design_LaserExport|Design_Publish", "Design_Print",
                  "Std_Undo", "Std_Redo",
                  "#CREATE", "Design_CreateSketch", "Design_Extrude", "Design_Revolve",
                  "Design_Sweep|Design_Loft|Design_Rib|Design_Web|Design_Emboss",

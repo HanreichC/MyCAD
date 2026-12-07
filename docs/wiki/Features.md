@@ -310,6 +310,10 @@ Worth knowing:
   main dimensions, a table of every hole with its position, thread, counterbore and fit (from the Hole, Screw Here,
   Thread and Fit steps), gear data with the span over k teeth for gears, and a title block with name, material, mass,
   date and version. A4 or A3, standard scale.
+- **Publish Package** (FILE): one folder and ZIP next to the design for Printables or MakerWorld: a 3MF per part in
+  print direction, cover pictures in studio light (light and dark, 1600 × 1200), an exploded view and one picture per
+  assembly step from components and joints, and a README with print time and grams per part, standard parts to buy and
+  the assembly order. Each configuration option gets its own subfolder with its 3MFs.
 
   ![Export](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Export.gif)
 

@@ -6376,6 +6376,41 @@ void exportForLaser(App::Document* doc)
     }
 }
 
+/// D16 Veröffentlichen-Paket: ein Klick legt neben der Design-Datei einen Ordner und dasselbe als ZIP für Printables
+/// und MakerWorld an (DesignPublish: 3MF je Teil, Bilder, Beschreibung) und öffnet den Ordner
+void publishPackage(App::Document* doc)
+{
+    const std::string pyDoc = "App.getDocument('" + std::string(doc->getName()) + "')";
+    try {
+        std::string result;
+        {
+            Base::PyGILStateLocker lock;
+            if (Base::Interpreter().runStringWithKey(
+                    ("import FreeCAD as App, DesignPublish; _r = str(len(DesignPublish.parts(" + pyDoc + ")))").c_str(), "_r")
+                == "0") {
+                toolHint(T("Publish Package"), T("There is nothing to print in this design. Standard parts are bought, so they get no file."));
+                return;
+            }
+        }
+        {
+            Gui::Shell::BusyScope busy(T("Packing the design for publishing …"));
+            Base::PyGILStateLocker lock;
+            result = Base::Interpreter().runStringWithKey(
+                ("import FreeCAD as App, DesignPublish, DesignSheet; _d = " + pyDoc
+                 + "; _r = DesignPublish.publish(_d, DesignPublish.target(_d, DesignSheet.german()))"
+                   "; _r = '%d|%d|%s' % (_r['parts'], _r['images'], _r['folder'])").c_str(), "_r");
+        }
+        const QString all = QString::fromStdString(result);
+        const QString folder = all.section(QLatin1Char('|'), 2);  // der Pfad zuletzt: darf selbst | enthalten
+        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+        notify(T("%1 parts and %2 pictures for publishing saved to %3 (and as ZIP next to it)")
+                   .arg(all.section(QLatin1Char('|'), 0, 0), all.section(QLatin1Char('|'), 1, 1), folder));
+    }
+    catch (const Base::Exception& e) {
+        QMessageBox::warning(Gui::getMainWindow(), T("Publish Package"), T(e.what()));
+    }
+}
+
 /// 12.5 Werkstattblatt: ein Blatt je Körper (die gewählten, sonst alle sichtbaren ohne Normteile) als PDF oder DXF
 /// (DesignSheet); das PDF öffnet danach im Standardbetrachter (im Flatpak über das Portal)
 void showWorkshopSheet(App::Document* doc)
@@ -8363,6 +8398,10 @@ void CreateDesignCommands()
                                      "Export for Laser: lays the flat plates on the laser sheet and saves them as DXF, "
                                      "widened by half the kerf so the parts come out to size",
                                      "Std_Export", "", exportForLaser));
+    mgr.addCommand(new DesignCommand("Design_Publish", "Publish Package",
+                                     "Publish Package: one folder and ZIP for Printables or MakerWorld with a 3MF per part "
+                                     "in print direction, cover pictures, exploded view, assembly steps and a description",
+                                     "document-package", "", publishPackage));
     mgr.addCommand(new DesignCommand("Design_WorkshopSheet", "Workshop Sheet",
                                      "Workshop Sheet: a PDF or DXF drawing with the views, main dimensions, a table of the "
                                      "holes, threads and fits, and a title block, for whoever makes the part",

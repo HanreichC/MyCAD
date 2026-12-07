@@ -667,6 +667,9 @@ PyMOD_INIT_FUNC(Design)
     App::GetApplication().signalRecomputed.connect([](const App::Document& doc) {
         Design::refreshNoteValues(const_cast<App::Document*>(&doc));
     });
+    App::GetApplication().signalFinishRestoreDocument.connect([](const App::Document& doc) {
+        Design::restoreParameterUnits(const_cast<App::Document*>(&doc));
+    });
 
     Design::Body::init();
     Design::Profiles::init();

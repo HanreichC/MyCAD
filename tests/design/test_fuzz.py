@@ -670,6 +670,28 @@ def output_problems(doc):
         json.dumps(DesignNotes.gallery_choices(doc, de=False))
     except Exception as e:
         problems.append("variant choices failed: %s: %s" % (type(e).__name__, e))
+    try:  # D16 Veröffentlichen: je gedrucktes Teil ein 3MF und das ZIP; das Design danach wie vorher (Konfigurationen)
+        import DesignPublish
+
+        def state():
+            return ({o.Name: o.Shape.Volume for o in doc.Objects if o.TypeId == "Design::Body" and not o.Shape.isNull()},
+                    {o.Name: o.Text for o in doc.Objects if o.TypeId == "Design::Note"})
+
+        (vol0, text0), n = state(), len(DesignPublish.parts(doc))
+        if n:
+            r = DesignPublish.publish(doc, os.path.join(tempfile.mkdtemp(), "package"), de=False, images=False)
+            files = [f for f in os.listdir(r["folder"]) if f.endswith(".3mf")]
+            if r["parts"] != n or len(files) != n or not os.path.isfile(r["zip"]):
+                problems.append("publish: %d parts, %d files %s" % (n, len(files), files))
+        vol1, text1 = state()
+        moved = [k for k in vol0 if k not in vol1 or abs(vol0[k] - vol1[k]) > 1e-6 * max(1.0, vol0[k])]
+        if moved or text0 != text1:
+            problems.append("publish changed the design: bodies %s, notes %s" % (moved, [
+                (k, [l for l in text0[k].splitlines() if l not in text1.get(k, "").splitlines()],
+                 [l for l in text1.get(k, "").splitlines() if l not in text0[k].splitlines()])
+                for k in text0 if text1.get(k) != text0[k]]))
+    except Exception as e:
+        problems.append("publish failed: %s: %s" % (type(e).__name__, e))
     try:  # F1 Zahnräder: Räder im Eingriff mit Zahn in Lücke überlappen nie (solange niemand ihren Körper änderte)
         import json
         import DesignGears as G
