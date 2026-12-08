@@ -520,6 +520,72 @@ def ph_gear():
     wait(2)
 
 
+
+# --- Druck: Lage vorschlagen (eine stehende Platte legt sich hin), zu langes Teil zum Drucken teilen -----------------
+def ph_print_suggest():
+    """der Hut aus der Druckansicht: aufrecht hängt die Platte über (orange), der Vorschlag legt sie aufs Bett"""
+    def build():
+        dz = ci_design(); d = doc()
+        _, b = dz.box(d, 20, 20, 20, at=(-10, -10))
+        dz.extrude(d, dz.sketch(d, dz.rect(-25, -25, 25, 25), App.Placement(V(0, 0, 20), App.Rotation())), 3, op="Join", bodies=[b])
+        for o in d.Objects:
+            if o.TypeId == "Sketcher::SketchObject":
+                o.Visibility = False
+    ci_model(build, 1.4, 40, CI_LOW)
+    step("Design_PrintView", lambda: use("Design_PrintView"))
+    wait(3)
+    step("suggest", lambda: ci_press([b for b in visible(QtWidgets.QPushButton) if b.text() == "Suggest Orientation"][0]))
+    wait(3)
+    step("turn up", lambda: ci_turn(CI_LOW, CI_ISO))
+    wait(3)
+    step("check", lambda: L("  suggest: errors=%s" % errors()))
+
+
+def ph_print_split():
+    """zu lang fürs Bett (220 mm): in der Mitte geteilt, das rechte Stück kurz weggeschoben, damit Stift und Loch zu sehen sind"""
+    ci_model(lambda: box(0, 0, 300, 30, 10, name="Rail"), 1.2, 40)
+    step("Design_PrintSplit", lambda: cr_use_variant("Design_PrintSplit"))
+    wait(5)
+
+    def apart():
+        right = max((o for o in doc().Objects if o.TypeId == "Design::Body"), key=lambda o: o.Shape.BoundBox.XMin)
+        ci_later([lambda k=k: setattr(right, "Placement", App.Placement(V(3 * k, 0, 0), App.Rotation())) for k in range(1, 11)], 90)
+    step("apart", apart)
+    wait(2)
+    step("closer", lambda: ci_later([lambda: ci_zoom(0.88) for _ in range(3)], 90))
+    wait(3)
+    step("check", lambda: L("  split: %s errors=%s" % (volumes(), errors())))
+
+
+# --- Skizze: Maße ergänzen aus der Palette ------------------------------------------------------------------------
+def ph_sketch_complete():
+    import Sketcher
+    L_ = lambda x0, y0, x1, y1: Part.LineSegment(V(x0, y0, 0), V(x1, y1, 0))
+    sd_open_sketch([L_(-25, -15, 25, -15), L_(25, -15, 25, 15), L_(25, 15, -25, 15), L_(-25, 15, -25, -15)],
+                   [Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1) for i in range(4)])
+    wait()
+
+    def complete():
+        b = [b for b in visible(QtWidgets.QToolButton) if b.objectName() == "PaletteRow" and "missing" in b.text()][0]
+        record_click(sd_vp().mapToGlobal(sd_pos(b)))
+        L("  palette: %r" % b.text())
+        b.click()
+    step("complete", complete)
+    wait(4)
+    step("check", lambda: L("  complete: dof=%s constraints=%d" % (st["sk"].solve(), st["sk"].ConstraintCount)))
+    sd_leave()
+
+
+# --- Zahnräder per Satz: Strg+K „ratio 1:4“, dann „planetary 1:5“ -------------------------------------------------
+def ph_search_gears():
+    ut_rec()
+    step("top", lambda: (Gui.ActiveDocument.ActiveView.viewTop(), cr_fit(-20, -40, 0, 80, 40, 6, top=True)()))
+    ws_command("ratio 1:4")
+    wait(4)
+    step("fit", lambda: (Gui.ActiveDocument.ActiveView.viewTop(), panel_fit()))
+    wait(3)
+    step("check", lambda: L("  gears: %s" % [w.text() for w in visible(QtWidgets.QLabel) if w.objectName() == "GearStatus"]))
+
 scenario("Design_Hold", ph_hold, view="none", fixed=True)
 scenario("Design_GearKit", ph_gear_kit, view="none", fixed=True)
 scenario("Design_Compare", ph_compare, view="none", fixed=True)
@@ -542,3 +608,7 @@ scenario("Design_Variants", ph_variants, view="none", fixed=True)
 scenario("print_estimate", ph_print_estimate, view="none", fixed=True)
 scenario("note_rules", ph_note_rules, view="none", fixed=True)
 scenario("Design_Gear", ph_gear, view="none", fixed=True)
+ci_scenario("Design_PrintSuggest", ph_print_suggest, final=None)
+ci_scenario("Design_PrintSplit", ph_print_split, final=None)
+sd_sketch_clip("Design_SketchComplete", ph_sketch_complete)
+scenario("search_gears", ph_search_gears, view="none", fixed=True)

@@ -130,6 +130,20 @@ class Kerf(DesignTest):
         self.doc.recompute()
         return f
 
+    def test_cuts_a_face_with_a_left_handed_frame(self):
+        """Die Deckfläche einer Zykloidscheibe hat ein linkshändiges Achsensystem: die Schlitze entstanden gespiegelt,
+        von innen nach außen (negatives Volumen), und der Schnitt ließ nur ihr Inneres übrig („Result would be empty“)"""
+        d = feature(self.doc, "Design::Primitive", Type="Cycloid Disc", Teeth=11, Radius=25, PinDiameter=4,
+                    Eccentricity=1.1, Height=6, Planets=4, Length=14, Bore=8)
+        b = new_body(d)
+        self.doc.recompute()
+        before = b.Shape.Volume
+        f = self.kerf(b, Radius=7, BendAngle=150, RowSpacing=3)
+        self.assertNotIn("Invalid", f.State, f.getStatusString())
+        self.assertTrue(b.Shape.isValid())
+        self.assertTrue(0.8 * before < b.Shape.Volume < before - 100,  # 0,3-mm-Schlitze nehmen wenig
+                         "%.1f -> %.1f" % (before, b.Shape.Volume))
+
     def removed(self, plate, x, y, z):
         return Part.makeBox(x, y, z, V(-x / 2, -y / 2, 0)).cut(plate.Shape)
 

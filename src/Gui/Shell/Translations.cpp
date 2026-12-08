@@ -1403,8 +1403,8 @@ const std::unordered_map<std::string_view, const char*>& germanTexts()
          "the same",
          "Schrägungswinkel: 0 für gerade Zähne; zwei Räder, die außen ineinandergreifen, brauchen entgegengesetzte Winkel, "
          "ein Rad und sein Hohlrad oder seine Zahnstange denselben"},
-        {"Herringbone: the teeth slant up to the middle and back, no axial push",
-         "Pfeilverzahnung: die Zähne laufen bis zur Mitte schräg und dann zurück, kein Schub entlang der Achse"},
+        {"Herringbone; the teeth slant up to the middle and back, no axial push",
+         "Pfeilverzahnung; die Zähne laufen bis zur Mitte schräg und dann zurück, kein Schub entlang der Achse"},
         {"Module and height must be greater than zero, the pressure and helix angles under 45°",
          "Modul und Höhe müssen größer als null sein, Eingriffs- und Schrägungswinkel unter 45°"},
         {"Module, height and rim must be greater than zero, the pressure and helix angles under 45°",

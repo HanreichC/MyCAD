@@ -747,6 +747,12 @@ bool planeAxes(const App::PropertyLinkSub& link, gp_Ax3& ax)
     if (face.getShape().Orientation() == TopAbs_REVERSED) {
         ax.ZReverse();  // Normale zeigt aus dem Körper heraus
     }
+    if (!ax.Direct()) {
+        // linkshändig (umgekehrte Fläche, oder die Ebene selbst so angelegt): die Verschiebung dorthin spiegelte, alles
+        // darauf entstand von innen nach außen, ein Schnitt schnitt dann nur das Innere aus (Biegeschnitte auf einer
+        // Zykloidscheibe: „Result would be empty“, bis eine Minute OCCT)
+        ax.YReverse();
+    }
     return true;
 }
 
@@ -8447,7 +8453,7 @@ Primitive::Primitive()
                       "Helix angle: 0 for straight teeth; two gears that mesh outside need opposite angles, a gear and its "
                       "ring or rack the same");
     ADD_PROPERTY_TYPE(Herringbone, (false), "Parameters", App::Prop_None,
-                      "Herringbone: the teeth slant up to the middle and back, no axial push");
+                      "Herringbone; the teeth slant up to the middle and back, no axial push");
     ADD_PROPERTY_TYPE(Flanges, (true), "Parameters", App::Prop_None, "Rims on both sides that keep the belt on");
     static const App::PropertyIntegerConstraint::Constraints planets = {2, 12, 1};
     ADD_PROPERTY_TYPE(Planets, (3L), "Parameters", App::Prop_None, "Number of planet gears the carrier holds");

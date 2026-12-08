@@ -5,10 +5,13 @@
         <file>images/Design_AnglePlane.gif</file>
         <file>images/Design_Appearance.gif</file>
         <file>images/Design_Axis.gif</file>
+        <file>images/Design_BuildLinkage.gif</file>
         <file>images/Design_Chamfer.gif</file>
         <file>images/Design_CheckReferences.gif</file>
         <file>images/Design_CodeStep.gif</file>
         <file>images/Design_Combine.gif</file>
+        <file>images/Design_Compare.gif</file>
+        <file>images/Design_ConnectPhone.gif</file>
         <file>images/Design_CreateSketch.gif</file>
         <file>images/Design_Delete.gif</file>
         <file>images/Design_Draft.gif</file>
@@ -17,14 +20,24 @@
         <file>images/Design_Extrude.gif</file>
         <file>images/Design_Fastener.gif</file>
         <file>images/Design_Fillet.gif</file>
+        <file>images/Design_FingerJoint.gif</file>
         <file>images/Design_Fit.gif</file>
+        <file>images/Design_Flexure.gif</file>
         <file>images/Design_Gear.gif</file>
+        <file>images/Design_GearKit.gif</file>
+        <file>images/Design_GridfinityPhoto.gif</file>
         <file>images/Design_Hinge.gif</file>
+        <file>images/Design_Hold.gif</file>
         <file>images/Design_Hole.gif</file>
         <file>images/Design_Import.gif</file>
         <file>images/Design_Joint.gif</file>
+        <file>images/Design_KerfBend.gif</file>
+        <file>images/Design_LaserExport.gif</file>
+        <file>images/Design_LaserSlices.gif</file>
+        <file>images/Design_LivingHinge.gif</file>
         <file>images/Design_Loft.gif</file>
         <file>images/Design_Measure.gif</file>
+        <file>images/Design_MeasurePrint.gif</file>
         <file>images/Design_Midplane.gif</file>
         <file>images/Design_Mirror.gif</file>
         <file>images/Design_Move.gif</file>
@@ -39,33 +52,45 @@
         <file>images/Design_Point.gif</file>
         <file>images/Design_PressPull.gif</file>
         <file>images/Design_Print.gif</file>
+        <file>images/Design_PrintSplit.gif</file>
+        <file>images/Design_PrintSuggest.gif</file>
         <file>images/Design_PrintView.gif</file>
         <file>images/Design_PrinterTest.gif</file>
+        <file>images/Design_Publish.gif</file>
         <file>images/Design_RedPen.gif</file>
         <file>images/Design_RemoveFace.gif</file>
         <file>images/Design_ReplaceFace.gif</file>
+        <file>images/Design_Review.gif</file>
         <file>images/Design_Revolve.gif</file>
         <file>images/Design_Rib.gif</file>
         <file>images/Design_Scale.gif</file>
         <file>images/Design_Scribble.gif</file>
         <file>images/Design_Section.gif</file>
         <file>images/Design_Shell.gif</file>
+        <file>images/Design_SketchComplete.gif</file>
         <file>images/Design_SnapHook.gif</file>
         <file>images/Design_SplitBody.gif</file>
         <file>images/Design_SplitFace.gif</file>
+        <file>images/Design_Stamp.gif</file>
         <file>images/Design_StandardPart.gif</file>
         <file>images/Design_Sweep.gif</file>
         <file>images/Design_Thread.gif</file>
+        <file>images/Design_TracePath.gif</file>
+        <file>images/Design_Variants.gif</file>
         <file>images/Design_Versions.gif</file>
         <file>images/Design_Web.gif</file>
+        <file>images/Design_WorkshopSheet.gif</file>
         <file>images/Std_ViewFitAll.gif</file>
         <file>images/browser.gif</file>
         <file>images/file_basics.gif</file>
         <file>images/file_start_page.gif</file>
         <file>images/help.gif</file>
+        <file>images/note_rules.gif</file>
         <file>images/numbers.gif</file>
         <file>images/primitives.gif</file>
+        <file>images/print_estimate.gif</file>
         <file>images/search.gif</file>
+        <file>images/search_gears.gif</file>
         <file>images/settings.gif</file>
         <file>images/sketch_arc.gif</file>
         <file>images/sketch_basics.gif</file>

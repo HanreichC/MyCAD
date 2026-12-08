@@ -1803,7 +1803,45 @@ A("Design_PrintView", "inspect", "Design_PrintView", ("Print View", "Druckansich
          "Fräserdurchmesser (6 mm) und wie tief er schneidet (4 × sein Durchmesser) stehen in Einstellungen › CNC-Fräsen. Unterseite wählen legt auch fest, welche Fläche auf dem Frästisch liegt."),
         ("The thinnest wall for resin (0.6 mm) and the drain hole diameter (3.5 mm) are in Settings › Resin Printing. Shell without an open face makes a part hollow to save resin; then drain it.",
          "Die kleinste Wand für Harz (0,6 mm) und der Durchmesser der Ablauflöcher (3,5 mm) stehen in Einstellungen › Harzdruck. Wandstärke ohne geöffnete Fläche höhlt ein Teil aus und spart Harz; danach Ablauflöcher setzen.")],
-  commands=["Design_PrintView", "Design_PrintSuggest", "Design_PrintDown", "Design_PrintSplit"], see=["Design_Print", "Design_Measure", "Design_PrinterTest", "Design_LaserExport"])
+  commands=["Design_PrintView", "Design_PrintDown"], see=["Design_PrintSuggest", "Design_PrintSplit", "Design_Print", "Design_Measure", "Design_PrinterTest", "Design_LaserExport"])
+A("Design_PrintSuggest", "inspect", "Design_PrintSuggest", ("Suggest Orientation", "Lage vorschlagen"),
+  (["suggest orientation", "orientation", "lay flat", "best side down", "least support", "auto orient", "print bed"],
+   ["Lage vorschlagen", "Orientierung", "flach hinlegen", "beste Seite nach unten", "wenig Stützen", "automatisch ausrichten", "Druckbett"]),
+  ("Finds the way to lay the part on the print bed with the least support material and the lowest height, and turns the Print View to it.",
+   "Sucht die Lage auf dem Druckbett mit dem wenigsten Stützmaterial und der geringsten Höhe und dreht die Druckansicht dorthin."),
+  [tool("PRINT", ("Suggest Orientation", "Lage vorschlagen")),
+   ("MyCAD tries every flat face and each axis as the bottom. It takes the lay that needs the least support; of two about equal it takes the lower one, because it prints faster and stands more firmly.",
+    "MyCAD probiert jede ebene Fläche und jede Achse als Unterseite. Es nimmt die Lage, die am wenigsten Stützen braucht; von zwei etwa gleichen die niedrigere, weil sie schneller druckt und fester steht."),
+   ("The Print View opens in that lay: red stripes show what still needs supports, green dots what lies on the bed.",
+    "Die Druckansicht öffnet sich in dieser Lage: rote Streifen zeigen, was noch Stützen braucht, grüne Punkte, was auf dem Bett liegt."),
+   ("Not what you want? Ctrl+Z puts the old lay back, or click a face and Choose Bottom Face.",
+    "Nicht, was du willst? Strg+Z stellt die alte Lage zurück, oder klick eine Fläche an und dann Unterseite wählen.")],
+  tips=[("Only lays that fit your print bed count (size in Settings › 3D Printing). If none fits, the legend says so in red, and Split for Printing cuts the part.",
+         "Es zählen nur Lagen, die auf dein Druckbett passen (Größe in Einstellungen › 3D-Druck). Passt keine, sagt die Legende das in Rot, und Zum Drucken teilen schneidet das Teil."),
+        ("A part with a load from Will It Hold? also has to hold in the lay, since a print is weaker across its layers. Then a lay with a little more support can win.",
+         "Ein Teil mit einer Last aus Hält das? muss in der Lage auch halten, weil ein Druck quer zu den Schichten schwächer ist. Dann kann eine Lage mit etwas mehr Stützen gewinnen."),
+        ("The lay is saved with the design; Print hands it to the slicer right side down.",
+         "Die Lage wird mit dem Design gespeichert; Drucken gibt sie richtig herum an den Slicer.")],
+  commands=["Design_PrintSuggest"], see=["Design_PrintView", "Design_Hold", "Design_PrintSplit", "Design_Print"])
+A("Design_PrintSplit", "inspect", "Design_PrintSplit", ("Split for Printing", "Zum Drucken teilen"),
+  (["split for printing", "too big", "print bed", "pieces", "pins", "dovetail", "cut in pieces", "large part"],
+   ["Zum Drucken teilen", "zu groß", "Druckbett", "Stücke", "Stifte", "Schwalbenschwanz", "in Stücke schneiden", "großes Teil"]),
+  ("Cuts a part that is too big for your print bed into as many equal pieces as needed, with pins that plug them together after printing.",
+   "Schneidet ein Teil, das zu groß für dein Druckbett ist, in so viele gleich lange Stücke wie nötig, mit Stiften, die sie nach dem Druck zusammenstecken."),
+  [("Optional: select the body to split. Without a selection MyCAD takes the first body that does not fit the print bed.",
+    "Optional: Wähl den Körper, der geteilt werden soll. Ohne Auswahl nimmt MyCAD den ersten Körper, der nicht aufs Druckbett passt."),
+   tool("PRINT", ("Split for Printing", "Zum Drucken teilen")),
+   ("MyCAD cuts across the direction that is too long, in the middle, and checks each piece again: one that still does not fit is cut once more.",
+    "MyCAD schneidet quer zur Richtung, die zu lang ist, in der Mitte, und prüft jedes Stück erneut: Eins, das noch nicht passt, wird noch einmal geschnitten."),
+   ("Each cut gets pins: pegs on one piece, holes with the clearance from your Printer Test in the other.",
+    "Jeder Schnitt bekommt Stifte: Zapfen am einen Stück, Bohrungen mit dem Spiel aus deinem Druckertest im anderen.")],
+  tips=[("Each cut is a Split Body step in the timeline. Double-click it to move the cut or to choose Dovetail instead of pins: a tongue that slides in from the side and cannot pull apart.",
+         "Jeder Schnitt ist ein Schritt Körper teilen in der Zeitleiste. Doppelklick darauf, um den Schnitt zu verschieben oder Schwalbenschwanz statt Stifte zu wählen: eine Feder, die seitlich einschiebt und nicht auseinandergeht."),
+        ("Ctrl+Z takes back one cut at a time. If every body fits already, MyCAD says so and cuts nothing.",
+         "Strg+Z nimmt einen Schnitt nach dem anderen zurück. Passt jeder Körper schon, sagt MyCAD das und schneidet nichts."),
+        ("Turning the part first often saves a cut: Suggest Orientation looks for a lay that fits.",
+         "Erst drehen spart oft einen Schnitt: Lage vorschlagen sucht eine Lage, die passt.")],
+  commands=["Design_PrintSplit"], see=["Design_SplitBody", "Design_PrintSuggest", "Design_PrintView", "Design_PrinterTest"])
 
 A("Design_Hold", "inspect", "Design_Hold", ("Will It Hold?", "Hält das?"),
   (["will it hold", "hold", "strength", "load", "stress", "breaks", "break", "safety", "safety factor", "fem", "simulation",
@@ -2188,6 +2226,23 @@ A("search", "utilities", "MyCAD_Search", ("Search", "Suchen"),
         ("Ask the model: Why is this red? names the step that does not compute (or the warning) and selects it; with a body selected only its steps. What depends on this? lists and selects everything that uses the selected sketch, plane or step, so you know what changes when you change it.",
          "Frag das Modell: Warum ist das rot? nennt den Schritt, der nicht rechnet (oder die Warnung), und wählt ihn; mit gewähltem Körper nur dessen Schritte. Was hängt daran? nennt und wählt alles, was die gewählte Skizze, Ebene oder den Schritt benutzt, damit du weißt, was sich mitändert.")],
   commands=["MyCAD_Search"], see=["settings"])
+A("search_gears", "utilities", "MyCAD_Search", ("Gears by Sentence", "Zahnräder per Satz"),
+  (["gear sentence", "ratio", "planetary", "cycloidal", "gear 20 teeth", "ctrl+k gear"],
+   ["Zahnrad Satz", "Übersetzung", "Planetengetriebe", "Zykloidgetriebe", "Zahnrad 20 Zähne", "Strg+K Zahnrad"]),
+  ("Type what you need into Ctrl+K and the gears lie there: one gear, a ratio, a planetary or a cycloidal drive.",
+   "Tipp in Strg+K, was du brauchst, und die Zahnräder liegen da: ein Rad, eine Übersetzung, ein Planeten- oder Zykloidgetriebe."),
+  [("Press Ctrl+K and type a sentence:", "Drück Strg+K und tipp einen Satz:"),
+   ("gear 20 teeth module 1.5: one spur gear with 20 teeth (module 1 if you leave it out).",
+    "Zahnrad 20 Zähne Modul 1,5: ein Stirnrad mit 20 Zähnen (Modul 1, wenn du es weglässt)."),
+   ("ratio 1:4: the gears that turn four times slower, snapped in, in one or two stages (3.5 alone means 1 : 3.5).",
+    "Übersetzung 1:4: die Räder, die viermal langsamer drehen, eingerastet, in einer oder zwei Stufen (3,5 allein heißt 1 : 3,5)."),
+   ("planetary 1:5 or cycloidal drive 1:15: a whole planetary gear or cycloidal drive for that ratio.",
+    "Planetengetriebe 1:5 oder Zykloidgetriebe 1:15: ein ganzes Planeten- oder Zykloidgetriebe für diese Übersetzung."),
+   ("The first result shows what it will lay; Enter lays it and opens the gear kit, where you push the gears around and turn them.",
+    "Das erste Ergebnis zeigt, was es legt; Enter legt es und öffnet den Zahnrad-Baukasten, in dem du die Räder schiebst und drehst.")],
+  tips=[("German works the same way: Zahnrad 20 Zähne, Übersetzung 1:4, Untersetzung 4, Planetengetriebe 1:5, Zykloidgetriebe 1:15.",
+         "Englisch geht genauso: gear 20 teeth, ratio 1:4, planetary 1:5, cycloidal drive 1:15.")],
+  see=["Design_GearKit", "Design_Gear", "search"])
 
 A("settings", "utilities", "MyCAD_Settings", ("Settings", "Einstellungen"),
   (["settings", "preferences", "language", "german", "english", "mouse", "keys", "glass", "liquid glass", "dark mode", "light mode",
@@ -2433,13 +2488,30 @@ A("sketch_palette", S, "Palette_LookAt", ("Sketch Palette", "Skizzenpalette"),
   tips=[("To draw freely just once, hold Shift instead of switching Snap off.",
          "Um nur einmal frei zu zeichnen, halte Umschalt, statt Fangen auszuschalten."),
         TOOLPARAMS],
-  commands=["Sketcher_ViewSketch", "Sketcher_ViewSection", "Sketcher_Grid", "Sketcher_Snap", "Design_SketchComplete", "Sketcher_SelectElementsWithDoFs"],
+  commands=["Sketcher_ViewSketch", "Sketcher_ViewSection", "Sketcher_Grid", "Sketcher_Snap", "Sketcher_SelectElementsWithDoFs"],
   see=["sketch_basics", "sketch_construction", "sketch_finish"])
 
 # --- Skizze: Abhängigkeiten -----------------------------------------------------------------------------------------
 S = "sketch_constraints"
 EITHER = ("Either select the geometry first and then click the tool, or click the tool first and then the geometry.",
           "Entweder zuerst die Geometrie auswählen und dann das Werkzeug anklicken, oder zuerst das Werkzeug und dann die Geometrie.")
+A("Design_SketchComplete", S, "Sketcher_Dimension", ("Complete Dimensions", "Maße ergänzen"),
+  (["complete dimensions", "fully defined", "missing dimensions", "auto dimension", "under constrained", "degrees of freedom"],
+   ["Maße ergänzen", "voll bestimmt", "fehlende Maße", "automatisch bemaßen", "unterbestimmt", "Freiheitsgrade"]),
+  ("Adds the dimensions a sketch still needs, the way you most likely mean them, in one step.",
+   "Ergänzt die Maße, die einer Skizze noch fehlen, so, wie du sie am wahrscheinlichsten meinst, in einem Schritt."),
+  [INSKETCH,
+   ("The palette shows what is missing, for example 4 dimensions missing. Click that row.",
+    "Die Palette zeigt, was fehlt, etwa 4 Maße fehlen. Klick auf diese Zeile."),
+   ("MyCAD adds them in this order: symmetric to the origin if the shape sits centered on it, then the shape itself (right angles for a tilted rectangle, equal sides for a square or triangle), then the sizes, then the distance to the origin.",
+    "MyCAD ergänzt sie in dieser Reihenfolge: symmetrisch zum Ursprung, wenn die Form mittig darauf liegt, dann die Form selbst (rechte Winkel für ein schräges Rechteck, gleiche Seiten für ein Quadrat oder Dreieck), dann die Größen, dann den Abstand zum Ursprung."),
+   ("The sizes are the ones you drew. Double-click a dimension to type the real value.",
+    "Die Größen sind die gezeichneten. Doppelklick auf ein Maß, um den echten Wert einzutippen.")],
+  tips=[("All new dimensions are one step: Ctrl+Z takes them back together.",
+         "Alle neuen Maße sind ein Schritt: Strg+Z nimmt sie zusammen zurück."),
+        ("A fully defined sketch keeps its shape when you change something before it in the timeline.",
+         "Eine voll bestimmte Skizze behält ihre Form, wenn du davor in der Zeitleiste etwas änderst.")],
+  commands=["Design_SketchComplete"], see=["sketch_palette", "sketch_constraints", "sketch_finish"])
 A("sketch_dimension", S, "Sketcher_Dimension", ("Dimension", "Bemaßung"),
   (["dimension", "size", "length", "distance", "radius", "diameter", "angle", "measure in sketch"], ["Bemaßung", "Maß", "Länge", "Abstand", "Radius", "Durchmesser", "Winkel", "bemaßen"]),
   ("One tool for every size: length, distance, radius, diameter and angle – it picks the right kind from what you click.",
@@ -2548,17 +2620,19 @@ def main():
                 break
         data["articles"].append(a)
     text = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
-    if "--check" in sys.argv:  # tests/run_all.sh: help.json muss aus dieser Datei erzeugt sein (nie von Hand ändern)
-        same = (HELP / "help.json").read_text(encoding="utf-8") == text
-        print("help.json ist aktuell" if same else "help.json weicht ab: Texte in tools/help_content.py ändern und neu erzeugen")
+    used = {img["file"] for a in data["articles"] for img in a.get("images", [])}
+    files = ["help.json"] + sorted("images/" + f for f in used)  # nur, was ein Artikel zeigt (Standbild hinter Clip nicht)
+    qrc = ('<RCC>\n    <qresource prefix="/mycad/help">\n'
+           + "".join("        <file>%s</file>\n" % f for f in files) + "    </qresource>\n</RCC>\n")
+    if "--check" in sys.argv:  # tests/run_all.sh: help.json und help.qrc müssen aus dieser Datei erzeugt sein
+        # help.qrc mit: 22 neue Clips waren in help.json, fehlten aber im qrc und so in der App (08.12.)
+        same = all((HELP / n).read_text(encoding="utf-8") == t for n, t in (("help.json", text), ("help.qrc", qrc)))
+        print("help.json und help.qrc sind aktuell" if same else
+              "help.json oder help.qrc weicht ab: Texte in tools/help_content.py ändern und neu erzeugen")
         sys.exit(0 if same else 1)
     # UTF-8 ausdrücklich: unter Windows schriebe Python sonst cp1252 und bräche mitten in der Datei ab
     (HELP / "help.json").write_text(text, encoding="utf-8")
-    used = {img["file"] for a in data["articles"] for img in a.get("images", [])}
-    files = ["help.json"] + sorted("images/" + f for f in used)  # nur, was ein Artikel zeigt (Standbild hinter Clip nicht)
-    (HELP / "help.qrc").write_text('<RCC>\n    <qresource prefix="/mycad/help">\n'
-                                   + "".join("        <file>%s</file>\n" % f for f in files) + "    </qresource>\n</RCC>\n",
-                                   encoding="utf-8")
+    (HELP / "help.qrc").write_text(qrc, encoding="utf-8")
     print("%d Artikel, %d Bilder, davon %d Clips" % (len(ARTICLES), len(files) - 1, sum(f.endswith(".gif") for f in files)))
 
 

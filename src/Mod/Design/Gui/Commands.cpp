@@ -7230,6 +7230,11 @@ void showMeasurePrint(App::Document* doc)
     table->setObjectName(QStringLiteral("MeasureTable"));
     table->setHorizontalHeaderLabels({T("ID"), T("Body"), T("Feature"), T("Drawn"), T("Measured")});
     table->verticalHeader()->hide();
+    // die übrigen Spalten nach Inhalt und Kopf, beim Anzeigen: resizeColumnsToContents vorher maß noch ohne das
+    // Stylesheet, Körper, Gezeichnet und Gemessen waren dann abgeschnitten („P…“, „4…“)
+    for (int c : {0, 1, 3, 4}) {
+        table->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    }
     table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     table->setAccessibleName(T("Measure the Print"));
     for (int i = 0; i < rows.size(); ++i) {
@@ -7245,7 +7250,6 @@ void showMeasurePrint(App::Document* doc)
         table->setItem(i, 3, fixed(QLocale().toString(r[QStringLiteral("diameter")].toDouble(), 'f', 2)));
         table->setItem(i, 4, new QTableWidgetItem());
     }
-    table->resizeColumnsToContents();
     // Enter im Feld übernimmt und öffnet das Feld der nächsten Zeile: ein Messschieber nach dem anderen Wert
     QObject::connect(table, &QTableWidget::itemChanged, table, [table](QTableWidgetItem* item) {
         if (item->column() == 4 && !item->text().trimmed().isEmpty() && item->row() + 1 < table->rowCount()) {
