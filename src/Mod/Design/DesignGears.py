@@ -501,7 +501,6 @@ def _solve(by, edges, planets, group, driver):
     """F4 Kinematik als lineares Gleichungssystem: je Eingriff (ω_b − ω_Steg) = k (ω_a − ω_Steg) (Willis), gestapelt
     und Riemen ω_b = k ω_a, festgehalten ω = 0, Antrieb ω = 1. Widerspricht es sich, klemmt es. Bleibt etwas frei
     (nichts hält, Steg lose), gilt der Steg als fest, dann das Hohlrad: wie ein Rad auf fester Achse"""
-    import numpy as np
     names = sorted(group)
     at = {n: i for i, n in enumerate(names)}
     rows, rhs = [], []
@@ -529,17 +528,38 @@ def _solve(by, edges, planets, group, driver):
         else:
             row([(b.name, 1.0), (a.name, -k)])
     free = [n for n in names if by[n].kind == "carrier"] + [n for n in names if by[n].kind == "ring"]
-    while True:
-        m, v = np.array(rows), np.array(rhs)
-        if np.linalg.matrix_rank(m) >= len(names) or not free:
-            break
+    while _eliminate(rows, rhs, len(names))[1] < len(names) and free:
         n = free.pop(0)
         if n != driver.name and not by[n].held:
             row([(n, 1.0)])
-    m, v = np.array(rows), np.array(rhs)
-    x = np.linalg.lstsq(m, v, rcond=None)[0]
-    jam = float(np.abs(m @ x - v).max()) > 1e-9
-    return {n: float(x[at[n]]) for n in names}, jam
+    x = _eliminate(rows, rhs, len(names))[0]
+    jam = max(abs(sum(c * xi for c, xi in zip(r, x)) - v) for r, v in zip(rows, rhs)) > 1e-9
+    return {n: x[at[n]] for n in names}, jam
+
+
+def _eliminate(rows, rhs, n):
+    """Gauß-Jordan mit Spaltenpivot: (Lösung, Rang); freie Unbekannte 0. Ohne numpy: das AppImage und das Flatpak
+    bringen es nicht mit (vorher drehte dort nichts mit Steg oder festgehaltenem Rad)"""
+    m = [list(r) + [v] for r, v in zip(rows, rhs)]
+    scale = max([abs(c) for r in rows for c in r] + [1.0])
+    pivots, top = [], 0
+    for col in range(n):
+        best = max(range(top, len(m)), key=lambda i: abs(m[i][col]), default=None)
+        if best is None or abs(m[best][col]) <= 1e-12 * scale:
+            continue
+        m[top], m[best] = m[best], m[top]
+        p = m[top][col]
+        m[top] = [c / p for c in m[top]]
+        for i in range(len(m)):
+            if i != top and m[i][col]:
+                f = m[i][col]
+                m[i] = [a - f * b for a, b in zip(m[i], m[top])]
+        pivots.append(col)
+        top += 1
+    x = [0.0] * n
+    for i, col in enumerate(pivots):
+        x[col] = m[i][n]
+    return x, len(pivots)
 
 
 def _chain(edges, driver):

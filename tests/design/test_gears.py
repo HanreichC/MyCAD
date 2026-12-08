@@ -619,7 +619,22 @@ class Labels(DesignTest):
 
 
 class Planetary(DesignTest):
-    """F4: Planetengetriebe; Steg mit Zapfen, Planeten wandern mit, festgehaltenes Hohlrad"""
+    """F4: Planetengetriebe; Steg mit Zapfen, Planeten wandern mit, festgehaltenes Hohlrad. Ohne numpy wie im AppImage
+    und im Flatpak (die bringen es nicht mit; vorher drehte dort nichts mit Steg)"""
+
+    def setUp(self):
+        import sys
+        super().setUp()
+        self.numpy = sys.modules.get("numpy")
+        sys.modules["numpy"] = None  # import numpy schlägt fehl
+
+    def tearDown(self):
+        import sys
+        if self.numpy is None:
+            del sys.modules["numpy"]
+        else:
+            sys.modules["numpy"] = self.numpy
+        super().tearDown()
 
     def parts(self):
         gs = G.gears(self.doc)
