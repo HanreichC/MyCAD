@@ -46,6 +46,7 @@
 #include <BRep_Builder.hxx>
 #include <TopoDS_Compound.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepGProp.hxx>
 #include <BRep_Tool.hxx>
@@ -154,7 +155,7 @@ const char* HoleEnums[] = {"Simple", "Counterbore", "Countersink", nullptr};
 const char* PrimitiveEnums[] = {"Box", "Cylinder", "Sphere", "Torus", "Coil", "Socket Head Screw", "Countersunk Screw",
                                 "Button Head Screw", "Hex Nut", "Washer", "Heat-Set Insert", "Ball Bearing", "Disc Magnet",
                                 "Block Magnet", "Aluminum Profile", "Spur Gear", "Print-in-Place Hinge", "Snap Hook",
-                                "Snap Hook Recess", "Gear Rack", "Ring Gear", "GT2 Pulley", "Planet Carrier", "Bevel Gear", "Worm", "Cycloid Disc", "Pin Ring", "Living Hinge", "Flexure", "Kerf Bend", nullptr};
+                                "Snap Hook Recess", "Gear Rack", "Ring Gear", "GT2 Pulley", "Planet Carrier", "Bevel Gear", "Worm", "Cycloid Disc", "Pin Ring", "Living Hinge", "Flexure", "Kerf Bend", "Eccentric Shaft", nullptr};
 const char* BearingEnums[] = {"623", "624", "625", "626", "608", "6000", "6001", "6200", nullptr};
 const char* ProfileEnums[] = {"2020", "2040", "3030", nullptr};
 const char* CenterEnums[] = {"Origin", "Body center", nullptr};
@@ -2366,6 +2367,13 @@ double Design::printCompensation(double diameter, bool hole)
     return (diameter - c) / k - diameter;
 }
 
+double Design::printGearSpan()
+{
+    const double c = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD")
+                         ->GetFloat("PrintGearSpan", 0.0);
+    return std::abs(c) <= 1 ? c : 0;  // Unsinn in den Einstellungen nicht in die Geometrie tragen
+}
+
 double Design::mass(const Part::Feature* body)
 {
     const Materials::Material& material = body->ShapeMaterial.getValue();
@@ -3421,7 +3429,8 @@ Base::Vector3d bedSize()
 }
 }  // namespace
 
-Base::Vector3d Design::suggestPrintUp(const std::vector<Part::TopoShape>& shapes, double maxAngle, const Base::Vector3d& bed)
+Base::Vector3d Design::suggestPrintUp(const std::vector<Part::TopoShape>& shapes, double maxAngle, const Base::Vector3d& bed,
+                                      const std::function<double(const Base::Vector3d&)>& extra)
 {
     const std::vector<PrintTriangle> tris = printTriangles(shapes);
     if (tris.empty()) {
@@ -3489,6 +3498,9 @@ Base::Vector3d Design::suggestPrintUp(const std::vector<Part::TopoShape>& shapes
         if (std::ranges::any_of(each, [&](const auto& t) { return !fitsBed(printExtents(t, up), bed); })) {
             cost += 100;
         }
+        if (extra) {
+            cost += extra(up);
+        }
         if (cost < bestCost - 1e-9) {
             bestCost = cost;
             best = up;
@@ -3502,7 +3514,34 @@ Base::Vector3d Design::suggestPrintUp(App::Document* doc)
     const double angle = App::GetApplication()
                              .GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD")
                              ->GetFloat("OverhangAngle", 45);
-    return suggestPrintUp(visiblePrintShapes(doc), angle, bedSize());
+    // A2: je Körper mit Lastfall einmal rechnen (die Spannung hängt nicht von der Lage ab, nur die Festigkeit quer zu
+    // den Schichten); hält er in einer Lage nicht (Sicherheit unter 2), kostet sie mehr als jedes Stützmaterial
+    std::vector<std::tuple<HoldResult, Base::Rotation, double>> loaded;
+    for (auto obj : doc->getObjectsOfType(Body::getClassTypeId())) {
+        auto body = static_cast<Body*>(obj);
+        if (!body->Visibility.getValue() || body->Load.getStrValue().empty() || body->Shape.getShape().isNull()) {
+            continue;
+        }
+        const HoldCase c = holdCase(body);
+        const double force = holdForce(c.amount);
+        if (force > 0 && !c.load.empty() && !c.fixed.empty()) {
+            HoldResult r = holdCheck(body, c);
+            if (r.error.empty()) {
+                loaded.emplace_back(std::move(r), componentOf(body)->globalPlacement().getRotation().inverse(), force);
+            }
+        }
+    }
+    const auto holds = [&loaded](const Base::Vector3d& up) {
+        double cost = 0;
+        for (const auto& [r, toBody, force] : loaded) {
+            Base::Vector3d local;
+            toBody.multVec(up, local);
+            const double s = holdSafety(r, local, force);
+            cost += s >= 2 ? 0 : 20 + 20 * (2 - std::max(s, 0.0));
+        }
+        return cost;
+    };
+    return suggestPrintUp(visiblePrintShapes(doc), angle, bedSize(), loaded.empty() ? std::function<double(const Base::Vector3d&)>() : holds);
 }
 
 Base::Vector3d Design::printSize(Body* body)
@@ -4701,6 +4740,7 @@ PROPERTY_SOURCE(Design::Body, Part::Feature)
 Body::Body()
 {
     ADD_PROPERTY_TYPE(Tip, (nullptr), "Design", App::Prop_Hidden, "Last feature that changed this body");
+    ADD_PROPERTY_TYPE(Load, (""), "Design", App::PropertyType(App::Prop_Hidden | App::Prop_Output), "Load case of Will It Hold?");
 }
 
 App::DocumentObjectExecReturn* Body::execute()
@@ -8431,7 +8471,7 @@ enum PrimitiveType : long
 {
     BoxType, CylinderType, SphereType, TorusType, CoilType, SocketScrew, CountersunkScrew, ButtonScrew, HexNut, Washer,
     HeatSetInsert, BallBearing, DiscMagnet, BlockMagnet, AluProfile, SpurGear, Hinge, SnapHook, SnapRecess, GearRack, RingGear,
-    GT2Pulley, PlanetCarrier, BevelGear, Worm, CycloidDisc, PinRing, LivingHinge, Flexure, KerfBend
+    GT2Pulley, PlanetCarrier, BevelGear, Worm, CycloidDisc, PinRing, LivingHinge, Flexure, KerfBend, EccentricShaft
 };
 
 /// Scharnier zum Drucken in einem Stück, flach auf dem Bett: Achse entlang X auf Höhe r, Blatt A nach -Y, Blatt B nach
@@ -8859,6 +8899,23 @@ bool pinRing(int n, double R, double pin, double e, double h, double back, TopoD
     return true;
 }
 
+/// F5 Exzenterwelle: Nocken (Radius cam, Dicke h nach +Z) um e zur +X-Seite versetzt, darin die Welle (Ø shaft) um
+/// den Ursprung, die oben und unten stub weit herausragt. Die Welle liegt ganz im Nocken, sonst bräche er ab
+bool eccentricShaft(double cam, double e, double h, double shaft, double stub, TopoDS_Shape& shape, std::string& error)
+{
+    if (cam <= 0 || e <= 0 || h <= 0 || shaft <= 0 || stub < 0) {
+        error = "An eccentric shaft needs a cam, an eccentricity, a thickness and a shaft";
+        return false;
+    }
+    if (shaft / 2 + e > cam - 0.3) {
+        error = "The shaft is too thick for this cam: it has to stay inside it";
+        return false;
+    }
+    shape = BRepAlgoAPI_Fuse(BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -stub), gp::DZ()), shaft / 2, h + 2 * stub).Shape(),
+                             BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(e, 0, 0), gp::DZ()), cam, h).Shape()).Shape();
+    return true;
+}
+
 /// F3d Schnecke: Kern bis zum Fußkreis, darauf starts Gänge eines Trapezgewindes (axialer Modul m, Flanken unter α,
 /// Kopf m über dem Teilradius r, Fuß 1,25 m darunter), rechtsgängig, Länge length entlang +Z. Wie beim Gewinde: das
 /// Profil in der XZ-Ebene läuft über eine Schraubenlinie und bleibt parallel zur Achse
@@ -9192,6 +9249,12 @@ void Primitive::onChanged(const App::Property* prop)
             Bore.setStatus(App::Property::Hidden, t != CycloidDisc);
             Back.setStatus(App::Property::Hidden, t != PinRing);
         }
+        if (t == EccentricShaft) {  // Nocken (Radius, Dicke, Versatz), Welle (Bohrung = ihr Ø, Länge = Überstand)
+            for (App::Property* p : std::initializer_list<App::Property*> {&Radius, &Height, &Eccentricity, &Bore, &Length,
+                                                                           &Rotation}) {
+                p->setStatus(App::Property::Hidden, false);
+            }
+        }
         if (t == Worm) {  // Modul, Gänge (Teeth), Teilradius, Länge, Eingriffswinkel, Spiel, Bohrung
             for (App::Property* p : std::initializer_list<App::Property*> {&Module, &Teeth, &PressureAngle, &Rotation, &Backlash,
                                                                            &Radius, &Length, &Bore}) {
@@ -9295,6 +9358,9 @@ bool Primitive::makeTool(Part::TopoShape& tool, std::string& error) const
     }
     const double l = Length.getValue(), w = Width.getValue(), h = Height.getValue();
     const double r = Radius.getValue(), r2 = TubeRadius.getValue();
+    // F8: so viel kommt die Zahnweite gedruckt größer heraus (Nachmessen); die Zähne um so viel dünner zeichnen.
+    // ponytail: dünner gedruckte Flanken gleicht das nur bis Spiel 0 aus (negatives Spiel kennen die Räder nicht)
+    const double play = std::max(0.0, Backlash.getValue() + printGearSpan() / std::cos(PressureAngle.getValue() * M_PI / 180));
     TopoDS_Shape shape;
     try {
         switch (Type.getValue()) {
@@ -9374,20 +9440,25 @@ bool Primitive::makeTool(Part::TopoShape& tool, std::string& error) const
                 break;
             case SpurGear:
                 if (!spurGear(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), h, Bore.getValue(),
-                              ProfileShift.getValue(), Backlash.getValue(), shape, error, HelixAngle.getValue(),
+                              ProfileShift.getValue(), play, shape, error, HelixAngle.getValue(),
                               Herringbone.getValue(), TipChamfer.getValue())) {
                     return false;
                 }
                 break;
             case GearRack:
                 if (!gearRack(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), h, Back.getValue(),
-                              Backlash.getValue(), shape, error, HelixAngle.getValue(), Herringbone.getValue())) {
+                              play, shape, error, HelixAngle.getValue(), Herringbone.getValue())) {
                     return false;
                 }
                 break;
             case CycloidDisc:
                 if (!cycloidDisc(int(Teeth.getValue()), r, PinDiameter.getValue(), Eccentricity.getValue(), h,
                                  int(Planets.getValue()), l, Bore.getValue(), Backlash.getValue(), shape, error)) {
+                    return false;
+                }
+                break;
+            case EccentricShaft:
+                if (!eccentricShaft(r, Eccentricity.getValue(), h, Bore.getValue(), l, shape, error)) {
                     return false;
                 }
                 break;
@@ -9399,13 +9470,13 @@ bool Primitive::makeTool(Part::TopoShape& tool, std::string& error) const
                 break;
             case Worm:
                 if (!wormShaft(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), l, r, Bore.getValue(),
-                               Backlash.getValue(), shape, error)) {
+                               play, shape, error)) {
                     return false;
                 }
                 break;
             case BevelGear:
                 if (!bevelGear(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), h, PitchAngle.getValue(),
-                               Bore.getValue(), Backlash.getValue(), shape, error)) {
+                               Bore.getValue(), play, shape, error)) {
                     return false;
                 }
                 break;
@@ -9421,7 +9492,7 @@ bool Primitive::makeTool(Part::TopoShape& tool, std::string& error) const
                 break;
             case RingGear:
                 if (!ringGear(Module.getValue(), int(Teeth.getValue()), PressureAngle.getValue(), h, Back.getValue(),
-                              Backlash.getValue(), shape, error, HelixAngle.getValue(), Herringbone.getValue())) {
+                              play, shape, error, HelixAngle.getValue(), Herringbone.getValue())) {
                     return false;
                 }
                 break;
@@ -11210,4 +11281,903 @@ void Scribble::setStrokes(const std::vector<Stroke>& strokes)
     Normals.setValues(normals);
     Depths.setValues(depths);
     Counts.setValues(counts);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A2 Hält das? Grober linear-elastischer Voxel-Löser. Das Teil wird zu Würfeln (Voxel, Mittelpunkt im Körper, je
+// Spalte ein exakter Strahl), jeder Würfel ein trilinearer Quader mit 8 Knoten. Feste Flächen halten ihre Knoten, die
+// Last verteilt sich nach Fläche über die Knoten ihrer Flächen. Konjugierte Gradienten mit Diagonal-Vorkonditionierung,
+// ohne Matrix: jeder Knoten sammelt von seinen bis zu 8 Würfeln (keine Schreibkonflikte), verteilt auf alle Kerne.
+// Spannung in der Mitte jedes Würfels, geglättet über Nachbarn gleicher Tiefe unter der Oberfläche (Treppenkanten und
+// Lastpunkte wären sonst Spitzen; quer durch die Dicke gemittelt verschwände die Biegung). Wände zählen voll, das
+// Innere mit der Füllung. Sicherheit: Festigkeit in der Schichtebene gegen die Vergleichsspannung (von Mises) und
+// across × Festigkeit gegen Zug senkrecht zu den Schichten.
+// ponytail: dünner als ein Würfel verschwindet, mit nur einem Würfel über die Dicke sind lineare Würfel in Biegung zu
+// steif, Schub zwischen den Schichten zählt nicht, große Verformung (TPU) nicht; eine Abschätzung, kein Nachweis.
+// Mehr Würfel in derselben Zeit gingen mit Mehrgitter-Vorkonditionierung.
+
+namespace
+{
+/// Dehnung aus den Verschiebungen der 8 Knoten am Punkt p des Einheitswürfels (B, Voigt: xx yy zz xy yz zx);
+/// Knoten n liegt bei (n & 1, n >> 1 & 1, n >> 2 & 1). B muss vorher null sein.
+void cubeStrain(const double p[3], double B[6][24])
+{
+    for (int n = 0; n < 8; ++n) {
+        const int c[3] = {n & 1, n >> 1 & 1, n >> 2 & 1};
+        double d[3];
+        for (int a = 0; a < 3; ++a) {
+            d[a] = c[a] ? 1 : -1;
+            for (int b = 0; b < 3; ++b) {
+                if (b != a) {
+                    d[a] *= c[b] ? p[b] : 1 - p[b];
+                }
+            }
+        }
+        B[0][3 * n] = d[0];
+        B[1][3 * n + 1] = d[1];
+        B[2][3 * n + 2] = d[2];
+        B[3][3 * n] = d[1];
+        B[3][3 * n + 1] = d[0];
+        B[4][3 * n + 1] = d[2];
+        B[4][3 * n + 2] = d[1];
+        B[5][3 * n] = d[2];
+        B[5][3 * n + 2] = d[0];
+    }
+}
+
+/// isotrope Elastizität für E = 1
+void elasticity(double nu, double D[6][6])
+{
+    const double lambda = nu / ((1 + nu) * (1 - 2 * nu)), mu = 1 / (2 * (1 + nu));
+    for (int i = 0; i < 6; ++i) {
+        for (int j = 0; j < 6; ++j) {
+            D[i][j] = 0;
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            D[i][j] = lambda;
+        }
+        D[i][i] = lambda + 2 * mu;
+        D[i + 3][i + 3] = mu;
+    }
+}
+
+/// Steifigkeit des Würfels mit Kante 1 und E = 1 (2×2×2 Gauß); ein Würfel mit Kante h und E hat E · h · K
+std::array<double, 576> cubeStiffness(double nu)
+{
+    double D[6][6];
+    elasticity(nu, D);
+    std::array<double, 576> K {};
+    const double g = 0.5 / std::sqrt(3.0);
+    for (int q = 0; q < 8; ++q) {
+        const double p[3] = {0.5 + (q & 1 ? g : -g), 0.5 + (q & 2 ? g : -g), 0.5 + (q & 4 ? g : -g)};
+        double B[6][24] = {};
+        cubeStrain(p, B);
+        for (int a = 0; a < 24; ++a) {
+            for (int b = 0; b < 24; ++b) {
+                double sum = 0;
+                for (int i = 0; i < 6; ++i) {
+                    for (int j = 0; j < 6; ++j) {
+                        sum += B[i][a] * D[i][j] * B[j][b];
+                    }
+                }
+                K[a * 24 + b] += sum / 8;
+            }
+        }
+    }
+    return K;
+}
+
+/// fn(from, to) über [0, count), verteilt auf alle Kerne
+void parallelFor(size_t count, const std::function<void(size_t, size_t)>& fn)
+{
+    const size_t threads = std::clamp<size_t>(count / 4000, 1, std::max(1U, std::thread::hardware_concurrency()));
+    std::vector<std::thread> pool;
+    for (size_t t = 1; t < threads; ++t) {
+        pool.emplace_back(fn, count * t / threads, count * (t + 1) / threads);
+    }
+    fn(0, count / threads);
+    for (auto& t : pool) {
+        t.join();
+    }
+}
+
+/// Dreieck (a, b, c) in n × n kleine Dreiecke teilen
+void subdivide(const Base::Vector3d& a, const Base::Vector3d& b, const Base::Vector3d& c, int n,
+               const std::function<void(const Base::Vector3d&, const Base::Vector3d&, const Base::Vector3d&)>& fn)
+{
+    const auto at = [&](int i, int j) { return a + (b - a) * (double(i) / n) + (c - a) * (double(j) / n); };
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n - i; ++j) {
+            fn(at(i, j), at(i + 1, j), at(i, j + 1));
+            if (i + j < n - 1) {
+                fn(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+            }
+        }
+    }
+}
+
+/// Punkte auf den Flächen names (höchstens step auseinander), je mit ihrem Anteil an der Fläche
+std::vector<std::pair<Base::Vector3d, double>> facePoints(const Part::TopoShape& shape, const std::vector<std::string>& names,
+                                                          double step)
+{
+    std::vector<std::pair<Base::Vector3d, double>> out;
+    for (const auto& name : names) {
+        const Part::TopoShape face = shape.getSubTopoShape(name.c_str(), true);
+        if (face.isNull() || face.getShape().ShapeType() != TopAbs_FACE) {
+            continue;
+        }
+        std::vector<Base::Vector3d> points;
+        std::vector<Data::ComplexGeoData::Facet> facets;
+        face.getFaces(points, facets, step / 4);
+        for (const auto& f : facets) {
+            const Base::Vector3d &a = points[f.I1], &b = points[f.I2], &c = points[f.I3];
+            const double area = ((b - a) % (c - a)).Length() / 2;
+            const int n = std::clamp(int(std::ceil(std::max({(b - a).Length(), (c - b).Length(), (a - c).Length()}) / step)), 1, 100);
+            subdivide(a, b, c, n, [&](const Base::Vector3d& p, const Base::Vector3d& q, const Base::Vector3d& r) {
+                out.emplace_back((p + q + r) / 3, area / (n * n));
+            });
+        }
+    }
+    return out;
+}
+
+/// Punkt und nach außen zeigende Normale mitten in der Fläche (Mitte ihres größten Netzdreiecks: liegt sicher auf ihr)
+bool faceAnchor(const Part::TopoShape& face, Base::Vector3d& point, Base::Vector3d& normal)
+{
+    std::vector<Base::Vector3d> points;
+    std::vector<Data::ComplexGeoData::Facet> facets;
+    face.getFaces(points, facets, 0.05);
+    double best = 0;
+    for (const auto& f : facets) {
+        const Base::Vector3d &a = points[f.I1], &b = points[f.I2], &c = points[f.I3];
+        const Base::Vector3d n = (b - a) % (c - a);
+        if (n.Length() > best) {
+            best = n.Length();
+            point = (a + b + c) / 3;
+            normal = n / n.Length();
+        }
+    }
+    return best > 0;
+}
+}  // namespace
+
+HoldMaterial Design::holdMaterial()
+{
+    // ponytail: Richtwerte für gedruckte Teile in der Schichtebene (Maker-Messungen, Herstellerangaben, eher vorsichtig);
+    // quer zu den Schichten in Versuchen gut die Hälfte (ein FDM-Versuch: ~55 %), je Filament einstellbar
+    struct Row
+    {
+        const char* name;
+        double stiffness, strength, across;
+    };
+    static const Row rows[] = {{"PLA", 3300, 40, 0.5},   {"PETG", 2000, 35, 0.55}, {"ABS", 1900, 28, 0.45}, {"ASA", 1900, 30, 0.45},
+                               {"Nylon", 1400, 35, 0.5}, {"PP", 1100, 18, 0.5},    {"TPU", 30, 15, 0.6}};
+    ParameterGrp::handle params = App::GetApplication().GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD");
+    const std::string name = params->GetASCII("EstimateMaterial", "PLA");
+    const Row* row = &rows[0];
+    for (const auto& r : rows) {
+        if (name == r.name) {
+            row = &r;
+        }
+    }
+    HoldMaterial m;
+    m.stiffness = row->stiffness;
+    m.strength = row->strength;
+    m.across = std::clamp(params->GetFloat(("LayerStrength" + std::string(row->name)).c_str(), row->across * 100) / 100, 0.05, 1.0);
+    m.infill = std::clamp(params->GetFloat("EstimateInfill", 15) / 100, 0.0, 1.0);
+    return m;
+}
+
+HoldResult Design::holdCheck(Part::TopoShape shape, const std::vector<std::string>& load, const Base::Vector3d& force,
+                             const std::vector<std::string>& fixed, const HoldMaterial& material, int cells)
+{
+    HoldResult r;
+    r.across = material.across;
+    // auf einer Kopie ohne Netz: hängt an den Flächen schon eins (Anzeige, ein früherer Aufruf), schneiden die Strahlen
+    // und liegen die Punkte der Flächen anders, und dieselbe Frage gab zweimal verschiedene Antworten (Fuzz: Schnecke
+    // 6120, dann 5966 Würfel). Die Kopie hat dieselben Flächen in derselben Reihenfolge (FaceN bleibt)
+    shape = Part::TopoShape(BRepBuilderAPI_Copy(shape.getShape(), true, false).Shape());
+    shape.setPlacement(Base::Placement());
+    const TopoDS_Shape& solid = shape.getShape();
+    if (load.empty()) {
+        r.error = "Choose the face the load acts on.";
+        return r;
+    }
+    if (fixed.empty()) {
+        r.error = "Choose at least one face that is held: screwed, glued or clamped.";
+        return r;
+    }
+    GProp_GProps vp, sp;
+    if (!solid.IsNull()) {
+        BRepGProp::VolumeProperties(solid, vp);
+        BRepGProp::SurfaceProperties(solid, sp);
+    }
+    const double volume = std::abs(vp.Mass()), area = sp.Mass();
+    if (solid.IsNull() || volume < 1e-9 || force.Length() < 1e-12) {
+        r.error = "This body has no volume.";
+        return r;
+    }
+    // Kante: etwa cells Würfel, aber drei über die typische Dicke (2 V / A), dann höchstens dreimal so viele
+    double h = std::cbrt(volume / std::max(cells, 100));
+    h = std::max(std::min(h, 2 * volume / area / 3), std::cbrt(volume / (3.0 * std::max(cells, 100))));
+    const Base::BoundBox3d box = shape.getBoundBox();
+    int nx = 0, ny = 0, nz = 0;
+    for (;; h *= 1.25) {  // ein dünnes, sperriges Teil (Stab quer durch den Raum) füllt sein Gitter kaum
+        nx = std::max(1, int(std::ceil(box.LengthX() / h)));
+        ny = std::max(1, int(std::ceil(box.LengthY() / h)));
+        nz = std::max(1, int(std::ceil(box.LengthZ() / h)));
+        if (double(nx) * ny * nz <= 6e6) {
+            break;
+        }
+    }
+    r.voxel = h;
+    const Base::Vector3d origin(box.MinX - (nx * h - box.LengthX()) / 2, box.MinY - (ny * h - box.LengthY()) / 2,
+                                box.MinZ - (nz * h - box.LengthZ()) / 2);
+    const auto cell = [&](int i, int j, int k) { return size_t(i) + size_t(nx) * (size_t(j) + size_t(ny) * size_t(k)); };
+    // Voxel: welcher Anteil im Körper liegt, je Spalte 3 × 3 Strahlen nach oben (in der Höhe genau). Ein Voxel zählt ab
+    // einem Viertel, mit seinem Anteil an Steifigkeit und Festigkeit: sonst spränge die Dicke auf ganze Voxel (10 mm
+    // als 19 × 0,55 = 10,45 mm: ein Drittel steifer). Die Strahlen liegen ein wenig schief im Raster, damit keiner genau
+    // an einer senkrechten Wand oder Kante entlang läuft
+    std::vector<float> fill(size_t(nx) * ny * nz, 0.0F);
+    const double z0 = origin.z - h;
+    castRays(solid, size_t(nx) * ny, [&](IntCurvesFace_ShapeIntersector& rays, size_t column) {
+        const int i = int(column % nx), j = int(column / nx);
+        for (int sub = 0; sub < 9; ++sub) {
+            const gp_Pnt from(origin.x + (i + (sub % 3 + 0.5137) / 3) * h, origin.y + (j + (sub / 3 + 0.4931) / 3) * h, z0);
+            rays.Perform(gp_Lin(from, gp_Dir(0, 0, 1)), 0, nz * h + 2 * h);
+            std::vector<std::pair<double, bool>> hits;
+            for (int k = 1; rays.IsDone() && k <= rays.NbPnt(); ++k) {
+                gp_Pnt p;
+                gp_Vec n;
+                BRepGProp_Face(rays.Face(k)).Normal(rays.UParameter(k), rays.VParameter(k), p, n);
+                hits.emplace_back(rays.WParameter(k), n.Z() < 0);
+            }
+            std::sort(hits.begin(), hits.end());
+            bool in = false;
+            double start = 0;
+            for (const auto& [t, into] : hits) {
+                if (into && !in) {
+                    in = true;
+                    start = t;
+                }
+                else if (!into && in) {
+                    in = false;
+                    // Voxel k reicht über dem Start des Strahls von h + k h bis h + (k + 1) h
+                    for (int k = std::max(0, int(std::floor(start / h)) - 1); k < nz && h + k * h < t; ++k) {
+                        const double overlap = std::min(t, h + (k + 1) * h) - std::max(start, h + k * h);
+                        if (overlap > 0) {
+                            fill[cell(i, j, k)] += float(overlap / h / 9);
+                        }
+                    }
+                }
+            }
+        }
+    });
+    std::vector<char> inside(fill.size(), 0);
+    for (size_t c = 0; c < fill.size(); ++c) {
+        inside[c] = fill[c] >= 0.25F;
+    }
+    // Knoten der Würfel im Körper, dann feste und belastete Knoten: der nächste Knoten zu jedem Punkt der Flächen
+    const int mx = nx + 1, my = ny + 1, mz = nz + 1;
+    const auto grid = [&](int i, int j, int k) { return size_t(i) + size_t(mx) * (size_t(j) + size_t(my) * size_t(k)); };
+    std::vector<char> used(size_t(mx) * my * mz, 0);
+    for (int k = 0; k < nz; ++k) {
+        for (int j = 0; j < ny; ++j) {
+            for (int i = 0; i < nx; ++i) {
+                if (inside[cell(i, j, k)]) {
+                    for (int n = 0; n < 8; ++n) {
+                        used[grid(i + (n & 1), j + (n >> 1 & 1), k + (n >> 2 & 1))] = 1;
+                    }
+                }
+            }
+        }
+    }
+    const auto nearestNode = [&](const Base::Vector3d& p) -> long {
+        const Base::Vector3d g = (p - origin) / h;
+        long best = -1;
+        double bestDist = 2.5 * 2.5;
+        for (int k = int(std::lround(g.z)) - 2; k <= int(std::lround(g.z)) + 2; ++k) {
+            for (int j = int(std::lround(g.y)) - 2; j <= int(std::lround(g.y)) + 2; ++j) {
+                for (int i = int(std::lround(g.x)) - 2; i <= int(std::lround(g.x)) + 2; ++i) {
+                    if (i < 0 || j < 0 || k < 0 || i >= mx || j >= my || k >= mz || !used[grid(i, j, k)]) {
+                        continue;
+                    }
+                    const double d = (g - Base::Vector3d(i, j, k)).Sqr();
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = long(grid(i, j, k));
+                    }
+                }
+            }
+        }
+        return best;
+    };
+    std::set<size_t> fixedNodes;
+    for (const auto& [p, w] : facePoints(shape, fixed, h / 2)) {
+        if (const long n = nearestNode(p); n >= 0) {
+            fixedNodes.insert(size_t(n));
+        }
+    }
+    std::map<size_t, Base::Vector3d> loads;
+    double total = 0;
+    for (const auto& [p, w] : facePoints(shape, load, h / 2)) {
+        if (const long n = nearestNode(p); n >= 0) {
+            loads[size_t(n)] += force * w;
+            total += w;
+        }
+    }
+    if (fixedNodes.size() < 3) {
+        r.error = "The held faces are too small for this estimate. Choose larger faces or more of them.";
+        return r;
+    }
+    if (loads.empty() || total <= 0) {
+        r.error = "The load face is too small for this estimate. Choose a larger face or more of them.";
+        return r;
+    }
+    for (auto& [n, f] : loads) {
+        f = f / total;  // Summe genau force
+    }
+    // Würfel, die über Flächen zusammenhängen; nur Teile, die irgendwo gehalten werden, rechnen mit (ein loses Stück
+    // hätte keine Lösung)
+    std::vector<int> part(inside.size(), -1);
+    std::vector<char> held;
+    for (size_t start = 0; start < inside.size(); ++start) {
+        if (!inside[start] || part[start] >= 0) {
+            continue;
+        }
+        const int id = int(held.size());
+        held.push_back(0);
+        std::vector<size_t> todo {start};
+        part[start] = id;
+        while (!todo.empty()) {
+            const size_t c = todo.back();
+            todo.pop_back();
+            const int i = int(c % nx), j = int(c / nx % ny), k = int(c / (size_t(nx) * ny));
+            for (int n = 0; n < 8 && !held[id]; ++n) {
+                held[id] = fixedNodes.count(grid(i + (n & 1), j + (n >> 1 & 1), k + (n >> 2 & 1))) > 0;
+            }
+            for (const auto& [di, dj, dk] : {std::tuple {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
+                const int a = i + di, b = j + dj, e = k + dk;
+                if (a >= 0 && b >= 0 && e >= 0 && a < nx && b < ny && e < nz && inside[cell(a, b, e)] && part[cell(a, b, e)] < 0) {
+                    part[cell(a, b, e)] = id;
+                    todo.push_back(cell(a, b, e));
+                }
+            }
+        }
+    }
+    // Würfel nummerieren, Tiefe unter der Oberfläche (Schritte bis zu einem Würfel außen), Steifigkeit und Festigkeit
+    std::vector<int> voxelOf(inside.size(), -1);
+    std::vector<std::array<int, 3>> at;
+    for (size_t c = 0; c < inside.size(); ++c) {
+        if (inside[c] && held[size_t(part[c])]) {
+            voxelOf[c] = int(at.size());
+            at.push_back({int(c % nx), int(c / nx % ny), int(c / (size_t(nx) * ny))});
+        }
+    }
+    const size_t count = at.size();
+    if (count == 0) {
+        r.error = "The load face is not connected to a held face. Hold the part where the load reaches it.";
+        return r;
+    }
+    const auto voxel = [&](int i, int j, int k) {
+        return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : voxelOf[cell(i, j, k)];
+    };
+    std::vector<int> depth(count, -1);
+    std::vector<size_t> front;
+    for (size_t v = 0; v < count; ++v) {
+        const auto [i, j, k] = at[v];
+        if (voxel(i + 1, j, k) < 0 || voxel(i - 1, j, k) < 0 || voxel(i, j + 1, k) < 0 || voxel(i, j - 1, k) < 0
+            || voxel(i, j, k + 1) < 0 || voxel(i, j, k - 1) < 0) {
+            depth[v] = 0;
+            front.push_back(v);
+        }
+    }
+    for (int d = 1; !front.empty(); ++d) {
+        std::vector<size_t> next;
+        for (size_t v : front) {
+            const auto [i, j, k] = at[v];
+            for (const int w : {voxel(i + 1, j, k), voxel(i - 1, j, k), voxel(i, j + 1, k), voxel(i, j - 1, k), voxel(i, j, k + 1),
+                                voxel(i, j, k - 1)}) {
+                if (w >= 0 && depth[size_t(w)] < 0) {
+                    depth[size_t(w)] = d;
+                    next.push_back(size_t(w));
+                }
+            }
+        }
+        front.swap(next);
+    }
+    std::vector<double> scale(count);
+    r.strength.resize(count);
+    for (size_t v = 0; v < count; ++v) {
+        const double wall = std::clamp((material.wall - depth[v] * h) / h, 0.0, 1.0);
+        // ponytail: Füllung trägt anteilig, wie Vollmaterial; ein angeschnittenes Voxel mit seinem Anteil
+        const size_t c = cell(at[v][0], at[v][1], at[v][2]);
+        const double density = std::min(1.0F, fill[c]) * (wall + (1 - wall) * material.infill);
+        scale[v] = material.stiffness * density * h;
+        r.strength[v] = float(material.strength);  // Spannung unten im Material selbst (durch den Anteil geteilt)
+    }
+    // Knoten kompakt nummerieren; je Knoten seine Würfel (nach der Lage des Knotens im Würfel)
+    std::vector<int> nodeOf(used.size(), -1);
+    std::vector<std::array<int, 8>> nodes(count);
+    std::vector<std::array<int, 8>> around;  // Knoten → Würfel, in dem er Ecke l ist
+    std::vector<char> fixedNode;
+    for (size_t v = 0; v < count; ++v) {
+        const auto [i, j, k] = at[v];
+        for (int n = 0; n < 8; ++n) {
+            const size_t g = grid(i + (n & 1), j + (n >> 1 & 1), k + (n >> 2 & 1));
+            if (nodeOf[g] < 0) {
+                nodeOf[g] = int(around.size());
+                around.push_back({-1, -1, -1, -1, -1, -1, -1, -1});
+                fixedNode.push_back(fixedNodes.count(g) > 0);
+            }
+            nodes[v][n] = nodeOf[g];
+            around[size_t(nodeOf[g])][n] = int(v);
+        }
+    }
+    const size_t dofs = 3 * around.size();
+    std::vector<double> b(dofs, 0.0);
+    for (const auto& [g, f] : loads) {
+        if (const int n = nodeOf[g]; n >= 0 && !fixedNode[size_t(n)]) {
+            b[3 * n] += f.x;
+            b[3 * n + 1] += f.y;
+            b[3 * n + 2] += f.z;
+        }
+    }
+    double bnorm = 0;
+    for (double x : b) {
+        bnorm += x * x;
+    }
+    bnorm = std::sqrt(bnorm);
+    if (bnorm <= 0) {
+        r.error = "The load face is not connected to a held face. Hold the part where the load reaches it.";
+        return r;
+    }
+    const std::array<double, 576> K = cubeStiffness(material.poisson);
+    const auto multiply = [&](const std::vector<double>& x, std::vector<double>& y) {
+        parallelFor(around.size(), [&](size_t from, size_t to) {
+            for (size_t n = from; n < to; ++n) {
+                double acc[3] = {0, 0, 0};
+                if (!fixedNode[n]) {
+                    for (int l = 0; l < 8; ++l) {
+                        const int v = around[n][l];
+                        if (v < 0) {
+                            continue;
+                        }
+                        const auto& en = nodes[size_t(v)];
+                        for (int row = 0; row < 3; ++row) {
+                            const double* k = &K[size_t(3 * l + row) * 24];
+                            double sum = 0;
+                            for (int m = 0; m < 8; ++m) {
+                                const double* xm = &x[3 * size_t(en[m])];
+                                sum += k[3 * m] * xm[0] + k[3 * m + 1] * xm[1] + k[3 * m + 2] * xm[2];
+                            }
+                            acc[row] += scale[size_t(v)] * sum;
+                        }
+                    }
+                }
+                y[3 * n] = acc[0];
+                y[3 * n + 1] = acc[1];
+                y[3 * n + 2] = acc[2];
+            }
+        });
+    };
+    std::vector<double> diag(dofs, 1.0);
+    for (size_t n = 0; n < around.size(); ++n) {
+        if (fixedNode[n]) {
+            continue;
+        }
+        for (int row = 0; row < 3; ++row) {
+            double d = 0;
+            for (int l = 0; l < 8; ++l) {
+                if (around[n][l] >= 0) {
+                    d += scale[size_t(around[n][l])] * K[size_t(3 * l + row) * 25];
+                }
+            }
+            diag[3 * n + row] = d > 0 ? d : 1;
+        }
+    }
+    const auto dot = [](const std::vector<double>& a, const std::vector<double>& c) {
+        double s = 0;
+        for (size_t i = 0; i < a.size(); ++i) {
+            s += a[i] * c[i];
+        }
+        return s;
+    };
+    std::vector<double> x(dofs, 0.0), res = b, z(dofs), p(dofs), Ap(dofs);
+    for (size_t i = 0; i < dofs; ++i) {
+        z[i] = res[i] / diag[i];
+    }
+    p = z;
+    double rz = dot(res, z);
+    const auto started = std::chrono::steady_clock::now();
+    r.converged = false;
+    for (int it = 0; it < 20000; ++it) {
+        multiply(p, Ap);
+        const double pAp = dot(p, Ap);
+        if (pAp <= 0) {
+            break;  // lose (zu wenig gehalten): unten als nicht eingeschwungen gemeldet
+        }
+        const double alpha = rz / pAp;
+        double rr = 0;
+        for (size_t i = 0; i < dofs; ++i) {
+            x[i] += alpha * p[i];
+            res[i] -= alpha * Ap[i];
+            rr += res[i] * res[i];
+        }
+        if (std::sqrt(rr) < 1e-6 * bnorm) {
+            r.converged = true;
+            break;
+        }
+        if (std::chrono::steady_clock::now() - started > std::chrono::seconds(40)) {
+            break;
+        }
+        for (size_t i = 0; i < dofs; ++i) {
+            z[i] = res[i] / diag[i];
+        }
+        const double next = dot(res, z);
+        const double beta = next / rz;
+        rz = next;
+        for (size_t i = 0; i < dofs; ++i) {
+            p[i] = z[i] + beta * p[i];
+        }
+    }
+    for (size_t n = 0; n < around.size(); ++n) {
+        r.sag = std::max(r.sag, std::sqrt(x[3 * n] * x[3 * n] + x[3 * n + 1] * x[3 * n + 1] + x[3 * n + 2] * x[3 * n + 2]));
+    }
+    // Spannung je Würfel an der Ecke mit der größten Vergleichsspannung (in der Mitte läge sie eine halbe Kante unter der
+    // Oberfläche: bei Biegung 10–20 % zu wenig), dann über die Nachbarn gleicher Tiefe gemittelt
+    double D[6][6];
+    elasticity(material.poisson, D);
+    double corners[8][6][24] = {};
+    for (int n = 0; n < 8; ++n) {
+        const double p[3] = {double(n & 1), double(n >> 1 & 1), double(n >> 2 & 1)};
+        cubeStrain(p, corners[n]);
+    }
+    std::vector<std::array<double, 6>> raw(count);
+    for (size_t v = 0; v < count; ++v) {
+        double most = -1;
+        for (const auto& B : corners) {
+            double strain[6] = {}, s[6] = {};
+            for (int i = 0; i < 6; ++i) {
+                for (int m = 0; m < 24; ++m) {
+                    strain[i] += B[i][m] * x[3 * size_t(nodes[v][m / 3]) + size_t(m % 3)];
+                }
+            }
+            for (int i = 0; i < 6; ++i) {
+                for (int j = 0; j < 6; ++j) {
+                    s[i] += D[i][j] * strain[j];
+                }
+                s[i] *= material.stiffness / h;  // im Material: E · ε, ε = B u / h (der Würfel trägt anteilig)
+            }
+            const double mises = 0.5 * ((s[0] - s[1]) * (s[0] - s[1]) + (s[1] - s[2]) * (s[1] - s[2]) + (s[2] - s[0]) * (s[2] - s[0]))
+                                 + 3 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]);
+            if (mises > most) {
+                most = mises;
+                std::copy(s, s + 6, raw[v].begin());
+            }
+        }
+    }
+    // Würfel an festen Knoten zählen nicht selbst: die harte Einspannung macht an ihren Kanten eine Spitze, die mit
+    // jeder Verfeinerung wächst (am echten Teil gibt Schraube oder Kleber nach); sie zeigen ihre Nachbarn
+    std::vector<char> clamped(count, 0);
+    for (size_t v = 0; v < count; ++v) {
+        for (int n : nodes[v]) {
+            clamped[v] |= fixedNode[size_t(n)];
+        }
+    }
+    r.stress.resize(count);
+    r.centers.resize(count);
+    r.cells = int(count);
+    for (size_t v = 0; v < count; ++v) {
+        const auto [i, j, k] = at[v];
+        double sum[6] = {};
+        int n = 0;
+        for (int pass = 0; pass < 2 && n == 0; ++pass) {  // erst ohne eingespannte Nachbarn, wenn es keine anderen gibt mit
+            for (int dk = -1; dk <= 1; ++dk) {
+                for (int dj = -1; dj <= 1; ++dj) {
+                    for (int di = -1; di <= 1; ++di) {
+                        const int w = voxel(i + di, j + dj, k + dk);
+                        if (w >= 0 && depth[size_t(w)] == depth[v] && (pass == 1 || !clamped[size_t(w)])) {
+                            for (int c = 0; c < 6; ++c) {
+                                sum[c] += raw[size_t(w)][c];
+                            }
+                            ++n;
+                        }
+                    }
+                }
+            }
+        }
+        for (int c = 0; c < 6; ++c) {
+            r.stress[v][c] = float(sum[c] / n);
+        }
+        r.centers[v] = Base::Vector3f(float(origin.x + (i + 0.5) * h), float(origin.y + (j + 0.5) * h), float(origin.z + (k + 0.5) * h));
+    }
+    // feine Dreiecke der Oberfläche, je mit dem nächsten Würfel (zum Einfärben)
+    std::vector<Base::Vector3d> points;
+    std::vector<Data::ComplexGeoData::Facet> facets;
+    shape.getFaces(points, facets, std::min(0.05, h / 4));
+    for (const auto& f : facets) {
+        const Base::Vector3d &a = points[f.I1], &bb = points[f.I2], &c = points[f.I3];
+        const int n = std::clamp(int(std::ceil(std::max({(bb - a).Length(), (c - bb).Length(), (a - c).Length()}) / h)), 1, 50);
+        subdivide(a, bb, c, n, [&](const Base::Vector3d& p0, const Base::Vector3d& p1, const Base::Vector3d& p2) {
+            const Base::Vector3d g = ((p0 + p1 + p2) / 3 - origin) / h;
+            int best = -1;
+            double bestDist = 1e300;
+            for (int reach = 1; reach <= 3 && best < 0; ++reach) {
+                for (int k = int(g.z) - reach; k <= int(g.z) + reach; ++k) {
+                    for (int j = int(g.y) - reach; j <= int(g.y) + reach; ++j) {
+                        for (int i = int(g.x) - reach; i <= int(g.x) + reach; ++i) {
+                            const int w = voxel(i, j, k);
+                            const double d = (g - Base::Vector3d(i + 0.5, j + 0.5, k + 0.5)).Sqr();
+                            if (w >= 0 && d < bestDist) {
+                                bestDist = d;
+                                best = w;
+                            }
+                        }
+                    }
+                }
+            }
+            if (best >= 0) {
+                for (const auto* q : {&p0, &p1, &p2}) {
+                    r.skin.emplace_back(float(q->x), float(q->y), float(q->z));
+                }
+                r.skinCell.push_back(best);
+            }
+        });
+    }
+    return r;
+}
+
+namespace
+{
+/// Sicherheit eines Würfels: Festigkeit gegen von Mises, across × Festigkeit gegen Zug quer zu den Schichten
+double cellSafety(const HoldResult& r, size_t v, const Base::Vector3d& up, double factor, bool* acrossLayers)
+{
+    const auto& s = r.stress[v];
+    const double sx = s[0] * factor, sy = s[1] * factor, sz = s[2] * factor, txy = s[3] * factor, tyz = s[4] * factor,
+                 tzx = s[5] * factor;
+    const double mises = std::sqrt(0.5 * ((sx - sy) * (sx - sy) + (sy - sz) * (sy - sz) + (sz - sx) * (sz - sx))
+                                   + 3 * (txy * txy + tyz * tyz + tzx * tzx));
+    const double normal = sx * up.x * up.x + sy * up.y * up.y + sz * up.z * up.z
+                          + 2 * (txy * up.x * up.y + tyz * up.y * up.z + tzx * up.z * up.x);
+    const double inPlane = mises > 1e-12 ? r.strength[v] / mises : 1e300;
+    const double across = normal > 1e-12 ? r.across * r.strength[v] / normal : 1e300;
+    if (acrossLayers) {
+        *acrossLayers = across < inPlane;
+    }
+    return std::min(inPlane, across);
+}
+}  // namespace
+
+double Design::holdSafety(const HoldResult& r, const Base::Vector3d& upIn, double factor, Base::Vector3d* where, bool* acrossLayers)
+{
+    Base::Vector3d up = upIn;
+    up.Normalize();
+    double best = 1e300;
+    for (size_t v = 0; v < r.stress.size(); ++v) {
+        bool across = false;
+        const double s = cellSafety(r, v, up, factor, &across);
+        if (s < best) {
+            best = s;
+            if (where) {
+                *where = Base::Vector3d(r.centers[v].x, r.centers[v].y, r.centers[v].z);
+            }
+            if (acrossLayers) {
+                *acrossLayers = across;
+            }
+        }
+    }
+    return best;
+}
+
+void Design::holdColors(const HoldResult& r, const Base::Vector3d& upIn, double factor, std::vector<Base::Vector3f>& holds,
+                        std::vector<Base::Vector3f>& tight, std::vector<Base::Vector3f>& breaks)
+{
+    Base::Vector3d up = upIn;
+    up.Normalize();
+    std::vector<double> safety(r.stress.size());
+    for (size_t v = 0; v < safety.size(); ++v) {
+        safety[v] = cellSafety(r, v, up, factor, nullptr);
+    }
+    for (size_t t = 0; t < r.skinCell.size(); ++t) {
+        const double s = safety[size_t(r.skinCell[t])];
+        auto& list = s >= 2 ? holds : s >= 1 ? tight : breaks;
+        list.insert(list.end(), r.skin.begin() + long(3 * t), r.skin.begin() + long(3 * t + 3));
+    }
+}
+
+std::vector<std::string> Design::holdScrewHoles(const Part::TopoShape& shapeIn)
+{
+    Part::TopoShape shape = shapeIn;
+    shape.setPlacement(Base::Placement());
+    std::vector<std::string> out;
+    TopTools_IndexedMapOfShape faces;
+    TopExp::MapShapes(shape.getShape(), TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        BRepAdaptor_Surface surface(TopoDS::Face(faces(i)));
+        if (surface.GetType() != GeomAbs_Cylinder || surface.Cylinder().Radius() > 4.5) {
+            continue;
+        }
+        Base::Vector3d p, n;
+        if (!faceAnchor(Part::TopoShape(faces(i)), p, n)) {
+            continue;
+        }
+        const gp_Ax1 axis = surface.Cylinder().Axis();
+        const Base::Vector3d o(axis.Location().X(), axis.Location().Y(), axis.Location().Z());
+        const Base::Vector3d d(axis.Direction().X(), axis.Direction().Y(), axis.Direction().Z());
+        const Base::Vector3d out_ = (p - o) - d * ((p - o) * d);
+        if (out_ * n < 0) {  // Normale zur Achse hin: eine Bohrung, kein Zapfen
+            out.push_back("Face" + std::to_string(i));
+        }
+    }
+    return out;
+}
+
+namespace
+{
+/// Flächen als "x y z nx ny nz" (Punkt und Normale, Körper-Koordinaten), und zurück: die Fläche durch den Punkt mit
+/// dieser Normale (nach Änderungen am Körper wechseln die Nummern)
+std::string anchorOf(const Part::TopoShape& shape, const std::string& name)
+{
+    Base::Vector3d p, n;
+    const Part::TopoShape face = shape.getSubTopoShape(name.c_str(), true);
+    if (face.isNull() || !faceAnchor(face, p, n)) {
+        return {};
+    }
+    std::ostringstream s;
+    s.precision(17);
+    s << p.x << ' ' << p.y << ' ' << p.z << ' ' << n.x << ' ' << n.y << ' ' << n.z;
+    return s.str();
+}
+
+std::string faceAt(const Part::TopoShape& shape, const std::string& anchor)
+{
+    std::istringstream s(anchor);
+    Base::Vector3d p, n;
+    if (!(s >> p.x >> p.y >> p.z >> n.x >> n.y >> n.z)) {
+        return {};
+    }
+    const double tol = 1e-4 * std::max(1.0, shape.getBoundBox().CalcDiagonalLength());
+    TopTools_IndexedMapOfShape faces;
+    TopExp::MapShapes(shape.getShape(), TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const TopoDS_Face& face = TopoDS::Face(faces(i));
+        BRepExtrema_DistShapeShape dist(BRepBuilderAPI_MakeVertex(gp_Pnt(p.x, p.y, p.z)).Vertex(), face);
+        if (!dist.IsDone() || dist.Value() > tol || dist.NbSolution() < 1 || dist.SupportTypeShape2(1) != BRepExtrema_IsInFace) {
+            continue;
+        }
+        double u = 0, v = 0;
+        dist.ParOnFaceS2(1, u, v);
+        gp_Pnt q;
+        gp_Vec normal;
+        BRepGProp_Face(face).Normal(u, v, q, normal);
+        if (normal.Magnitude() > 1e-12 && normal.Normalized().Dot(gp_Vec(n.x, n.y, n.z)) > 0.95) {
+            return "Face" + std::to_string(i);
+        }
+    }
+    return {};
+}
+
+Part::TopoShape localShape(Design::Body* body)
+{
+    Part::TopoShape s = body->Shape.getShape();
+    s.setPlacement(Base::Placement());
+    return s;
+}
+}  // namespace
+
+HoldCase Design::holdCase(Body* body)
+{
+    HoldCase c;
+    const Part::TopoShape shape = localShape(body);
+    std::istringstream s(body->Load.getStrValue());
+    std::string item;
+    while (std::getline(s, item, ';')) {
+        const size_t eq = item.find('=');
+        if (eq == std::string::npos) {
+            continue;
+        }
+        const std::string key = item.substr(0, eq), value = item.substr(eq + 1);
+        if (key == "amount") {
+            c.amount = value;
+        }
+        else if (key == "direction") {
+            c.direction = std::clamp(std::atoi(value.c_str()), 0, 2);
+        }
+        else if (key == "load" || key == "fixed") {
+            const std::string name = faceAt(shape, value);
+            auto& list = key == "load" ? c.load : c.fixed;
+            if (!name.empty() && std::find(list.begin(), list.end(), name) == list.end()) {
+                list.push_back(name);
+            }
+        }
+    }
+    return c;
+}
+
+void Design::setHoldCase(Body* body, const HoldCase& c)
+{
+    const Part::TopoShape shape = localShape(body);
+    std::string amount = c.amount;
+    std::replace(amount.begin(), amount.end(), ';', ' ');
+    std::replace(amount.begin(), amount.end(), '=', ' ');
+    std::string text = "amount=" + amount + ";direction=" + std::to_string(c.direction);
+    for (const auto& [key, list] : {std::pair {"load", &c.load}, {"fixed", &c.fixed}}) {
+        for (const auto& name : *list) {
+            if (const std::string a = anchorOf(shape, name); !a.empty()) {
+                text += std::string(";") + key + "=" + a;
+            }
+        }
+    }
+    body->Load.setValue(c.load.empty() && c.fixed.empty() && c.amount.empty() ? std::string() : text);
+}
+
+double Design::holdForce(const std::string& amountIn)
+{
+    std::string amount = amountIn;
+    std::replace(amount.begin(), amount.end(), ',', '.');
+    std::istringstream s(amount);
+    double value = 0;
+    if (!(s >> value) || !std::isfinite(value) || value <= 0) {
+        return 0;
+    }
+    std::string unit;
+    s >> unit;
+    std::transform(unit.begin(), unit.end(), unit.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+    if (unit.empty() || unit == "kg") {  // ohne Einheit: ein Gewicht, wie man es sich vorstellt
+        return value * 9.81;
+    }
+    if (unit == "g") {
+        return value * 0.00981;
+    }
+    if (unit == "n") {
+        return value;
+    }
+    if (unit == "kn") {
+        return value * 1000;
+    }
+    if (unit == "lb" || unit == "lbs") {
+        return value * 4.448;
+    }
+    return 0;
+}
+
+Base::Vector3d Design::holdDirection(Body* body, const HoldCase& c)
+{
+    const Base::Rotation toBody = componentOf(body)->globalPlacement().getRotation().inverse();
+    Base::Vector3d down;
+    toBody.multVec(Base::Vector3d(0, 0, -1), down);
+    if (c.direction == 0) {
+        return down;
+    }
+    // mittlere Normale der Lastflächen (nach außen), nach Fläche gewichtet; ein ganzer Zylinder hat keine: nach unten
+    const Part::TopoShape shape = localShape(body);
+    Base::Vector3d normal;
+    double area = 0;
+    for (const auto& name : c.load) {
+        const Part::TopoShape face = shape.getSubTopoShape(name.c_str(), true);
+        if (face.isNull()) {
+            continue;
+        }
+        std::vector<Base::Vector3d> points;
+        std::vector<Data::ComplexGeoData::Facet> facets;
+        face.getFaces(points, facets, 0.05);
+        for (const auto& f : facets) {
+            const Base::Vector3d n = (points[f.I2] - points[f.I1]) % (points[f.I3] - points[f.I1]);
+            normal += n / 2;
+            area += n.Length() / 2;
+        }
+    }
+    if (area <= 0 || normal.Length() < 0.1 * area) {
+        return down;
+    }
+    normal.Normalize();
+    return c.direction == 1 ? -normal : normal;
+}
+
+HoldResult Design::holdCheck(Body* body, const HoldCase& c)
+{
+    return holdCheck(localShape(body), c.load, holdDirection(body, c), c.fixed, holdMaterial());
 }

@@ -310,7 +310,8 @@ def cycloid():
 
 def cycloid_laid():
     new = [g for g in G.gears(doc()) if g.name not in S["before"]]
-    check("the Cycloid brick lays a pin ring and its disc", sorted(g.kind for g in new) == ["disc", "pinring"],
+    check("the Cycloid brick lays a pin ring, its disc, the eccentric shaft and the output disc",
+          sorted(g.kind for g in new) == ["carrier", "disc", "pinring", "shaft"],
           str([(g.kind, g.z) for g in new]))
     check("the panel says how the disc turns", "Cycloid: the disc turns 1 : 10 against the crank" in status(), status())
 

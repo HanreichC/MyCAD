@@ -4105,7 +4105,7 @@
      "Planet lays a planetary gear for the ratio in the field (empty: 1:5): sun, planets, the ring held in place and a carrier with pins underneath, where the output turns. Turn the sun and the planets travel round with the carrier. Hold fixes the part you touched last or lets it turn again. With Chevron you get a gear bearing without carrier that prints in one piece and turns right off the bed.",
      "Bevel lays a bevel pair at a right angle, one gear lying, one standing, both pointing at the same cone tip: the usual right-angle drive at 1 : 1, up to 1 : 1.25. A bevel pair stays where it was laid; you can turn it.",
      "Worm lays a worm and its wheel for the ratio in the field (empty: 1:20), the wheel helical by the lead angle of the worm. Drag along the worm to turn it. A single-start printed worm locks itself: the wheel cannot turn it back, and MyCAD says so instead of turning.",
-     "Cycloid lays a cycloidal drive for the ratio in the field (empty: 1:10): a pin ring and a disc with one lobe less, set off by the eccentricity. Grab the disc at its rim to turn the crank: the disc circles round and turns slowly backwards, 1 : (pins − 1). Popular in robot joints: little play, high reduction. The output pins go through the holes in the disc.",
+     "Cycloid lays a cycloidal drive for the ratio in the field (empty: 1:10): a pin ring and a disc with one lobe less, set off by the eccentricity, the eccentric shaft in its middle and below it the output disc, whose pins reach through the holes in the disc. Turn the shaft, that is the crank (or grab the disc at its rim): the disc circles round and, with the output disc, turns slowly backwards, 1 : (pins − 1). Popular in robot joints: little play, high reduction. The cam slides straight in the disc; for long runs put a ball bearing in there.",
      "Drag a gear back onto the panel to put it away. Close keeps everything."
     ],
     "de": [
@@ -4121,7 +4121,7 @@
      "Planet legt ein Planetengetriebe für die Übersetzung im Feld (leer: 1:5): Sonne, Planeten, das Hohlrad festgehalten und darunter einen Steg mit Zapfen, an dem der Abtrieb dreht. Drehst du die Sonne, wandern die Planeten mit dem Steg herum. Halten hält das zuletzt angefasste Teil fest oder lässt es wieder drehen. Mit Pfeil bekommst du ein Lager ohne Steg, das in einem Stück druckt und gleich vom Bett weg dreht.",
      "Kegel legt ein Kegelradpaar im rechten Winkel, ein Rad liegt, eins steht, beide zeigen auf dieselbe Kegelspitze: das übliche Winkelgetriebe 1 : 1, bis 1 : 1,25. Ein Kegelradpaar bleibt, wo es gelegt wurde; drehen kannst du es.",
      "Schnecke legt eine Schnecke und ihr Rad für die Übersetzung im Feld (leer: 1:20), das Rad schräg um den Steigungswinkel der Schnecke. Zieh entlang der Schnecke, um sie zu drehen. Eine eingängige gedruckte Schnecke ist selbsthemmend: Das Rad kann sie nicht zurückdrehen, und MyCAD sagt das, statt zu drehen.",
-     "Zykloid legt ein Zykloidgetriebe für die Übersetzung im Feld (leer: 1:10): einen Bolzenring und eine Scheibe mit einem Höcker weniger, um die Exzentrizität versetzt. Greif die Scheibe am Rand, um die Kurbel zu drehen: Die Scheibe kreist und dreht sich langsam rückwärts, 1 : (Bolzen − 1). Beliebt in Robotergelenken: wenig Spiel, hohe Untersetzung. Die Abtriebsbolzen laufen durch die Löcher der Scheibe.",
+     "Zykloid legt ein Zykloidgetriebe für die Übersetzung im Feld (leer: 1:10): einen Bolzenring und eine Scheibe mit einem Höcker weniger, um die Exzentrizität versetzt, in ihrer Mitte die Exzenterwelle und darunter die Abtriebsscheibe, deren Bolzen durch die Löcher der Scheibe reichen. Dreh die Welle, das ist die Kurbel (oder greif die Scheibe am Rand): Die Scheibe kreist und dreht sich mit der Abtriebsscheibe langsam rückwärts, 1 : (Bolzen − 1). Beliebt in Robotergelenken: wenig Spiel, hohe Untersetzung. Der Nocken gleitet direkt in der Scheibe; für Dauerlauf setz dort ein Kugellager ein.",
      "Zieh ein Rad zurück aufs Panel, um es wegzulegen. Schließen behält alles."
     ]
    },
@@ -4205,7 +4205,8 @@
      "The panel shows the play at the output: how far the last gear can wiggle while the drive is held. It comes from the backlash of each mesh and grows with the ratio.",
      "Does the tooth hold? With a torque every gear shows a safety factor: ✓ holds, ≈ tight, ⚠ breaks (Lewis tooth root stress, filament from Settings › Print estimate). The panel names the weakest gear and what makes it hold: a thicker gear or the next module. Print gears flat; standing up they hold less than half.",
      "Every gear is a real part in its own component with an axle hole: print it, put it on the workshop sheet, change it later in its Gear step.",
-     "Ctrl+K understands gears too: “gear 20 teeth module 1.5” lays one, “ratio 1:4” lays the gears for it, in German “Zahnrad 20 Zähne” or “Übersetzung 1:4”.",
+     "Ctrl+K understands gears too: “gear 20 teeth module 1.5” lays one, “ratio 1:4” lays the gears for it, “planetary 1:5” and “cycloidal drive 1:15” lay those, in German “Zahnrad 20 Zähne”, “Übersetzung 1:4”, “Planetengetriebe 1:5” or “Zykloidgetriebe 1:15”.",
+     "Slow and fast in one design: write the tooth counts in a note (“Speed: Slow | Fast”, “ZA = 20 | 30”) and use ZA as the Teeth of a gear in its Gear step. Switching the configuration changes the teeth, and gears that had snapped together snap together again at the new distance.",
      "Gears made with Gear or a Code Step couple the same way when they sit at the right distance; you can turn them, but only kit gears can be moved."
     ],
     "de": [
@@ -4213,7 +4214,8 @@
      "Das Panel zeigt das Spiel am Abtrieb: wie weit das letzte Rad wackeln kann, wenn der Antrieb festgehalten wird. Es kommt vom Flankenspiel jedes Eingriffs und wächst mit der Übersetzung.",
      "Hält der Zahn? Mit einem Drehmoment zeigt jedes Rad seine Sicherheit: ✓ hält, ≈ knapp, ⚠ bricht (Zahnfußspannung nach Lewis, Filament aus Einstellungen › Druckschätzung). Das Panel nennt das schwächste Rad und was es halten lässt: ein dickeres Rad oder das nächste Modul. Räder flach drucken; stehend gedruckt halten sie weniger als die Hälfte.",
      "Jedes Rad ist ein echtes Teil in einer eigenen Komponente mit Achsloch: druck es, nimm es aufs Werkstattblatt, ändere es später in seinem Zahnrad-Schritt.",
-     "Strg+K versteht auch Zahnräder: „Zahnrad 20 Zähne Modul 1,5“ legt eins, „Übersetzung 1:4“ legt die Räder dafür, auf Englisch „gear 20 teeth“ oder „ratio 1:4“.",
+     "Strg+K versteht auch Zahnräder: „Zahnrad 20 Zähne Modul 1,5“ legt eins, „Übersetzung 1:4“ legt die Räder dafür, „Planetengetriebe 1:5“ und „Zykloidgetriebe 1:15“ legen diese, auf Englisch „gear 20 teeth“, „ratio 1:4“, „planetary 1:5“ oder „cycloidal drive 1:15“.",
+     "Langsam und schnell in einem Design: Schreib die Zähnezahlen in eine Notiz („Gang: Langsam | Schnell“, „ZA = 20 | 30“) und nimm ZA als Zähne eines Rads in seinem Zahnrad-Schritt. Schaltest du die Konfiguration um, ändern sich die Zähne, und Räder, die eingerastet waren, rasten im neuen Abstand wieder ein.",
      "Räder aus Zahnrad oder einem Code-Schritt koppeln genauso, wenn sie im richtigen Abstand sitzen; drehen lassen sie sich, schieben nur die aus dem Baukasten."
     ]
    }
@@ -7648,7 +7650,7 @@
      "In the toolbar at the top, in the PRINT section, click Print View.",
      "Red stripes: overhang flatter than 45° – it needs supports. Green dots: lies on the bed. Yellow cross-hatch: wall thinner than 0.8 mm.",
      "To print it another way up, click the face that should lie on the bed, then Choose Bottom Face in the legend. The colours then show the new orientation.",
-     "Suggest Orientation finds the lay for you: it tries every flat face and each axis as the bottom and takes the one with the least support material and the lowest height that fits your print bed. Ctrl+Z puts it back.",
+     "Suggest Orientation finds the lay for you: it tries every flat face and each axis as the bottom and takes the one with the least support material and the lowest height that fits your print bed. A part with a load from Will It Hold? also has to hold in that lay. Ctrl+Z puts it back.",
      "If the design is larger than the print bed in this orientation, the legend says so in red with its size. Set the size of your bed in Settings › 3D Printing.",
      "Split next to it (or Split for Printing under PRINT) cuts the part across the direction that is too long into as many equal pieces as needed and adds pins: pegs on one piece, holes with clearance in the other, so the pieces plug together after printing. Each cut is its own step; Ctrl+Z takes one back.",
      "Under Make printable the legend lists what one setting would fix: a hole across the print direction becomes a teardrop with a 45° tip, a fillet chamfers its bottom edges at 45°, a wall that is too thin grows to the minimum. Apply takes one, Apply All all of them (Ctrl+Z takes them back).",
@@ -7663,7 +7665,7 @@
      "Klicke in der Werkzeugleiste oben im Bereich DRUCKEN auf Druckansicht.",
      "Rote Streifen: Überhang flacher als 45° – er braucht Stützen. Grüne Punkte: liegt auf dem Bett. Gelbe Kreuzschraffur: Wand dünner als 0,8 mm.",
      "Um es anders herum zu drucken, klicke auf die Fläche, die auf dem Bett liegen soll, und dann in der Legende auf Unterseite wählen. Die Farben zeigen dann die neue Lage.",
-     "Lage vorschlagen sucht die Lage für dich: Es probiert jede ebene Fläche und jede Achse als Unterseite und nimmt die mit dem wenigsten Stützmaterial und der geringsten Höhe, die auf dein Druckbett passt. Strg+Z stellt sie zurück.",
+     "Lage vorschlagen sucht die Lage für dich: Es probiert jede ebene Fläche und jede Achse als Unterseite und nimmt die mit dem wenigsten Stützmaterial und der geringsten Höhe, die auf dein Druckbett passt. Ein Teil mit einer Last aus Hält das? muss in der Lage auch halten. Strg+Z stellt sie zurück.",
      "Ist das Design in dieser Lage größer als das Druckbett, steht das rot mit seinen Maßen in der Legende. Die Größe deines Betts stellst du in Einstellungen › 3D-Druck ein.",
      "Teilen daneben (oder Zum Drucken teilen unter DRUCKEN) schneidet das Teil quer zur Richtung, die zu lang ist, in so viele gleich lange Stücke, wie nötig sind, und setzt Stifte: Zapfen am einen Stück, Bohrungen mit Spiel im anderen, so stecken die Stücke nach dem Druck zusammen. Jeder Schnitt ist ein eigener Schritt; Strg+Z nimmt einen zurück.",
      "Unter Druckbar machen nennt die Legende, was eine Einstellung beheben würde: eine Bohrung quer zur Druckrichtung bekommt eine Tropfenform mit 45°-Spitze, eine Rundung fast ihre Unterkanten mit 45°, eine zu dünne Wand wächst auf das Minimum. Ausführen übernimmt einen Vorschlag, Alle ausführen alle (Strg+Z nimmt sie zurück).",
@@ -7706,6 +7708,105 @@
      }
     }
    ]
+  },
+  {
+   "id": "Design_Hold",
+   "group": "inspect",
+   "icon": "Design_Hold",
+   "commands": [],
+   "title": {
+    "en": "Will It Hold?",
+    "de": "Hält das?"
+   },
+   "keywords": {
+    "en": [
+     "will it hold",
+     "hold",
+     "strength",
+     "load",
+     "stress",
+     "breaks",
+     "break",
+     "safety",
+     "safety factor",
+     "fem",
+     "simulation",
+     "weight",
+     "kg",
+     "newton",
+     "bracket",
+     "hook",
+     "shelf",
+     "layers",
+     "layer adhesion",
+     "infill"
+    ],
+    "de": [
+     "Hält das?",
+     "halten",
+     "Festigkeit",
+     "Last",
+     "Belastung",
+     "Spannung",
+     "bricht",
+     "brechen",
+     "Sicherheit",
+     "FEM",
+     "Simulation",
+     "Gewicht",
+     "kg",
+     "Newton",
+     "Halter",
+     "Haken",
+     "Regal",
+     "Schichten",
+     "Schichthaftung",
+     "Füllung"
+    ]
+   },
+   "summary": {
+    "en": "Tells you whether a printed part carries its load before you print it. Type the load (5 kg, 50 N), click where it acts and where the part is held, and the part turns into a traffic light: green holds, yellow is tight, red probably breaks. A sentence says how much safety there is and where it is weakest, and it keeps in mind that a print is weaker across its layers.",
+    "de": "Sagt dir, ob ein gedrucktes Teil seine Last trägt, bevor du es druckst. Gib die Last ein (5 kg, 50 N), klicke an, wo sie wirkt und wo das Teil gehalten wird, und das Teil wird zur Ampel: grün hält, gelb ist knapp, rot bricht wahrscheinlich. Ein Satz sagt, wie viel Sicherheit da ist und wo es am schwächsten ist, und er denkt daran, dass ein Druck quer zu seinen Schichten schwächer ist."
+   },
+   "steps": {
+    "en": [
+     "In the toolbar at the top, click INSPECT ▾ and choose Will It Hold?.",
+     "Type the load: 5 kg, 500 g, 50 N or 2 lb. A number without a unit counts as kilograms.",
+     "Choose the direction: Down (a weight hanging on it), Push (into the face you click) or Pull (out of it).",
+     "Click the face the load acts on; a blue arrow shows it. Then click the faces where the part is held: screwed, glued or clamped. Use Screw Holes takes every screw hole at once. Click a face again to take it away.",
+     "Read the result: ✓ Holds from 2× safety (green grid), ≈ Tight from 1× (yellow cross-hatch), ⚠ Probably breaks below (red stripes, a red dot at the weakest spot). Change the load and the colours follow at once.",
+     "If the layers are the weak spot and the part would hold better lying another way on the bed, the panel says so. Print That Way turns the print direction.",
+     "Click OK to keep the load with the part. Suggest Orientation in the Print View then picks a way to print in which it holds."
+    ],
+    "de": [
+     "Klicke in der Werkzeugleiste oben auf PRÜFEN ▾ und wähle Hält das?.",
+     "Gib die Last ein: 5 kg, 500 g, 50 N oder 2 lb. Eine Zahl ohne Einheit zählt als Kilogramm.",
+     "Wähle die Richtung: Nach unten (ein Gewicht hängt daran), Drücken (in die angeklickte Fläche hinein) oder Ziehen (aus ihr heraus).",
+     "Klicke die Fläche an, auf die die Last wirkt; ein blauer Pfeil zeigt sie. Dann klicke die Flächen an, an denen das Teil gehalten wird: geschraubt, geklebt oder geklemmt. Schraublöcher nehmen nimmt alle Schraublöcher auf einmal. Ein zweiter Klick nimmt eine Fläche wieder weg.",
+     "Lies das Ergebnis: ✓ Hält ab 2-facher Sicherheit (grünes Gitter), ≈ Knapp ab 1-fach (gelbe Kreuzschraffur), ⚠ Bricht wahrscheinlich darunter (rote Streifen, ein roter Punkt an der schwächsten Stelle). Änderst du die Last, folgen die Farben sofort.",
+     "Sind die Schichten die Schwachstelle und hielte das Teil anders aufs Bett gelegt besser, sagt das Panel das. So drucken dreht die Druckrichtung.",
+     "Klicke OK, dann bleibt die Last am Teil. Lage vorschlagen in der Druckansicht nimmt dann eine Lage, in der es hält."
+    ]
+   },
+   "see": [
+    "Design_PrintView",
+    "Design_Measure",
+    "Design_PrinterTest"
+   ],
+   "tips": {
+    "en": [
+     "It is an estimate, not a proof: the part is split into small cubes and computed as linear-elastic plastic. Try the part before it carries anything that matters, especially for people, pets or anything heavy overhead.",
+     "Filament and infill come from Settings › 3D Printing, like the print estimate. Walls count fully, the inside with its infill. How much strength a print keeps across its layers is set there per filament (PLA 50 %).",
+     "Very thin walls and fine details smaller than the cubes do not count, and a flexible filament like TPU bends far more than the estimate shows.",
+     "The spot right at a held face does not count by itself: real screws and glue give a little. The colours there come from just next to it."
+    ],
+    "de": [
+     "Es ist eine Abschätzung, kein Nachweis: Das Teil wird in kleine Würfel zerlegt und als linear-elastischer Kunststoff gerechnet. Probier das Teil aus, bevor es etwas Wichtiges trägt, besonders bei Menschen, Tieren oder Schwerem über Kopf.",
+     "Filament und Füllung kommen aus Einstellungen › 3D-Druck, wie bei der Druckschätzung. Wände zählen voll, das Innere mit seiner Füllung. Wie viel Festigkeit ein Druck quer zu seinen Schichten behält, steht dort je Filament (PLA 50 %).",
+     "Sehr dünne Wände und feine Details unter der Würfelgröße zählen nicht, und ein biegsames Filament wie TPU biegt sich viel weiter, als die Abschätzung zeigt.",
+     "Die Stelle direkt an einer gehaltenen Fläche zählt nicht für sich: Echte Schrauben und Kleber geben etwas nach. Die Farben dort kommen von direkt daneben."
+    ]
+   }
   },
   {
    "id": "Design_PrinterTest",
@@ -7870,7 +7971,10 @@
      "compensation",
      "calibrate holes",
      "printer profile",
-     "tolerance"
+     "tolerance",
+     "span",
+     "gear too tight",
+     "tooth thickness"
     ],
     "de": [
      "Nachmessen",
@@ -7880,7 +7984,10 @@
      "Ausgleich",
      "Bohrungen kalibrieren",
      "Druckerprofil",
-     "Toleranz"
+     "Toleranz",
+     "Zahnweite",
+     "Zahnrad klemmt",
+     "Zahndicke"
     ]
    },
    "summary": {
@@ -7891,13 +7998,13 @@
     "en": [
      "Print a part with a few holes of different sizes, for example after Workshop Sheet: it has the same IDs.",
      "In the toolbar at the top, click PRINT ▾ and choose Measure the Print.",
-     "Measure each hole or shaft with a caliper and type the value into Measured Ø. Comma or point both work. Enter jumps to the next row, so a USB caliper can send one value after the other.",
+     "Measure each hole or shaft with a caliper and type the value into Measured. Comma or point both work. Enter jumps to the next row, so a USB caliper can send one value after the other.",
      "Click Learn. The line under the table says what MyCAD learned, for example that a Ø5 hole is now drawn 0.20 mm larger. Open designs update right away."
     ],
     "de": [
      "Druck ein Teil mit ein paar Bohrungen verschiedener Größe, zum Beispiel nach dem Werkstattblatt: Es hat dieselben Kennungen.",
      "Klicke in der Werkzeugleiste oben auf DRUCKEN ▾ und wähle Nachmessen.",
-     "Miss jede Bohrung oder Welle mit dem Messschieber und tippe den Wert in Gemessen Ø. Komma und Punkt gehen beide. Enter springt in die nächste Zeile, so kann ein USB-Messschieber einen Wert nach dem anderen senden.",
+     "Miss jede Bohrung oder Welle mit dem Messschieber und tippe den Wert in Gemessen. Komma und Punkt gehen beide. Enter springt in die nächste Zeile, so kann ein USB-Messschieber einen Wert nach dem anderen senden.",
      "Klicke auf Lernen. Die Zeile unter der Tabelle sagt, was MyCAD gelernt hat, zum Beispiel, dass eine Bohrung Ø5 jetzt 0,20 mm größer gezeichnet wird. Offene Designs ändern sich sofort."
     ]
    },
@@ -7910,11 +8017,13 @@
     "en": [
      "Measure holes of different sizes: then MyCAD also learns that large holes lose more than small ones. With one size it shifts all holes by the same amount.",
      "Each new measurement adds to the earlier ones. A value more than 1 mm off is skipped (a typo or the wrong hole). Forget All Measurements starts over.",
+     "Spur gears with straight teeth get a row W3 (or W2, W4 …): the span over that many teeth. Lay the caliper jaws flat on the flanks across that many teeth and type what you measure. MyCAD learns by how much the teeth come out thicker and draws all gears, racks, ring gears and worms that much thinner, so they do not bind.",
      "ISO fits (H7/g6 …) stay as they are: those parts are machined, not printed."
     ],
     "de": [
      "Miss Bohrungen verschiedener Größe: Dann lernt MyCAD auch, dass große Bohrungen mehr verlieren als kleine. Mit einer Größe verschiebt es alle Bohrungen gleich.",
      "Jede neue Messung kommt zu den früheren dazu. Ein Wert, der mehr als 1 mm daneben liegt, wird übergangen (vertippt oder das falsche Loch). Alle Messungen vergessen fängt neu an.",
+     "Stirnräder mit geraden Zähnen bekommen eine Zeile W3 (oder W2, W4 …): die Zahnweite über so viele Zähne. Leg die Backen des Messschiebers flach auf die Flanken über so viele Zähne und trag ein, was du misst. MyCAD lernt, um wie viel die Zähne dicker herauskommen, und zeichnet alle Zahnräder, Zahnstangen, Hohlräder und Schnecken so viel dünner, damit sie nicht klemmen.",
      "ISO-Passungen (H7/g6 …) bleiben, wie sie sind: Diese Teile werden gefertigt, nicht gedruckt."
     ]
    }

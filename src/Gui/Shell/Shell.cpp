@@ -1152,10 +1152,10 @@ const std::vector<const char*>& categoryTools(const QString& key)
         {QStringLiteral("CONSTRUCT"),
          {"Design_OffsetPlane", "Design_AnglePlane", "Design_Midplane", "Design_Plane", "Design_Axis", "Design_Point"}},
         {QStringLiteral("ASSEMBLE"), {"Design_NewComponent", "Design_Joint", "Design_BuildLinkage"}},
-        {QStringLiteral("INSPECT"), {"Design_Measure", "Design_Compare", "Design_Section", "Design_CheckReferences", "Std_ViewFitAll"}},
+        {QStringLiteral("INSPECT"), {"Design_Measure", "Design_Compare", "Design_Section", "Design_Hold", "Design_CheckReferences", "Std_ViewFitAll"}},
         // alles für den Druck an einer Stelle (heute verteilt auf Prüfen, Datei und Strg+K)
         {QStringLiteral("PRINT"),
-         {"Design_PrintView", "Design_PrintSuggest", "Design_PrintDown", "Design_PrintSplit", "Design_Fit", "Design_PrinterTest", "Design_MeasurePrint", "Design_Export", "Design_LaserExport", "Design_Print"}},
+         {"Design_PrintView", "Design_Hold", "Design_PrintSuggest", "Design_PrintDown", "Design_PrintSplit", "Design_Fit", "Design_PrinterTest", "Design_MeasurePrint", "Design_Export", "Design_LaserExport", "Design_Print"}},
         {QStringLiteral("UTILITIES"),
          {"MyCAD_Search", "Design_Parameters", "Design_Variants", "Design_PartsList", "Design_Appearance", "Design_Scribble", "Design_RedPen", "Design_Note"}},
     };
@@ -4475,6 +4475,8 @@ const std::map<std::string, std::vector<std::string>>& searchSynonyms()
         {"Design_CheckReferences", {"bezuege", "bezug", "references", "lost", "verloren", "warnung", "warning", "pruefen", "check", "kaputt", "broken"}},
         {"Design_PrintView", {"druckansicht", "ueberhang", "overhang", "stuetzen", "support", "wandstaerke", "duenne wand",
                               "druckbar", "printable", "3d-druck pruefen"}},
+        {"Design_Hold", {"haelt das", "haelt", "festigkeit", "belastung", "last", "tragfaehigkeit", "bricht", "simulation", "fem",
+                         "spannung", "will it hold", "strength", "load", "stress", "breaks", "safety factor", "sicherheit"}},
         {"Design_PrintDown", {"druckrichtung", "auf das bett", "unterseite", "flach hinlegen", "lay flat", "print direction",
                               "orientierung", "orientation"}},
         {"Design_PrintSuggest", {"lage vorschlagen", "druckrichtung", "ausrichten", "orientierung", "orientation", "auto orient",
@@ -4824,12 +4826,14 @@ void refreshSearch()
     // F8 Zahnräder per Satz: Baukasten öffnen, Rad legen (rastet am letzten ein) bzw. Räder für die Übersetzung
     if (const auto gear = CommandSearch::intent(query);
         gear.kind == CommandSearch::Intent::Kind::Gear || gear.kind == CommandSearch::Intent::Kind::GearRatio
-        || gear.kind == CommandSearch::Intent::Kind::Planetary) {
+        || gear.kind == CommandSearch::Intent::Kind::Planetary || gear.kind == CommandSearch::Intent::Kind::Cycloid) {
         const bool planetary = gear.kind == CommandSearch::Intent::Kind::Planetary;
-        const bool ratio = gear.kind == CommandSearch::Intent::Kind::GearRatio || planetary;
+        const bool cycloid = gear.kind == CommandSearch::Intent::Kind::Cycloid;
+        const bool ratio = gear.kind == CommandSearch::Intent::Kind::GearRatio || planetary || cycloid;
         const double m = gear.value > 0 ? gear.value : 1.0;
         const QLocale loc;
-        const QString text = planetary ? T("Planetary gear %1 : %2, module %3")
+        const QString text = cycloid     ? T("Cycloidal drive %1 : %2").arg(loc.toString(gear.dims[0]), loc.toString(gear.dims[1]))
+                             : planetary ? T("Planetary gear %1 : %2, module %3")
                                              .arg(loc.toString(gear.dims[0]), loc.toString(gear.dims[1]), loc.toString(m))
                              : ratio ? T("Lay gears for %1 : %2, module %3")
                                          .arg(loc.toString(gear.dims[0]), loc.toString(gear.dims[1]), loc.toString(m))
@@ -4837,7 +4841,7 @@ void refreshSearch()
         std::ostringstream code;
         code.precision(17);
         if (ratio) {
-            code << "_n, _r = G." << (planetary ? "lay_planetary" : "lay_train") << "(_d, " << gear.dims[0] << " / "
+            code << "_n, _r = G." << (cycloid ? "lay_cycloid" : planetary ? "lay_planetary" : "lay_train") << "(_d, " << gear.dims[0] << " / "
                  << gear.dims[1] << ", module=" << m << ")";
         }
         else {
@@ -6579,7 +6583,7 @@ void Gui::Shell::install()
                  "Design_Shell", "Design_Draft", "Design_Combine|Design_SplitBody|Design_FingerJoint|Design_LaserSlices", "Design_Move|Design_Align|Design_Scale",
                  "#CONSTRUCT", "Design_OffsetPlane|Design_AnglePlane|Design_Midplane|Design_Plane|Design_Axis|Design_Point",
                  "#ASSEMBLE", "Design_NewComponent", "Design_Joint", "Design_BuildLinkage",
-                 "#INSPECT", "Design_Measure|Design_Compare", "Design_Section", "Design_PrintView", "Std_ViewFitAll",
+                 "#INSPECT", "Design_Measure|Design_Compare", "Design_Section", "Design_PrintView", "Design_Hold", "Std_ViewFitAll",
                  "#UTILITIES", "MyCAD_Search", "Design_Parameters|Design_Variants", "Design_Appearance", "Design_Scribble|Design_RedPen", "Design_Note"});
     state.sketchBar =
         toolbar({"#CREATE", "Sketcher_CreateLine", "Sketcher_CreatePolyline", "Sketcher_CompCreateRectangles",

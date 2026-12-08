@@ -142,6 +142,38 @@ class Measure(DesignTest):
         sheet = {r[0]: r[3] for r in S.pages(self.doc, de=False)[0].meta["holes"]}
         self.assertEqual({r["id"]: r["text"] for r in rows}, sheet)
 
+    def test_gear_span_makes_the_teeth_thinner(self):
+        """F8: Zahnweite W_k nachmessen; was sie zu dick herauskommt, zeichnen alle Räder ihre Zähne dünner"""
+        import math
+        import DesignGears as G
+        import DesignSheet as S
+        g = G.add(self.doc, 20, module=1.5, height=6, de=False)
+        self.doc.recompute()
+        body = g.Bodies[0]
+        rack = G.add(self.doc, 10, module=1.5, height=6, de=False, kind="rack")
+        self.doc.recompute()
+        k, width = S.span_width(1.5, 20, 20, 0.0, g.Backlash.Value)
+        rows = [r for r in S.measurable(self.doc, de=False) if r.get("span")]
+        self.assertEqual([(r["id"], r["diameter"], r["inner"]) for r in rows], [("W%d" % k, round(width, 4), False)])
+        self.assertEqual(rows[0]["text"], "Spur gear z20: span over %d teeth (caliper)" % k)
+        vol, rack_vol = body.Shape.Volume, rack.Shape.Volume
+        result = C.learn([("w", width, width + 0.1), (True, 5.0, 4.8)])  # gedruckt 0,1 mm zu breit über die Zähne
+        self.assertEqual((result["gears"], result["holes"], result["shafts"]), (1, 1, 0))
+        self.assertAlmostEqual(Design.printGearSpan(), 0.1, places=6)  # C++ liest dasselbe
+        self.assertEqual(C.measurements()[0][0], "w")  # gespeichert und wieder gelesen
+        self.assertNoErrors()
+        self.assertLess(body.Shape.Volume, vol - 1)  # sofort dünner, ohne die Räder anzufassen
+        self.assertLess(rack.Shape.Volume, rack_vol - 0.5)
+        # gezeichnet ist die Zahnweite jetzt genau 0,1 kleiner: gedruckt kommt heraus, was das Blatt verlangt
+        again = [r for r in S.measurable(self.doc, de=False) if r.get("span")][0]
+        self.assertAlmostEqual(again["diameter"], width - 0.1, places=4)
+        C.learn([("w", 10.0, 9.0)], replace=True)  # viel zu dünn: mehr als Spiel 0 geht nicht, das Rad bleibt heil
+        self.assertNoErrors()
+        self.assertAlmostEqual(Design.printGearSpan(), -1.0, places=6)
+        C.forget()
+        self.assertEqual(Design.printGearSpan(), 0.0)
+        self.assertAlmostEqual(body.Shape.Volume, vol, places=3)
+
 
 if __name__ == "__main__":
     unittest.main()

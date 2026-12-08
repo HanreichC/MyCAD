@@ -125,6 +125,9 @@ int main()
         assert(p.kind == Intent::Kind::Planetary && p.dims[0] == 1 && p.dims[1] == 5);
         assert(intent("planetary gear").kind == Intent::Kind::Planetary && intent("planetary gear").dims[1] == 5);
         assert(intent("planetary 1:8 module 1.5").value == 1.5);
+        const Intent c = intent("Zykloidgetriebe 1:15");
+        assert(c.kind == Intent::Kind::Cycloid && c.dims[0] == 1 && c.dims[1] == 15);
+        assert(intent("cycloidal drive").kind == Intent::Kind::Cycloid && intent("cycloidal drive").dims[1] == 10);
     }
     assert(intent("rot").kind == Intent::Kind::None);  // Farbe allein ist keine Frage
     assert(intent("rotate").kind == Intent::Kind::None);

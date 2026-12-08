@@ -18,7 +18,8 @@ V = App.Vector
 MODULES = (0.5, 1.0, 1.5, 2.0)
 TEETH = (12, 16, 20, 24, 30, 36, 40, 48, 60)
 KINDS = {"Spur Gear": "spur", "Ring Gear": "ring", "Gear Rack": "rack", "GT2 Pulley": "pulley", "Planet Carrier": "carrier",
-         "Bevel Gear": "bevel", "Worm": "worm", "Cycloid Disc": "disc", "Pin Ring": "pinring"}
+         "Bevel Gear": "bevel", "Worm": "worm", "Cycloid Disc": "disc", "Pin Ring": "pinring",
+         "Eccentric Shaft": "shaft"}
 SELF_LOCK = 8.0  # Grad Steigungswinkel: darunter dreht das Rad die Schnecke nicht. ponytail: gedruckte Flanken reiben
 # stark (PLA auf PLA μ ≈ 0,2–0,3, Stahl geschliffen ≈ 0,05); mit Fett oder Nylon sperrt sie erst bei kleinerem Winkel
 GT2 = 2.0  # mm Teilung des GT2-Riemens
@@ -60,13 +61,16 @@ class Gear:
         if self.kind in ("disc", "pinring"):  # F5 Zykloid: Bolzenkreis, Bolzen, Exzentrizität (Kurbelradius)
             self.r, self.m, self.pin = obj.Radius.Value, 0.0, obj.PinDiameter.Value
             self.e = obj.Eccentricity.Value
+        if self.kind == "shaft":  # F5 Exzenterwelle: Nocken (Radius, Versatz e) in der Höhe der Scheibe
+            self.r, self.m, self.e = obj.Radius.Value, 0.0, obj.Eccentricity.Value
         if self.kind == "carrier":  # F4 Steg: Bahnradius der Zapfen, Platte, Zapfen darüber
             self.r, self.m = obj.Radius.Value, 0.0
             self.planets, self.pin = int(obj.Planets), obj.Length.Value
         self.ra = {"spur": self.r + self.m * (1 + self.x), "bevel": self.r + self.m, "worm": self.r + self.m, "ring": self.r + 1.25 * self.m + back, "rack": 0.0,
                    "pulley": od / 2 + (1.5 if self.kind == "pulley" and obj.Flanges else 0.0),
                    "carrier": self.r + (obj.PinDiameter.Value / 2 + 3 if self.kind == "carrier" else 0.0),
-                   "disc": self.r + obj.PinDiameter.Value / 2, "pinring": self.r + obj.PinDiameter.Value / 2 + back}[self.kind]
+                   "disc": self.r + obj.PinDiameter.Value / 2, "pinring": self.r + obj.PinDiameter.Value / 2 + back,
+                   "shaft": obj.Radius.Value + obj.Eccentricity.Value}[self.kind]
         self.held = bool(getattr(obj, "Held", False))  # F4: festgehalten (dreht nicht)
         self.length = self.z * math.pi * self.m if self.kind == "rack" else 0.0
         self.ymin, self.ymax = -1.25 * self.m - back, self.m
@@ -345,7 +349,7 @@ def set_belt(doc, a, b):
 def stacked(a, b):
     """auf derselben Achse und berühren sich an der Stirnseite: sitzen fest aufeinander (Zahnstangen nie; auf dem Steg
     läuft ein Rad frei)"""
-    return (not a.rack and not b.rack and "carrier" not in (a.kind, b.kind) and parallel(a, b) and distance(a, b) < EPS
+    return (not a.rack and not b.rack and not {"carrier", "shaft"} & {a.kind, b.kind} and parallel(a, b) and distance(a, b) < EPS
             and abs(overlap(a, b)) < EPS)
 
 
@@ -382,6 +386,22 @@ def cycloid_ring(g, gs):
         if (q.kind == "pinring" and q.z == g.z and abs(q.r - g.r) < 1e-6 and parallel(q, g) and overlap(q, g) > EPS
                 and abs(distance(q, g) - g.e) < 0.05):
             return q
+    return None
+
+
+def cycloid_drive(g, gs):
+    """F5: (Scheibe, Ring, Kurbelgrad je Grad von g), wenn g die Scheibe, ihre Exzenterwelle oder ihre Abtriebsscheibe
+    (Steg auf der Achse des Rings) ist, sonst None. Die Welle ist die Kurbel, die Abtriebsscheibe dreht 1 : (n − 1) zurück"""
+    if g.kind == "disc":
+        ring = cycloid_ring(g, gs)
+        return (g, ring, 1.0) if ring is not None else None
+    if g.kind not in ("shaft", "carrier"):
+        return None
+    for d in gs:
+        ring = cycloid_ring(d, gs)
+        if ring is not None and parallel(g, ring) and distance(ring, g) < EPS:
+            s = g.axis.dot(ring.axis)
+            return d, ring, s if g.kind == "shaft" else -s * (ring.z - 1)
     return None
 
 
@@ -618,11 +638,16 @@ def turn(doc, name, amount, gs=None):
     bewegt sich nichts)"""
     gs = gs or gears(doc)
     by = {g.name: g for g in gs}
-    ring = cycloid_ring(by[name], gs)
-    if ring is not None:  # F5: die Scheibe kreist mit der Kurbel um den Ring und dreht dabei langsam zurück
-        g = by[name]
-        revolve(g, ring, amount)
-        rotate(g, -amount / (ring.z - 1) - amount * g.axis.dot(ring.axis))
+    drive = cycloid_drive(by[name], gs)
+    if drive is not None:  # F5: die Scheibe kreist mit der Kurbel um den Ring und dreht dabei langsam zurück
+        g, ring, k = drive
+        crank = amount * k
+        revolve(g, ring, crank)
+        rotate(g, -crank / (ring.z - 1) - crank * g.axis.dot(ring.axis))
+        for q in gs:  # Welle und Abtriebsscheibe auf der Achse des Rings drehen mit
+            if q.kind in ("shaft", "carrier") and parallel(q, ring) and distance(ring, q) < EPS:
+                s = q.axis.dot(ring.axis)
+                rotate(q, crank * s if q.kind == "shaft" else -crank / (ring.z - 1) * s)
         return True
     ratio, jam = train(gs, by[name])
     if jam:
@@ -724,17 +749,18 @@ def _phase_fix(c, g):
     return -e0 * 1e-3 / de if abs(de) > 1e-12 else 0.0
 
 
-def place(doc, name, point, gs=None):
+def place(doc, name, point, gs=None, ignore=()):
     """Baukasten-Teil name (mit allem, was darauf steckt) an point schieben (Rad: seine Mitte, Zahnstange: ihr Anfang).
     Liegt point auf der Mitte eines Stirnrads, kommt es obendrauf (gleiche Achse, dreht fest mit); kommt es an ein
     passendes Teil heran, rastet es ein: genauer Abstand, auf dessen Höhe, Zahn in Lücke. Sonst liegt es auf der
     Grundebene. Rückgabe: was geschah {"snap": Name oder "", "stack": Name oder "", "ratio": Drehzahl gegenüber dem
-    Partner (None bei Zahnstangen), "clash": [Namen]}"""
+    Partner (None bei Zahnstangen), "clash": [Namen]}. ignore: Namen, die beim Einrasten nicht im Weg sind (sie rücken
+    gleich selbst nach, resnap)"""
     gs = gs or gears(doc)
     g = [q for q in gs if q.name == name][0]
     if not g.own:
         raise ValueError("Only gears in their own component can be moved")
-    if g.kind in ("bevel", "worm", "disc", "pinring"):  # steht schräg, liegt quer, kreist: bleibt, wie gelegt
+    if g.kind in ("bevel", "worm", "disc", "pinring", "shaft"):  # steht schräg, liegt quer, kreist: bleibt, wie gelegt
         raise ValueError("Bevel gears and worms stay where their pair was laid")
     a = g.axis
     group = column(gs, g)
@@ -765,7 +791,7 @@ def place(doc, name, point, gs=None):
         for _, spot, c in best:
             lvl = c.span(a)[0] if single else lo
             ghost = _ghost(g, spot, lvl, a)
-            if not any(clashes(ghost, o, phase=False) for o in gs if o not in group and o is not c):
+            if not any(clashes(ghost, o, phase=False) for o in gs if o not in group and o is not c and o.name not in ignore):
                 snap, target, level = c, spot, lvl
                 break
         if snap is None and not single:
@@ -783,6 +809,7 @@ def place(doc, name, point, gs=None):
     delta = target + a * (level - lo) - _planar(g.center, a)
     for q in group:  # der Stapel geht mit
         _move(q, delta)
+    _set_partner(g.obj, "%s %.6f" % (snap.name, center_distance(snap, g)) if snap is not None else "")
     if snap is not None and not hands_fit(snap, g):  # schräge Zähne: Hand umstellen (außen gegenläufig, sonst gleich)
         g.obj.HelixAngle = -g.beta
         doc.recompute()
@@ -799,6 +826,62 @@ def place(doc, name, point, gs=None):
     return {"snap": snap.name if snap else "", "stack": stack.name if stack else "", "ratio": ratio,
             "clash": sorted({o.name for o in gs if o.name != name and clashes(me, o)}),
             "belt": belt_text(me, [q for q in gs if q.name == belt][0]) if belt else ""}
+
+
+def _set_partner(obj, text):
+    """F8: woran das Rad eingerastet ist und mit welchem Achsabstand ("Gear001 30.000000"); resnap() rastet neu ein,
+    wenn sich der Abstand durch andere Zähnezahlen ändert (Konfiguration)"""
+    if "Partner" not in obj.PropertiesList:
+        if not text:
+            return
+        obj.addProperty("App::PropertyString", "Partner", "Gear", "Gear it snapped to and the centre distance (F8)")
+        obj.setPropertyStatus("Partner", "Hidden")
+    if obj.Partner != text:
+        obj.Partner = text
+
+
+_following = False
+
+
+def resnap(doc):
+    """F8: nach dem Neuberechnen (AppDesign ruft es, wenn ein Rad einen Partner hat): Räder, deren Achsabstand zum
+    Partner sich geändert hat (eine Konfiguration schaltet die Zähnezahl um), rasten wieder ein, in derselben Richtung
+    vom Partner aus, samt Stapel. Hat nur die Lage sich geändert (von Hand verschoben), bleibt alles, wie es ist"""
+    global _following
+    if _following:
+        return
+    _following = True
+    try:
+        gs = gears(doc)
+        partner = {o.Name: getattr(o, "Partner", "").partition(" ")[0] for o in doc.Objects if o.TypeId == "Design::Primitive"}
+
+        def followers(n):  # was an n hängt (auch über mehrere Räder): rückt danach selbst nach, ist also nicht im Weg
+            out, todo = set(), [n]
+            while todo:
+                x = todo.pop()
+                new = {k for k, v in partner.items() if v == x and k not in out}
+                out |= new
+                todo += new
+            return out
+        for o in doc.Objects:
+            text = getattr(o, "Partner", "") if o.TypeId == "Design::Primitive" else ""
+            if not text:
+                continue
+            by = {g.name: g for g in gs}
+            name, _, was = text.partition(" ")
+            g, c = by.get(o.Name), by.get(name)
+            if g is None or c is None or not g.own or g.rack or c.rack or not same_kind(g, c):
+                continue
+            need = center_distance(c, g)
+            if abs(need - float(was or 0)) < 1e-6:
+                continue
+            a = c.axis
+            d = _planar(g.center - c.center, a)
+            d = d * (1 / d.Length) if d.Length > 1e-9 else _planar(c.tooth, a)
+            place(doc, g.name, _planar(c.center, a) + d * need, gs, followers(g.name))
+            gs = gears(doc)
+    finally:
+        _following = False
 
 
 def bore_for(m, z):
@@ -964,8 +1047,9 @@ def summary(doc, name, de=None, gs=None):
     by = {g.name: g for g in gs}
     if name not in by:
         return ""
-    ring = cycloid_ring(by[name], gs)
-    if ring is not None:
+    drive = cycloid_drive(by[name], gs)
+    if drive is not None:
+        ring = drive[1]
         return ("Zykloid: die Scheibe dreht %s gegen die Kurbel" if de else "Cycloid: the disc turns %s against the crank") % \
             ratio_text(1 / (ring.z - 1), de)
     ratio, jam = train(gs, by[name])
@@ -1417,7 +1501,7 @@ def strength(doc, name, torque, efficiency=0.98, gs=None):
     out = {}
     for n, (_, t, _) in loads(doc, name, 30, torque, efficiency, gs).items():
         g = by[n]
-        if g.kind in ("pulley", "carrier", "disc", "pinring") or t <= 0:  # Riemen, Zapfen, Zykloid: kein Lewis
+        if g.kind in ("pulley", "carrier", "disc", "pinring", "shaft") or t <= 0:  # Riemen, Zapfen, Zykloid: kein Lewis
             continue
         s = tooth_stress(g, t)
         out[n] = (s, allowed / s if s > 0 else float("inf"))
@@ -1653,9 +1737,12 @@ def lay_worm(doc, speed=0.05, module=1.0, height=6.0, starts=1, de=None, helix=0
 
 def lay_cycloid(doc, speed=0.1, module=1.0, height=6.0, de=None, helix=0.0, herringbone=False):
     """F5 Zykloidgetriebe, rechts neben das, was schon da ist: Bolzenring mit n Bolzen, darin die Scheibe mit n − 1
-    Höckern, um die Exzentrizität versetzt, Löcher für vier Abtriebsbolzen. speed = Drehzahl Scheibe / Kurbel
-    = 1 / (n − 1), von 1 : 6 bis 1 : 40. Die Scheibe dreht man an ihrem Rand: das ist die Kurbel (der Exzenter); sie
-    kreist dann um die Mitte und dreht sich langsam rückwärts. Rückgabe: Name der Scheibe, Text"""
+    Höckern, um die Exzentrizität versetzt, Löcher für vier Abtriebsbolzen. In ihrer Bohrung der Nocken der
+    Exzenterwelle (die Kurbel, auf der Achse des Rings), darunter die Abtriebsscheibe, deren Bolzen durch die Löcher
+    reichen. speed = Drehzahl Abtrieb / Kurbel = 1 / (n − 1), von 1 : 6 bis 1 : 40. Dreht man die Welle (oder die
+    Scheibe am Rand), kreist die Scheibe um die Mitte und dreht sich mit dem Abtrieb langsam rückwärts.
+    ponytail: Nocken und Welle gleiten direkt in Scheibe und Abtrieb (Spiel „normal“); für Dauerlauf ein Kugellager
+    in die Bohrung der Scheibe setzen. Rückgabe: Name der Scheibe, Text"""
     de = _de(de)
     if speed is None or not 1 / 40 - 1e-9 <= speed <= 1 / 6 + 1e-9:
         raise ValueError("A cycloidal drive runs from 1:6 to 1:40")
@@ -1674,7 +1761,19 @@ def lay_cycloid(doc, speed=0.1, module=1.0, height=6.0, de=None, helix=0.0, herr
     # Kurbel bei 0°: Scheibe um e zur +x-Seite versetzt, ungedreht; so ist ihr Profil erzeugt (früher per Probe mit den
     # echten Körpern gesucht: vier Schnitte, Sekunden; für 1:6 bis 1:40 gewann immer diese Lage, test_gears prüft es)
     dcomp.Placement = App.Placement(c + V(e, 0, 0), App.Rotation())
-    text = ("Zykloidgetriebe %s · %d Bolzen, Scheibe mit %d Höckern, Exzentrizität %s mm" if de else
-            "Cycloidal drive %s · %d pins, disc with %d lobes, eccentricity %s mm") % (
-        ratio_text(1 / (n - 1), de), n, n - 1, _num(e, de))
+    # Nocken mit Spiel in der Bohrung der Scheibe, die Welle ganz darin (halbe Millimeter); die Abtriebsscheibe 0,5 mm
+    # unter der Scheibe, ihre Bolzen (Ø wie die des Rings) bis zur Oberkante der Scheibe, die Welle steckt in ihrer Mitte
+    play, gap, plate = disc.Backlash.Value, 0.5, 3.0
+    cam = disc.Bore.Value / 2 - play / 2
+    thick = math.floor((cam - e - 0.3) * 4) / 2
+    out, ocomp = _part(doc, "Planet Carrier", "Abtriebsscheibe" if de else "Output Disc",
+                       dict(Planets=disc.Planets, Radius=disc.Length.Value, PinDiameter=pin, Height=plate,
+                            Length=gap + height, Bore=thick + play))
+    ocomp.Placement = App.Placement(c - V(0, 0, plate + gap), App.Rotation())
+    shaft, scomp = _part(doc, "Eccentric Shaft", "Exzenterwelle" if de else "Eccentric Shaft",
+                         dict(Radius=cam, Eccentricity=e, Height=height, Bore=thick, Length=plate + gap + 5))
+    scomp.Placement = App.Placement(c, App.Rotation())
+    text = ("Zykloidgetriebe %s · %d Bolzen, Scheibe mit %d Höckern, Exzentrizität %s mm, Welle Ø %s mm" if de else
+            "Cycloidal drive %s · %d pins, disc with %d lobes, eccentricity %s mm, shaft Ø %s mm") % (
+        ratio_text(1 / (n - 1), de), n, n - 1, _num(e, de), _num(thick, de))
     return disc.Name, text

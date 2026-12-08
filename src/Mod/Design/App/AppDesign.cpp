@@ -3,6 +3,7 @@
 #include <App/Application.h>
 #include <App/Document.h>
 #include <App/VarSet.h>
+#include <algorithm>
 #include <cstring>
 #include <App/DocumentObjectGroup.h>
 #include <App/DocumentObjectPy.h>
@@ -50,6 +51,8 @@ public:
                            "gearFrame(primitive): world placement of a gear, origin at the bottom centre, Z the axis, X the first tooth");
         add_varargs_method("printCompensation", &Module::printCompensation,
                            "printCompensation(diameter, hole): how much larger to draw it so it prints true (printer profile)");
+        add_varargs_method("printGearSpan", &Module::printGearSpan,
+                           "printGearSpan(): how much wider the span over gear teeth prints (printer profile, mm)");
         add_varargs_method("physicalMaterialFor", &Module::physicalMaterialFor,
                            "physicalMaterialFor(appearance, group): UUID of the matching material card or ''");
         add_varargs_method("setPhysicalMaterial", &Module::setPhysicalMaterial,
@@ -108,6 +111,13 @@ public:
                            "with the limits for resin");
         add_varargs_method("drainHollows", &Module::drainHollows,
                            "drainHollows(body): drain holes into every closed hollow, None if there is none");
+        add_varargs_method("holdCheck", &Module::holdCheck,
+                           "holdCheck(body, load faces, force (N, vector), fixed faces[, up, cells]): dict of safety (with "
+                           "up, default the print direction), across (layers limit it), where, sag (mm), voxel (mm), cells");
+        add_varargs_method("holdCase", &Module::holdCase, "holdCase(body): (amount, direction, load faces, fixed faces)");
+        add_varargs_method("setHoldCase", &Module::setHoldCase, "setHoldCase(body, amount, direction, load faces, fixed faces)");
+        add_varargs_method("holdForce", &Module::holdForce, "holdForce(text): force in N from '5 kg', '50 N', …; 0 if unreadable");
+        add_varargs_method("holdScrewHoles", &Module::holdScrewHoles, "holdScrewHoles(body): names of screw holes (bores up to r 4.5)");
         add_varargs_method("suggestPrintUp", &Module::suggestPrintUp,
                            "suggestPrintUp(doc): print direction with little support and height that fits the bed");
         add_varargs_method("printSize", &Module::printSize, "printSize(body): (width, depth, height) in print direction");
@@ -239,6 +249,10 @@ private:
     Py::Object gearFrame(const Py::Tuple& args)
     {
         return Py::asObject(new Base::PlacementPy(Design::gearFrame(obj<Primitive>(args[0]))));
+    }
+    Py::Object printGearSpan(const Py::Tuple&)
+    {
+        return Py::Float(Design::printGearSpan());
     }
     Py::Object printCompensation(const Py::Tuple& args)
     {
@@ -562,6 +576,72 @@ private:
         App::DocumentObject* f = Design::drainHollows(obj<Body>(args[0]));
         return f ? py(f) : Py::Object();
     }
+    static std::vector<std::string> names(const Py::Object& o)
+    {
+        std::vector<std::string> out;
+        for (const auto& item : Py::Sequence(o)) {
+            out.push_back(Py::String(item).as_std_string());
+        }
+        return out;
+    }
+    static Py::List pyNames(const std::vector<std::string>& list)
+    {
+        Py::List out;
+        for (const auto& n : list) {
+            out.append(Py::String(n));
+        }
+        return out;
+    }
+    Py::Object holdCheck(const Py::Tuple& args)
+    {
+        auto body = obj<Body>(args[0]);
+        const Base::Rotation toBody = Design::componentOf(body)->globalPlacement().getRotation().inverse();
+        Base::Vector3d up = args.size() > 4 && !args[4].isNone() ? vector(args[4]) : Design::printUp(body->getDocument());
+        toBody.multVec(up, up);
+        Part::TopoShape shape = body->Shape.getShape();
+        const Design::HoldResult r = Design::holdCheck(shape, names(args[1]), vector(args[2]), names(args[3]),
+                                                       Design::holdMaterial(), args.size() > 5 ? int(Py::Long(args[5])) : 40000);
+        if (!r.error.empty()) {
+            throw Py::ValueError(r.error);
+        }
+        Base::Vector3d where;
+        bool across = false;
+        Py::Dict d;
+        d["safety"] = Py::Float(Design::holdSafety(r, up, 1, &where, &across));
+        d["across"] = Py::Boolean(across);
+        d["where"] = Py::asObject(new Base::VectorPy(where));
+        d["sag"] = Py::Float(r.sag);
+        d["voxel"] = Py::Float(r.voxel);
+        d["cells"] = Py::Long(r.cells);
+        d["converged"] = Py::Boolean(r.converged);
+        std::vector<Base::Vector3f> holds, tight, breaks;
+        Design::holdColors(r, up, 1, holds, tight, breaks);
+        d["colors"] = Py::TupleN(Py::Long(long(holds.size() / 3)), Py::Long(long(tight.size() / 3)), Py::Long(long(breaks.size() / 3)));
+        return d;
+    }
+    Py::Object holdCase(const Py::Tuple& args)
+    {
+        const Design::HoldCase c = Design::holdCase(obj<Body>(args[0]));
+        return Py::TupleN(Py::String(c.amount), Py::Long(c.direction), pyNames(c.load), pyNames(c.fixed));
+    }
+    Py::Object setHoldCase(const Py::Tuple& args)
+    {
+        Design::HoldCase c;
+        c.amount = Py::String(args[1]).as_std_string();
+        c.direction = int(Py::Long(args[2]));
+        c.load = names(args[3]);
+        c.fixed = names(args[4]);
+        Design::setHoldCase(obj<Body>(args[0]), c);
+        return Py::None();
+    }
+    Py::Object holdForce(const Py::Tuple& args)
+    {
+        return Py::Float(Design::holdForce(Py::String(args[0]).as_std_string()));
+    }
+    Py::Object holdScrewHoles(const Py::Tuple& args)
+    {
+        return pyNames(Design::holdScrewHoles(obj<Body>(args[0])->Shape.getShape()));
+    }
     Py::Object suggestPrintUp(const Py::Tuple& args)
     {
         return Py::asObject(new Base::VectorPy(Design::suggestPrintUp(doc(args))));
@@ -672,6 +752,21 @@ PyMOD_INIT_FUNC(Design)
 
     App::GetApplication().signalRecomputed.connect([](const App::Document& doc) {
         Design::refreshNoteValues(const_cast<App::Document*>(&doc));
+        // F8: eingerastete Räder rasten nach anderen Zähnezahlen (Konfiguration) wieder ein; Python nur, wenn eins da ist
+        const auto partner = [](App::DocumentObject* o) {
+            auto p = freecad_cast<App::PropertyString*>(o->getPropertyByName("Partner"));
+            return p && *p->getValue();
+        };
+        if (std::ranges::any_of(doc.getObjects(), partner)) {
+            try {
+                Base::PyGILStateLocker lock;
+                Base::Interpreter().runString(("import FreeCAD, DesignGears\nDesignGears.resnap(FreeCAD.getDocument('"
+                                               + std::string(doc.getName()) + "'))").c_str());
+            }
+            catch (const Base::Exception& e) {
+                e.reportException();
+            }
+        }
     });
     App::GetApplication().signalFinishRestoreDocument.connect([](const App::Document& doc) {
         Design::restoreParameterUnits(const_cast<App::Document*>(&doc));

@@ -158,6 +158,7 @@ struct Intent
         Gear,         ///< F8 "Zahnrad 20 Zähne Modul 1": count = Zähne, value = Modul (0: wie im Baukasten)
         GearRatio,    ///< F8 "Übersetzung 1:4": dims = Antrieb, Abtrieb (Drehzahl Abtrieb = dims[0] / dims[1])
         Planetary,    ///< F4 "Planetengetriebe 1:5": dims wie GearRatio (ohne Zahl 1 : 5)
+        Cycloid,      ///< F5 "Zykloidgetriebe 1:10": dims wie GearRatio (ohne Zahl 1 : 10)
         Variants      ///< A5 "Varianten Wand 1 bis 3": name gefaltet (leer: ohne Vorauswahl), dims[0..1] von, bis
     };
     std::string name;     ///< A5: Parameter- oder Konfigurationsname, gefaltet, nur a–z, 0–9, _
@@ -179,12 +180,15 @@ inline Intent gearIntent(const std::vector<std::string>& ws)
     const auto starts = [](const std::string& w, std::initializer_list<const char*> stems) {
         return std::ranges::any_of(stems, [&w](const char* s) { return w.rfind(s, 0) == 0; });
     };
-    bool gear = false, ratio = false, planet = false, moduleNext = false;
+    bool gear = false, ratio = false, planet = false, cycloid = false, moduleNext = false;
     double module = 0;
     std::vector<double> nums;
     for (const std::string& w : ws) {
         if (starts(w, {"planet"})) {  // "Planetengetriebe", "planetary"
             planet = true;
+        }
+        else if (starts(w, {"zykloid", "cycloid"})) {  // "Zykloidgetriebe", "cycloidal drive"
+            cycloid = true;
         }
         else if (starts(w, {"uebersetz", "untersetz", "ratio", "getriebe", "gearbox", "transmission"})) {
             ratio = true;
@@ -216,10 +220,10 @@ inline Intent gearIntent(const std::vector<std::string>& ws)
     }
     Intent out;
     out.value = module;
-    if (planet) {
-        out.kind = Intent::Kind::Planetary;
+    if (planet || cycloid) {
+        out.kind = planet ? Intent::Kind::Planetary : Intent::Kind::Cycloid;
         out.dims[0] = nums.size() >= 2 ? nums[0] : 1;
-        out.dims[1] = nums.size() >= 2 ? nums[1] : nums.empty() ? 5 : nums[0];
+        out.dims[1] = nums.size() >= 2 ? nums[1] : nums.empty() ? (planet ? 5 : 10) : nums[0];
     }
     else if (ratio && !nums.empty()) {
         out.kind = Intent::Kind::GearRatio;

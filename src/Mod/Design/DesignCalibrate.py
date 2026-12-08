@@ -66,7 +66,8 @@ def fit_line(pairs):
 
 
 def measurements():
-    """Gespeicherte Messungen [(Bohrung?, gezeichnet, gedruckt)] aus den Einstellungen (PrintMeasurements)"""
+    """Gespeicherte Messungen [(Art, gezeichnet, gedruckt)] aus den Einstellungen (PrintMeasurements); Art True =
+    Bohrung, False = Welle, "w" = Zahnweite W_k eines Stirnrads (F8)"""
     import FreeCAD as App
     text = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetString("PrintMeasurements", "")
     out = []
@@ -74,7 +75,7 @@ def measurements():
         parts = item.split(";")
         if len(parts) == 3:
             try:
-                out.append((parts[0] == "h", float(parts[1]), float(parts[2])))
+                out.append(({"h": True, "w": "w"}.get(parts[0], False), float(parts[1]), float(parts[2])))
             except ValueError:
                 pass
     return out
@@ -90,9 +91,11 @@ def check(drawn, printed):
 
 
 def learn(new, replace=False):
-    """Messungen [(Bohrung?, gezeichnet, gedruckt)] dazunehmen (replace: nur diese), Geraden je Art neu rechnen und
-    speichern, offene Designs mit Druck-Schritten neu rechnen. Ungültige (check) bleiben draußen.
-    Rückgabe: {"holes": n, "shafts": n, "rejected": [(…, Grund)]}"""
+    """Messungen [(Art, gezeichnet, gedruckt)] dazunehmen (replace: nur diese), Geraden je Art neu rechnen und
+    speichern, offene Designs mit Druck-Schritten neu rechnen. Ungültige (check) bleiben draußen. Zahnweiten (Art "w"):
+    der Mittelwert, um den sie gedruckt größer sind, wird PrintGearSpan; die Räder zeichnen ihre Zähne so viel dünner.
+    ponytail: eine Zahl für alle Räder; hängt es vom Modul ab, je Modul mitteln.
+    Rückgabe: {"holes": n, "shafts": n, "gears": n, "rejected": [(…, Grund)]}"""
     import FreeCAD as App
     grp = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD")
     keep, rejected = [], []
@@ -100,13 +103,17 @@ def learn(new, replace=False):
         why = check(m[1], m[2])
         (rejected.append((m, why)) if why else keep.append(m))
     allm = keep if replace else measurements() + keep
-    grp.SetString("PrintMeasurements", "|".join("%s;%.4f;%.4f" % ("h" if h else "s", d, p) for h, d, p in allm))
+    grp.SetString("PrintMeasurements", "|".join("%s;%.4f;%.4f" % ("w" if h == "w" else "h" if h else "s", d, p)
+                                                for h, d, p in allm))
     for hole, (kk, cc) in KINDS.items():
-        k, c = fit_line([(d, p) for h, d, p in allm if h == hole])
+        k, c = fit_line([(d, p) for h, d, p in allm if h is hole])
         grp.SetFloat(kk, k)
         grp.SetFloat(cc, c)
+    spans = [p - d for h, d, p in allm if h == "w"]
+    grp.SetFloat("PrintGearSpan", sum(spans) / len(spans) if spans else 0.0)
     refresh()
-    return {"holes": sum(1 for m in allm if m[0]), "shafts": sum(1 for m in allm if not m[0]), "rejected": rejected}
+    return {"holes": sum(1 for m in allm if m[0] is True), "shafts": sum(1 for m in allm if m[0] is False),
+            "gears": len(spans), "rejected": rejected}
 
 
 def forget():
@@ -117,6 +124,7 @@ def forget():
     for kk, cc in KINDS.values():
         grp.SetFloat(kk, 1.0)
         grp.SetFloat(cc, 0.0)
+    grp.SetFloat("PrintGearSpan", 0.0)
     refresh()
 
 
@@ -129,6 +137,16 @@ def compensation(diameter, hole):
     return 0.0 if not 0.5 <= k <= 1.5 else (diameter - c) / k - diameter
 
 
+def gear_span():
+    """F8: um so viel kommt die Zahnweite gedruckt größer heraus (mm; wie Design.printGearSpan, Unsinn zählt nicht)"""
+    import FreeCAD as App
+    c = App.ParamGet("User parameter:BaseApp/Preferences/MyCAD").GetFloat("PrintGearSpan", 0.0)
+    return c if abs(c) <= 1 else 0.0
+
+
+GEARS = ("Spur Gear", "Ring Gear", "Gear Rack", "Bevel Gear", "Worm")  # lesen PrintGearSpan
+
+
 def refresh():
     """Schritte, die den Ausgleich lesen (Druck-Passung, Druck-Gewinde, Einschmelzmutter), in allen offenen Designs neu
     rechnen: das Profil gilt sofort, nicht erst bei der nächsten Änderung"""
@@ -139,7 +157,8 @@ def refresh():
             print_fit = o.TypeId == "Design::Fitting" and str(o.Fit).startswith("3D print")
             print_thread = o.TypeId == "Design::Thread" and o.ForPrinting
             insert = o.TypeId == "Design::Fastener" and o.Bottom == "Heat-set insert"
-            if print_fit or print_thread or insert:
+            gear = o.TypeId == "Design::Primitive" and o.Type in GEARS
+            if print_fit or print_thread or insert or gear:
                 o.touch()
                 touched = True
         if touched:

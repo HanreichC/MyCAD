@@ -4631,6 +4631,331 @@ void startBuildLinkage(App::Document* doc)
     Gui::Control().showDialog(new TaskBuildLinkage(static_cast<Sketcher::SketchObject*>(picked.front())));
 }
 
+/// A2 Hält das? Last eintippen ("5 kg"), Richtung wählen, die Fläche anklicken, auf die sie wirkt, und die Flächen, an
+/// denen das Teil gehalten wird (Schraublöcher als Vorschlag). Der Körper zeigt sich als Ampel nach Sicherheit, dazu ein
+/// Satz statt MPa. Gerechnet wird nur, wenn sich Flächen oder Richtung ändern (die Größe der Last skaliert linear).
+/// OK behält den Lastfall am Körper (Druckrichtung vorschlagen bezieht ihn ein), Abbrechen nicht.
+class TaskHold: public Gui::TaskView::TaskDialog, public Gui::SelectionObserver
+{
+public:
+    TaskHold(Design::Body* body, const std::string& face)
+        : body(body)
+        , c(Design::holdCase(body))
+    {
+        if (!face.empty() && c.load.empty()) {
+            c.load = {face};
+        }
+        if (c.amount.empty()) {
+            c.amount = "1 kg";
+        }
+        printWasOn = DesignGui::printView();
+        if (printWasOn) {
+            DesignGui::setPrintView(false);  // zwei Färbungen übereinander läse niemand
+        }
+        auto w = new QWidget;
+        w->setWindowTitle(T("Will It Hold?"));
+        auto form = new QFormLayout(w);
+        amount = new QLineEdit(QString::fromStdString(c.amount));
+        amount->setObjectName(QStringLiteral("HoldAmount"));
+        amount->setPlaceholderText(T("e.g. 5 kg or 50 N"));
+        QObject::connect(amount, &QLineEdit::textChanged, amount, [this](const QString& t) {
+            c.amount = t.toStdString();
+            refresh();
+        });
+        form->addRow(T("Load"), amount);
+        form->addRow(T("Direction"), Gui::Shell::segmented({T("Down"), T("Push"), T("Pull")}, c.direction, [this](int i) {
+                         c.direction = i;
+                         solve();
+                     }));
+        const auto pickRow = [&](const QString& label, const char* name, const QString& spoken, int which, QLabel*& count) {
+            auto row = new QHBoxLayout;
+            count = new QLabel;
+            row->addWidget(count, 1);
+            auto choose = new QPushButton(T("Choose"));
+            choose->setObjectName(QString::fromLatin1(name));
+            choose->setAccessibleName(spoken);  // zwei Knöpfe „Wählen“: der Screenreader sagt, wofür
+            choose->setCheckable(true);
+            choose->setAutoDefault(false);
+            QObject::connect(choose, &QPushButton::clicked, choose, [this, which](bool on) { setMode(on ? which : 0); });
+            row->addWidget(choose);
+            form->addRow(label, row);
+            return choose;
+        };
+        pickLoad = pickRow(T("Load on"), "HoldPickLoad", T("Choose load faces"), 1, loadCount);
+        pickHeld = pickRow(T("Held at"), "HoldPickHeld", T("Choose held faces"), 2, heldCount);
+        auto holes = new QPushButton(T("Use Screw Holes"));
+        holes->setObjectName(QStringLiteral("HoldScrewHoles"));
+        holes->setAutoDefault(false);
+        holes->setToolTip(T("Hold the part at all its screw holes"));
+        QObject::connect(holes, &QPushButton::clicked, holes, [this] {
+            for (const auto& h : Design::holdScrewHoles(this->body->Shape.getShape())) {
+                if (std::ranges::find(c.fixed, h) == c.fixed.end()) {
+                    c.fixed.push_back(h);
+                }
+            }
+            solve();
+        });
+        form->addRow(QString(), holes);
+        verdict = new QLabel;
+        verdict->setObjectName(QStringLiteral("HoldVerdict"));
+        verdict->setWordWrap(true);
+        QFont big = Gui::Shell::textFont(Gui::Shell::Text::Headline);
+        big.setFeature(QFont::Tag("tnum"), 1);  // Tabellenziffern: die Zahl ändert sich beim Tippen der Last (T-5)
+        verdict->setFont(big);
+        form->addRow(verdict);
+        detail = new QLabel;
+        detail->setObjectName(QStringLiteral("HoldDetail"));
+        detail->setWordWrap(true);
+        form->addRow(detail);
+        turn = new QPushButton(T("Print That Way"));
+        turn->setObjectName(QStringLiteral("HoldTurn"));
+        turn->setAutoDefault(false);
+        QObject::connect(turn, &QPushButton::clicked, turn, [this] {
+            App::Document* doc = this->body->getDocument();
+            doc->openTransaction("Print Direction");
+            Design::setPrintUp(doc, better);
+            doc->recompute();  // Tropfenformen und Fasen folgen der Druckrichtung
+            doc->commitTransaction();
+            refresh();
+        });
+        form->addRow(turn);
+        note = new QLabel;
+        note->setObjectName(QStringLiteral("Secondary"));  // Farbe aus dem Stylesheet der App (ein eigenes nähme die Schrift)
+        note->setWordWrap(true);
+        Gui::Shell::setTextStyle(note, Gui::Shell::Text::Caption);
+        form->addRow(note);
+        addTaskBox(w, false);
+        setMode(c.load.empty() ? 1 : c.fixed.empty() ? 2 : 0);
+        solve();
+    }
+    ~TaskHold() override
+    {
+        DesignGui::showHold(nullptr, {});
+        if (printWasOn) {
+            DesignGui::setPrintView(true);
+        }
+    }
+    QDialogButtonBox::StandardButtons getStandardButtons() const override
+    {
+        return QDialogButtonBox::Ok | QDialogButtonBox::Cancel;
+    }
+    bool accept() override
+    {
+        App::Document* doc = body->getDocument();
+        doc->openTransaction("Will It Hold?");
+        Design::setHoldCase(body, c);
+        doc->commitTransaction();
+        return true;
+    }
+    bool reject() override
+    {
+        return true;
+    }
+
+private:
+    void setMode(int which)
+    {
+        mode = which;
+        pickLoad->setChecked(mode == 1);
+        pickHeld->setChecked(mode == 2);
+        refresh();
+    }
+    void onSelectionChanged(const Gui::SelectionChanges& msg) override
+    {
+        if (msg.Type != Gui::SelectionChanges::AddSelection || !mode) {
+            return;
+        }
+        // ein Klick in die Ansicht kommt als Pfad über die Komponente: das angeklickte Objekt und sein Element
+        const std::string face = msg.Object.getOldElementName();
+        if (msg.Object.getSubObject() != body || face.rfind("Face", 0) != 0) {
+            return;
+        }
+        QTimer::singleShot(0, verdict, [this, face] {
+            auto& list = mode == 1 ? c.load : c.fixed;
+            if (const auto it = std::ranges::find(list, face); it != list.end()) {
+                list.erase(it);  // noch einmal klicken nimmt sie wieder weg
+            }
+            else {
+                list.push_back(face);
+            }
+            if (mode == 1 && !c.load.empty() && c.fixed.empty()) {
+                setMode(2);  // weiter: wo wird es gehalten?
+            }
+            Gui::Selection().clearSelection();
+            solve();
+        });
+    }
+    Base::Vector3d toBody(const Base::Vector3d& world) const
+    {
+        Base::Vector3d v;
+        Design::componentOf(body)->globalPlacement().getRotation().inverse().multVec(world, v);
+        return v;
+    }
+    void solve()
+    {
+        solved = false;
+        if (!c.load.empty() && !c.fixed.empty()) {
+            Gui::Shell::BusyScope busy(T("Calculating …"));
+            result = Design::holdCheck(body, c);
+            solved = true;
+        }
+        refresh();
+    }
+    std::vector<Base::Vector3f> triangles(const std::vector<std::string>& faces) const
+    {
+        Part::TopoShape shape = body->Shape.getShape();
+        shape.setPlacement(Base::Placement());
+        std::vector<Base::Vector3f> out;
+        for (const auto& name : faces) {
+            const Part::TopoShape face = shape.getSubTopoShape(name.c_str(), true);
+            std::vector<Base::Vector3d> points;
+            std::vector<Data::ComplexGeoData::Facet> facets;
+            if (!face.isNull()) {
+                face.getFaces(points, facets, 0.05);
+            }
+            for (const auto& f : facets) {
+                for (const auto i : {f.I1, f.I2, f.I3}) {
+                    out.emplace_back(float(points[i].x), float(points[i].y), float(points[i].z));
+                }
+            }
+        }
+        return out;
+    }
+    void refresh()
+    {
+        const auto count = [](size_t n) { return n == 1 ? T("1 face") : T("%1 faces").arg(n); };
+        loadCount->setText(c.load.empty() ? T("none") : count(c.load.size()));
+        heldCount->setText(c.fixed.empty() ? T("none") : count(c.fixed.size()));
+        const Design::HoldMaterial m = Design::holdMaterial();
+        note->setText(T("Estimate for %1 with %2 % infill and full walls (Settings › 3D Printing). Not a proof: try the "
+                        "part before it carries anything that matters.")
+                          .arg(QString::fromStdString(App::GetApplication()
+                                                          .GetParameterGroupByPath("User parameter:BaseApp/Preferences/MyCAD")
+                                                          ->GetASCII("EstimateMaterial", "PLA")))
+                          .arg(std::lround(m.infill * 100)));
+        turn->hide();
+        detail->clear();
+        DesignGui::HoldView view;
+        view.held = triangles(c.fixed);
+        Part::TopoShape shape = body->Shape.getShape();
+        shape.setPlacement(Base::Placement());
+        const double diagonal = std::max(1.0, shape.getBoundBox().CalcDiagonalLength());
+        const double force = Design::holdForce(c.amount);
+        // Pfeil auf die Mitte der Lastflächen: drückt hin (nach unten, in die Fläche), zieht weg (aus ihr heraus)
+        if (!c.load.empty()) {
+            GProp_GProps props;
+            for (const auto& name : c.load) {
+                const Part::TopoShape face = shape.getSubTopoShape(name.c_str(), true);
+                if (!face.isNull()) {
+                    GProp_GProps one;
+                    BRepGProp::SurfaceProperties(face.getShape(), one);
+                    props.Add(one);
+                }
+            }
+            const gp_Pnt mid = props.CentreOfMass();
+            const Base::Vector3d at(mid.X(), mid.Y(), mid.Z()), dir = Design::holdDirection(body, c) * (0.3 * diagonal);
+            view.arrows.emplace_back(c.direction == 2 ? at : at - dir, c.direction == 2 ? at + dir : at);
+        }
+        if (c.load.empty()) {
+            verdict->setText(T("Click the face the load acts on."));
+        }
+        else if (c.fixed.empty()) {
+            verdict->setText(T("Click the faces where the part is held: screwed, glued or clamped."));
+        }
+        else if (!solved || !result.error.empty()) {
+            verdict->setText(solved ? T(result.error.c_str()) : QString());
+        }
+        else if (force <= 0) {
+            verdict->setText(T("Type the load, for example 5 kg or 50 N."));
+        }
+        else {
+            const Base::Vector3d up = toBody(Design::printUp(body->getDocument()));
+            Base::Vector3d where;
+            bool across = false;
+            const double safety = Design::holdSafety(result, up, force, &where, &across);
+            Design::holdColors(result, up, force, view.holds, view.tight, view.breaks);
+            const QString times = safety >= 10 ? QStringLiteral("10") : QLocale().toString(safety, 'f', 1);
+            verdict->setText(safety >= 10  ? T("✓ Holds: more than 10× safety")
+                             : safety >= 2 ? T("✓ Holds: %1× safety").arg(times)
+                             : safety >= 1 ? T("≈ Tight: %1× safety").arg(times)
+                                           : T("⚠ Probably breaks: %1× safety").arg(times));
+            QStringList lines;
+            if (safety < 2) {
+                view.marked = true;
+                view.weakest = where;
+                view.size = 0.03 * diagonal;
+                lines << (across ? T("At the red dot the load pulls the layers apart: across its layers a print holds only "
+                                     "%1 % of its strength.")
+                                       .arg(std::lround(m.across * 100))
+                                 : T("The red dot carries the most."));
+                // dieselbe Rechnung, andere Lage auf dem Bett: hält es liegend oder stehend besser?
+                double best = safety;
+                for (const auto& [x, y, z] : {std::tuple {0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}}) {
+                    const Base::Vector3d candidate(x, y, z);
+                    if (const double s = Design::holdSafety(result, toBody(candidate), force); s > best * 1.25 && s > best + 0.2) {
+                        best = s;
+                        better = candidate;
+                    }
+                }
+                if (best > safety) {
+                    lines << T("Lying differently on the bed it holds %1×.").arg(QLocale().toString(std::min(best, 10.0), 'f', 1));
+                    turn->show();
+                }
+            }
+            if (const double sag = result.sag * force; sag >= 0.05) {
+                lines << T("It gives about %1 mm under the load.").arg(QLocale().toString(sag, 'f', sag < 1 ? 2 : 1));
+            }
+            if (!result.converged) {
+                lines << T("The estimate did not settle: hold the part at more faces.");
+            }
+            detail->setText(lines.join(QLatin1Char(' ')));
+        }
+        DesignGui::showHold(body, view);
+    }
+
+    Design::Body* body;
+    Design::HoldCase c;
+    Design::HoldResult result;
+    bool solved = false, printWasOn = false;
+    int mode = 0;  ///< 0 nichts, 1 Lastfläche wählen, 2 feste Flächen wählen
+    Base::Vector3d better;
+    QLineEdit* amount;
+    QPushButton *pickLoad, *pickHeld, *turn;
+    QLabel *loadCount, *heldCount, *verdict, *detail, *note;
+};
+
+void startHold(App::Document* doc)
+{
+    Design::Body* body = nullptr;
+    std::string face;
+    for (auto& sel : Gui::Selection().getSelectionEx(doc->getName())) {
+        if (auto b = freecad_cast<Design::Body*>(sel.getObject()); b && !body) {
+            body = b;
+            for (const auto& sub : sel.getSubNames()) {
+                if (sub.rfind("Face", 0) == 0 && face.empty()) {
+                    face = sub;
+                }
+            }
+        }
+    }
+    if (!body) {
+        std::vector<Design::Body*> visible;
+        for (auto obj : doc->getObjectsOfType(Design::Body::getClassTypeId())) {
+            auto b = static_cast<Design::Body*>(obj);
+            if (b->Visibility.getValue() && !b->Shape.getShape().isNull()) {
+                visible.push_back(b);
+            }
+        }
+        if (visible.size() != 1) {
+            toolHint(T("Will It Hold?"), T("Click the face the load acts on first."));
+            return;
+        }
+        body = visible.front();
+    }
+    Gui::Selection().clearSelection();
+    Gui::Control().showDialog(new TaskHold(body, face));
+}
+
 /// B11 Stempel: einen gespeicherten Stempel wählen, dann die ebene Fläche anklicken, auf die er kommt (DesignStamp).
 /// Speichern: Rechtsklick auf eine Gruppe in der Timeline
 void startStamp(App::Document* doc)
@@ -6850,18 +7175,28 @@ QString compensationText()
     const std::string r = Base::Interpreter().runStringWithKey(
         "import DesignCalibrate as C\n"
         "_m = C.measurements()\n"
-        "_r = '%d|%d|%.3f|%.3f' % (sum(1 for m in _m if m[0]), sum(1 for m in _m if not m[0]), "
-        "C.compensation(5, True), C.compensation(8, False))", "_r");
+        "_r = '%d|%d|%.3f|%.3f|%d|%.3f' % (sum(1 for m in _m if m[0] is True), sum(1 for m in _m if m[0] is False), "
+        "C.compensation(5, True), C.compensation(8, False), sum(1 for m in _m if m[0] == 'w'), C.gear_span())", "_r");
     const QStringList v = QString::fromStdString(r).split(QLatin1Char('|'));
-    if (v.size() != 4 || (v[0] == QLatin1String("0") && v[1] == QLatin1String("0"))) {
-        return T("No measurements yet: holes and shafts are drawn as they are.");
+    const bool round = v.size() == 6 && (v[0] != QLatin1String("0") || v[1] != QLatin1String("0"));
+    const bool gears = v.size() == 6 && v[4] != QLatin1String("0");
+    if (!round && !gears) {
+        return T("No measurements yet: holes, shafts and gears are drawn as they are.");
     }
     const auto mm = [](const QString& s) {
         const double d = s.toDouble();
         return (d >= 0 ? QStringLiteral("+") : QString()) + QLocale().toString(d, 'f', 2) + QStringLiteral(" mm");
     };
-    return T("Learned from %1 holes and %2 shafts. A Ø5 hole is drawn %3, a Ø8 shaft %4, so they print true.")
-        .arg(v[0], v[1], mm(v[2]), mm(v[3]));
+    QStringList text;
+    if (round) {
+        text << T("Learned from %1 holes and %2 shafts. A Ø5 hole is drawn %3, a Ø8 shaft %4, so they print true.")
+                    .arg(v[0], v[1], mm(v[2]), mm(v[3]));
+    }
+    if (gears) {  // F8: W_k über die Zähne
+        text << T("From %1 gears: the span over the teeth prints %2, gear teeth are drawn that much thinner.")
+                    .arg(v[4], mm(v[5]));
+    }
+    return text.join(QLatin1Char(' '));
 }
 }  // namespace
 
@@ -6893,7 +7228,7 @@ void showMeasurePrint(App::Document* doc)
     lay->addWidget(intro);
     auto table = new QTableWidget(int(rows.size()), 5);
     table->setObjectName(QStringLiteral("MeasureTable"));
-    table->setHorizontalHeaderLabels({T("ID"), T("Body"), T("Feature"), T("Drawn Ø"), T("Measured Ø")});
+    table->setHorizontalHeaderLabels({T("ID"), T("Body"), T("Feature"), T("Drawn"), T("Measured")});
     table->verticalHeader()->hide();
     table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     table->setAccessibleName(T("Measure the Print"));
@@ -6955,13 +7290,14 @@ void showMeasurePrint(App::Document* doc)
             QString esc = text;
             esc.replace(QLatin1Char('\\'), QString()).replace(QLatin1Char('\''), QString());
             const QJsonObject r = rows[i].toObject();
-            list += "(" + std::string(r[QStringLiteral("inner")].toBool() ? "True" : "False") + ", "
+            const bool span = r[QStringLiteral("span")].toBool();  // F8 Zahnweite eines Stirnrads
+            list += "(" + std::string(span ? "'w'" : r[QStringLiteral("inner")].toBool() ? "True" : "False") + ", "
                 + QString::number(r[QStringLiteral("diameter")].toDouble(), 'f', 4).toStdString()
                 + ", C.parse_number('" + esc.toStdString() + "')),";
         }
         list += "]";
         if (list == "[]") {
-            state->setText(T("Type at least one measured diameter."));
+            state->setText(T("Type at least one measured value."));
             return;
         }
         try {
@@ -7400,6 +7736,7 @@ public:
             const QString plain = g.kind == "carrier" ? T("Carrier")
                                   : g.kind == "worm"  ? T("Worm")
                                   : g.kind == "disc"  ? T("Cycloid")
+                                  : g.kind == "shaft" ? T("Crank")
                                                       : QString::number(g.teeth);
             const QString text = it != captions.end() ? it->second : g.held ? plain + QStringLiteral(" · ") + T("held") : plain;
             QRectF r = capsuleRect(p, screen(g.middle()), text);
@@ -7620,7 +7957,7 @@ private:
     static Zone zoneAt(const KitGear& g, const Base::Vector3d& at)
     {
         const Base::Vector3d d = at - g.top;
-        if (g.kind == "bevel" || g.kind == "worm" || g.kind == "disc" || g.kind == "pinring") {  // bleibt, wie gelegt: nur drehen
+        if (g.kind == "bevel" || g.kind == "worm" || g.kind == "disc" || g.kind == "pinring" || g.kind == "shaft") {  // bleibt, wie gelegt: nur drehen
             return Turn;
         }
         const bool rim = g.rack()             ? d * g.y > (g.ymin + g.ymax) / 2
@@ -7739,7 +8076,7 @@ public:
                 {QStringLiteral("planet"), {T("Planet"), T("Planetary gear for the ratio below (or 1:5); with Chevron a gear bearing that prints in one piece")}},
                 {QStringLiteral("bevel"), {T("Bevel"), T("Bevel pair at a right angle for the ratio below (or 1:1)")}},
                 {QStringLiteral("worm"), {T("Worm"), T("Worm and wheel for the ratio below (or 1:20); a single-start worm locks itself")}},
-                {QStringLiteral("cycloid"), {T("Cycloid"), T("Cycloidal drive for the ratio below (or 1:10): pin ring and disc; turn the disc at its rim, that is the crank")}}};
+                {QStringLiteral("cycloid"), {T("Cycloid"), T("Cycloidal drive for the ratio below (or 1:10): pin ring, disc, eccentric shaft and output disc; turn the shaft, that is the crank")}}};
             const QString tip = spur ? T("%1 teeth").arg(teeth) : named.at(kind).second;
             chip->setObjectName(spur ? QStringLiteral("Gear%1").arg(teeth)
                                      : QStringLiteral("Gear") + kind.left(1).toUpper() + kind.mid(1));
@@ -8813,6 +9150,10 @@ void CreateDesignCommands()
                                      "Std_ViewIvIssueCamPos", "", [](App::Document*) {
                                          DesignGui::setPrintView(!DesignGui::printView());
                                      }));
+    mgr.addCommand(new DesignCommand("Design_Hold", "Will It Hold?",
+                                     "Will It Hold?: type a load, click where it acts and where the part is held; the part "
+                                     "shows as a traffic light, with the layers of the print in mind",
+                                     "Design_Hold", "", startHold));
     mgr.addCommand(new DesignCommand("Design_PrintDown", "Choose Bottom Face",
                                      "Choose Bottom Face: click the flat face that lies on the print bed",
                                      "Std_ViewBottom", "", choosePrintBottom));

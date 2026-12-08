@@ -125,6 +125,19 @@ DesignGuiExport std::vector<Design::Correction> correctionsOf(Design::Scribble* 
 DesignGuiExport void showComparison(const QString& title, const Part::TopoShape& added, const Part::TopoShape& removed,
                                     const QStringList& steps);
 
+/// A2 Hält das? in der Ansicht, in Koordinaten des Körpers: Ampel (Dreiecke je Stufe, mit Muster), gehaltene Flächen
+/// schraffiert, Lasten als Pfeile (von, bis), die schwächste Stelle als Punkt
+struct HoldView
+{
+    std::vector<Base::Vector3f> holds, tight, breaks, held;
+    std::vector<std::pair<Base::Vector3d, Base::Vector3d>> arrows;
+    bool marked = false;
+    Base::Vector3d weakest;
+    double size = 1;  ///< Durchmesser des Punkts, mm
+};
+/// zeigen (body nullptr oder leere Ansicht: weg)
+DesignGuiExport void showHold(Design::Body* body, const HoldView& view);
+
 class DesignGuiExport ViewProviderBody: public PartGui::ViewProviderPartExt
 {
     PROPERTY_HEADER_WITH_OVERRIDE(DesignGui::ViewProviderBody);
@@ -158,6 +171,9 @@ private:
     Part::TopoShape facesBefore;  ///< Form (mit Namen), zu der die Liste "Material je Fläche" zuletzt passte
     class SoSwitch* printSwitch = nullptr;
     SoPolygonOffset* transparentOffset = nullptr;  ///< durchsichtig: Flächen weiter nach hinten (attach)
+
+public:
+    class SoSeparator* holdRoot = nullptr;  ///< A2 Hält das? (showHold)
 };
 
 /// Geschlossene Skizzen-Regionen: hellblau, halbtransparent, anklickbar, nicht im Browser.

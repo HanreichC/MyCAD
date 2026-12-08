@@ -69,6 +69,10 @@
 #include <Inventor/nodes/SoDepthBuffer.h>
 #include <Inventor/nodes/SoDrawStyle.h>
 #include <Inventor/nodes/SoLineSet.h>
+#include <Inventor/nodes/SoCone.h>
+#include <Inventor/nodes/SoSphere.h>
+#include <Inventor/nodes/SoTransform.h>
+#include <Inventor/nodes/SoTranslation.h>
 #include <Inventor/nodes/SoFragmentShader.h>
 #include <Inventor/nodes/SoLightModel.h>
 #include <Inventor/nodes/SoMaterial.h>
@@ -1206,6 +1210,87 @@ bool DesignGui::printView()
     return printViewOn;
 }
 
+void DesignGui::showHold(Design::Body* body, const HoldView& view)
+{
+    static App::DocumentObject* shown = nullptr;  // nur ein Körper zeigt die Ampel
+    for (App::DocumentObject* obj : {shown, static_cast<App::DocumentObject*>(body)}) {
+        auto vp = obj && obj->isAttachedToDocument()
+                      ? dynamic_cast<ViewProviderBody*>(Gui::Application::Instance->getViewProvider(obj))
+                      : nullptr;
+        if (vp && vp->holdRoot) {
+            vp->holdRoot->removeAllChildren();
+        }
+    }
+    shown = body;
+    auto vp = body ? dynamic_cast<ViewProviderBody*>(Gui::Application::Instance->getViewProvider(body)) : nullptr;
+    if (!vp || !vp->holdRoot) {
+        return;
+    }
+    const auto& theme = Gui::Shell::theme();
+    auto sep = new SoSeparator;
+    auto pick = new SoPickStyle;
+    pick->style = SoPickStyle::UNPICKABLE;  // Klicks gehen an die Flächen darunter (feste Flächen wählen)
+    sep->addChild(pick);
+    auto light = new SoLightModel;
+    light->model = SoLightModel::BASE_COLOR;
+    sep->addChild(light);
+    auto offset = new SoPolygonOffset;
+    offset->factor = -2;
+    offset->units = -2;
+    sep->addChild(offset);
+    // Muster wie in der Druckansicht: Farbe nie allein (hält Gitter, knapp Kreuz, bricht schräg, gehalten Streifen)
+    sep->addChild(printLayer(view.holds, theme.green, 2));
+    sep->addChild(printLayer(view.tight, theme.yellow, 3));
+    sep->addChild(printLayer(view.breaks, theme.red, 1));
+    sep->addChild(printLayer(view.held, theme.blue, 4));
+    auto style = new SoDrawStyle;
+    style->lineWidth = 4;
+    sep->addChild(style);
+    for (const auto& [from, to] : view.arrows) {
+        auto arrow = new SoSeparator;
+        auto material = new SoMaterial;
+        material->diffuseColor.setValue(float(theme.blue.redF()), float(theme.blue.greenF()), float(theme.blue.blueF()));
+        arrow->addChild(material);
+        const Base::Vector3d dir = to - from;
+        const double length = dir.Length();
+        if (length < 1e-9) {
+            continue;
+        }
+        const Base::Vector3d stem = to - dir * (0.25);
+        auto coords = new SoCoordinate3;
+        coords->point.set1Value(0, float(from.x), float(from.y), float(from.z));
+        coords->point.set1Value(1, float(stem.x), float(stem.y), float(stem.z));
+        arrow->addChild(coords);
+        arrow->addChild(new SoLineSet);
+        auto place = new SoTransform;  // Spitze: Kegel entlang y, auf die Fläche gesetzt
+        place->translation.setValue(float((stem.x + to.x) / 2), float((stem.y + to.y) / 2), float((stem.z + to.z) / 2));
+        place->rotation.setValue(SbRotation(SbVec3f(0, 1, 0), SbVec3f(float(dir.x), float(dir.y), float(dir.z))));
+        arrow->addChild(place);
+        auto cone = new SoCone;
+        cone->height = float(length * 0.25);
+        cone->bottomRadius = float(length * 0.08);
+        arrow->addChild(cone);
+        sep->addChild(arrow);
+    }
+    if (view.marked) {
+        auto mark = new SoSeparator;
+        auto depth = new SoDepthBuffer;  // auch hinter einer Wand zu sehen
+        depth->test = false;
+        mark->addChild(depth);
+        auto material = new SoMaterial;
+        material->diffuseColor.setValue(float(theme.red.redF()), float(theme.red.greenF()), float(theme.red.blueF()));
+        mark->addChild(material);
+        auto at = new SoTranslation;
+        at->translation.setValue(float(view.weakest.x), float(view.weakest.y), float(view.weakest.z));
+        mark->addChild(at);
+        auto dot = new SoSphere;
+        dot->radius = float(view.size / 2);
+        mark->addChild(dot);
+        sep->addChild(mark);
+    }
+    vp->holdRoot->addChild(sep);
+}
+
 void DesignGui::refreshPrintView()
 {
     forEachBody([](ViewProviderBody* vp) { vp->refreshPrintOverlay(); });
@@ -1231,6 +1316,8 @@ void ViewProviderBody::attach(App::DocumentObject* obj)
     printSwitch = new SoSwitch;
     printSwitch->whichChild = SO_SWITCH_NONE;
     pcRoot->addChild(printSwitch);
+    holdRoot = new SoSeparator;
+    pcRoot->addChild(holdRoot);
     // Eigener Tiefenversatz direkt vor den Flächen (ersetzt FreeCADs 1/1 davor): durchsichtige Körper weiter nach hinten.
     // Liegen zwei Körper aufeinander (Acrylplatte unter dem Gehäuse, ConceptKey), sieht man die Berührfläche durch das
     // Acryl; mit gleichem Versatz kämpften beide Flächen dort um die Tiefe: Streifen und Dreiecke. So gewinnt die feste.
@@ -2843,8 +2930,9 @@ private:
     void bindExpression(Gui::QuantitySpinBox* box, App::Property* prop)
     {
         auto quantity = freecad_cast<App::PropertyQuantity*>(prop);
+        auto integer = freecad_cast<App::PropertyInteger*>(prop);  // F8: Zähne = ZA aus einer Notiz
         auto edit = box->findChild<QLineEdit*>();
-        if (!quantity || !edit) {
+        if ((!quantity && !integer) || !edit) {
             return;
         }
         const App::ObjectIdentifier path(*prop);
@@ -2858,7 +2946,7 @@ private:
         show();
         auto filter = new CommitFilter;
         filter->setParent(box);
-        filter->commit = [this, box, edit, quantity, path, doc, show] {
+        filter->commit = [this, box, edit, quantity, integer, path, doc, show] {
             // Dezimalkomma wie in den Maßfeldern ("2,5"), sonst hielte das ein Parameter-Ausdruck für unbekannt
             const QString text = QString::fromStdString(App::decimalCommaAsPoint(edit->text().trimmed().toStdString()));
             try {
@@ -2878,7 +2966,7 @@ private:
                 expr->eval();  // unbekannter Name ("abc"): hier melden, nicht als kaputte Formel ans Feature hängen
                 feature->setExpression(path, std::shared_ptr<App::Expression>(expr.release()));
                 doc->recompute();
-                box->setValue(quantity->getQuantityValue());
+                quantity ? box->setValue(quantity->getQuantityValue()) : box->setValue(double(integer->getValue()));
                 show();
                 apply();
             }
@@ -3002,11 +3090,13 @@ private:
                 field = box;
             }
             else if (auto n = freecad_cast<App::PropertyInteger*>(prop)) {
-                auto box = new QSpinBox;
+                // wie ein Maßfeld, nur ganz und ohne Einheit: nimmt auch einen Parameter (ZA) oder eine Formel
+                auto box = quantityBox(Base::Unit(), double(n->getValue()));
+                box->setDecimals(0);
                 box->setRange(1, 10000);
-                box->setValue(int(n->getValue()));
-                QObject::connect(box, &QSpinBox::valueChanged, [this, n](int v) {
-                    n->setValue(v);
+                bindExpression(box, n);
+                QObject::connect(box, qOverload<double>(&Gui::QuantitySpinBox::valueChanged), [this, n](double v) {
+                    n->setValue(long(std::lround(v)));
                     apply();
                 });
                 field = box;

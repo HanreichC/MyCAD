@@ -51,9 +51,9 @@ Every closed region in a sketch is its own profile. Draw two circles inside each
 
 **Construct:** Offset Plane · Plane at Angle · Midplane · Plane · Axis · Point
 
-**Inspect:** Measure · Size Comparison · Section Analysis · Check References
+**Inspect:** Measure · Size Comparison · Section Analysis · Will It Hold? · Check References
 
-**Print:** Print View · Suggest Orientation · Choose Bottom Face · Split for Printing · Fit · Printer Test · Export · Print
+**Print:** Print View · Will It Hold? · Suggest Orientation · Choose Bottom Face · Split for Printing · Fit · Printer Test · Export · Print
 
 The toolbar is one calm row with the tools you use most: Sketch, Extrude, Hole, Press Pull, Fillet, Measure. Click a heading such as **CREATE ▾** and every tool of the group opens in a glass grid with its name. **PRINT** gathers everything for the printer: Print View, the bottom face, fits, export and your slicer. Prefer every tool at once? Settings › Toolbar › All Tools.
 
@@ -91,9 +91,11 @@ Every step goes into the **Timeline**. Go back, change a dimension, and the rest
 
 How much play is right depends on your printer, so measure it once. **Printer Test** opens a fit plate with eight holes, each a little looser than the last, a pin, and a plate with overhangs from 30 to 70° and walls from 0.4 to 1.2 mm. Print it, push the pin in, look at the overhangs, then click in Settings › 3D Printing what fit. From then on every fit, printable thread and the Print View use your printer's numbers.
 
+**Will it hold?** Type the load (5 kg, 50 N), click the face it acts on and the faces where the part is screwed or clamped (or take all screw holes at once), and the part turns into a traffic light: green holds, yellow is tight, red probably breaks, with a red dot at the weakest spot. A sentence says how much safety there is, no stress numbers to read. It knows a print is weaker across its layers (how much, per filament, in Settings › 3D Printing) and says when the part would hold better lying another way on the bed; **Suggest Orientation** then only picks lays in which it holds. It is an estimate in small cubes, within about 20 %, not a proof.
+
 **Print time and grams, while you design.** Below the browser MyCAD shows how long the visible bodies print and how much filament they take (≈ 2 h 14 min · 38 g), and it follows every change. Hover a step in the timeline to see what it costs (Fillet: ≈ +4 min, +2 g). Match it to your slicer once in Settings › 3D Printing and it follows your printer.
 
-Most printers make holes a little too small and shafts a little too big. **Measure the Print** lists the round sizes of your part with the same IDs as the workshop sheet; measure them with a caliper and type what you get (a USB caliper can send them, Enter jumps to the next row). MyCAD learns by how much your printer misses, larger holes losing more than small ones, and from then on draws print fits, printable threads and holes for heat-set inserts so they come out true.
+Most printers make holes a little too small and shafts a little too big. **Measure the Print** lists the round sizes of your part with the same IDs as the workshop sheet; measure them with a caliper and type what you get (a USB caliper can send them, Enter jumps to the next row). MyCAD learns by how much your printer misses, larger holes losing more than small ones, and from then on draws print fits, printable threads and holes for heat-set inserts so they come out true. Gears get a row for the span over a few teeth: measured once, every gear is drawn with the flank thickness your printer needs.
 
 <br>
 
@@ -303,8 +305,7 @@ The start page lists your recent designs and everything in your project folder, 
 
 MyCAD is young and grows fast. This is what comes next, roughly in this order (details in the [roadmap](docs/PLAN.md)):
 
-- **A check that your part holds**, and a gallery of variants side by side.
-- More gears: bevel pairs beyond 1 : 1.25 and the cycloid's eccentric shaft and output plate.
+- More gears: bevel pairs beyond 1 : 1.25.
 - **Flathub**, so MyCAD installs on any Linux.
 
 <br>
@@ -322,7 +323,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **Notes** | Saved in the design, lines ending in `=` are calculated, `Name = value` lines are parameters (both ways) |
 | **Red Pen** | Handwritten corrections on the model become features: R, C, ±, M, Ø, H7, 3×, dimensions, remove face |
 | **Review** | Send for Review: one HTML file for any browser (WebGL, offline) to turn, measure, write on with the red pen and pin notes; dragged back in, they become red pen cards |
-| **3D printing** | Print View (overhangs, bed, thin walls), print direction (chosen or suggested), bed size check, Printer Test (clearance, overhang, wall), Print to OrcaSlicer, Bambu Studio, PrusaSlicer and Cura (program, Flatpak, AppImage) |
+| **3D printing** | Print View (overhangs, bed, thin walls), Will It Hold? (linear-elastic voxel estimate with layer strength, safety as a traffic light), print direction (chosen or suggested, with loads), bed size check, Printer Test (clearance, overhang, wall), Print to OrcaSlicer, Bambu Studio, PrusaSlicer and Cura (program, Flatpak, AppImage) |
 | **CNC milling** | Milling View for a 3-axis mill (undercuts, gaps narrower than the tool, too deep, sharp inner corners), corners rounded or dogboned in a click, tool diameter and cutting depth in Settings |
 | **Laser cutting** | Laser View (flat plates, cut outlines), finger joints for boxes, stacked or interlocked slices from any body, Export for Laser: plates flat on the sheet as DXF with kerf compensation, one file per thickness and sheet |
 | **Resin printing** | Resin View (closed hollows seen through the body, overhangs, walls thinner than the resin limit), drain holes in a click, wall limit and hole diameter in Settings |

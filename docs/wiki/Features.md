@@ -88,9 +88,9 @@ Combine · Split Body · Move · Align · Scale
 
 **Construct:** Offset Plane · Plane at Angle · Midplane · Plane · Axis · Point
 
-**Inspect:** Measure · **Size Comparison** · Section Analysis · **Check References**
+**Inspect:** Measure · **Size Comparison** · Section Analysis · **Will It Hold?** · **Check References**
 
-**Print:** **Print View** · Suggest Orientation · Choose Bottom Face · Split for Printing · Fit · **Printer Test** ·
+**Print:** **Print View** · **Will It Hold?** · Suggest Orientation · Choose Bottom Face · Split for Printing · Fit · **Printer Test** ·
 Export · Print
 
 Worth knowing:
@@ -172,8 +172,8 @@ Worth knowing:
   panel names the belt to order. Planet lays a planetary gearbox for the ratio (sun, planets, held ring, carrier with
   pins); turning the sun makes the planets travel round with the carrier, Hold fixes or frees a part, and in chevron it
   is a gear bearing that prints in one piece. Bevel lays a right-angle pair (1 : 1 up to 1 : 1.25), Worm a worm and its
-  wheel (a single-start worm locks itself: the wheel cannot turn it back), Cycloid a pin ring and its disc (turn the
-  disc at its rim: it circles round and turns back 1 : pins − 1). With a
+  wheel (a single-start worm locks itself: the wheel cannot turn it back), Cycloid a pin ring, its disc, the eccentric shaft and
+  the output disc (turn the shaft: the disc circles round and the output turns back 1 : pins − 1). With a
   torque at the drive every gear shows speed and torque; the panel names the play at the output, and before it turns
   MyCAD checks the real bodies over one tooth for teeth that collide.
 
@@ -297,8 +297,14 @@ Worth knowing:
 
   ![Screw Here](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Fastener.gif)
 
+- **Will It Hold?** (INSPECT, PRINT): type the load (5 kg, 50 N; no unit means kg), choose Down, Push or Pull, click
+  the load face and the held faces (**Use Screw Holes** takes them all). The part turns into a traffic light by safety:
+  green grid from 2×, yellow cross-hatch from 1×, red stripes below, a red dot at the weakest spot, and a sentence
+  instead of MPa. Walls count fully, the inside with its infill; across the layers only part of the strength counts
+  (per filament in Settings › 3D Printing, PLA 50 %). If another lay on the bed holds better, **Print That Way** turns
+  it. OK keeps the load with the body. A linear-elastic estimate in small cubes (about ±20 %), not a proof.
 - **Suggest Orientation** finds the lay with the least support and the lowest height; your **bed size** is checked,
-  and a part that is too big says so in red.
+  a part that is too big says so in red, and a part with a load only takes lays in which it holds.
 - **Split for Printing** cuts a part that is too big into as many equal pieces as needed, with pins or a dovetail that
   join them again, with the play your printer needs.
 - **Printer Test:** a fit plate with eight holes, a pin, overhangs from 30 to 70° and walls from 0.4 to 1.2 mm. Print
@@ -313,7 +319,8 @@ Worth knowing:
   slicer once.
 - **Measure the Print** (PRINT): type or send from a USB caliper the diameters you measure on the printed part (same
   IDs as the workshop sheet). MyCAD fits a line through holes and shafts and draws print fits, printable threads and
-  heat-set insert holes so they come out true; ISO fits stay as they are.
+  heat-set insert holes so they come out true; ISO fits stay as they are. Spur gears add a row for the span W_k over
+  a few teeth: what it prints too thick, every gear, rack, ring gear and worm is drawn thinner.
 - **Workshop Sheet** (FILE): one sheet per body as PDF or DXF, three views with hidden edges, an isometric view, the
   main dimensions, a table of every hole with its position, thread, counterbore and fit (from the Hole, Screw Here,
   Thread and Fit steps), gear data with the span over k teeth for gears, and a title block with name, material, mass,
@@ -365,7 +372,7 @@ Worth knowing:
 - **Size Comparison** (next to Measure): a hand, an AA battery, a phone, a 1 euro coin, a credit card or a folding
   rule at real size next to the model, only in the view (not exported, not in the parts list).
 - **Appearance** sets the matching **physical material** (density) too; your own choice stays.
-- **Section Analysis**, **Print View**.
+- **Section Analysis**, **Print View**, **Will It Hold?** (see 3D printing).
 
   ![Section Analysis](https://raw.githubusercontent.com/HanreichC/MyCAD/main/src/Gui/Shell/help/images/Design_Section.gif)
 

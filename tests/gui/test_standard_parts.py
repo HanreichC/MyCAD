@@ -52,6 +52,20 @@ def second():
     doc().recompute()
 
 
+def note_za():
+    n = doc().addObject("Design::Note", "Note")
+    n.Text = "ZA = 24"
+    Design.syncNoteParameters(n)
+    doc().recompute()
+
+
+def teeth_za():
+    box = field("Teeth")
+    box.lineEdit().selectAll()
+    QtTest.QTest.keyClicks(box.lineEdit(), "ZA")
+    QtTest.QTest.keyClick(box.lineEdit(), QtCore.Qt.Key_Return)
+
+
 def open_list():
     QtCore.QTimer.singleShot(0, lambda: Gui.runCommand("Design_PartsList"))
 
@@ -82,11 +96,15 @@ in_order([
     ("second", second), ("wait", lambda: None),
     ("list", open_list), ("wait", lambda: None),
     ("check list", check_list),
+    ("note", note_za),
     ("gear", lambda: Gui.runCommand("Design_Gear")), ("wait", lambda: None),
     ("check gear panel", lambda: (check("Gear opens with Module and Teeth", primitives()[-1].Type == "Spur Gear"
                                         and bool(shown("Module")) and bool(shown("Teeth"))), shot("gear"))),
+    ("teeth ZA", teeth_za), ("wait", lambda: None),
+    ("check ZA", lambda: check("Teeth takes a parameter from a note (F8)", primitives()[-1].Teeth == 24
+                               and "Teeth" in dict(primitives()[-1].ExpressionEngine), str(primitives()[-1].ExpressionEngine))),
     ("gear ok", ok), ("wait", lambda: None),
-    ("check gear", lambda: check("the gear is a body with 20 teeth",
+    ("check gear", lambda: check("the gear is a body with 24 teeth",
                                  sum(1 for x in primitives()[-1].Shape.Faces if x.Surface.TypeId == "Part::GeomCylinder"
-                                     and abs(x.Surface.Radius - 11) < 1e-6) == 20)),
+                                     and abs(x.Surface.Radius - 13) < 1e-6) == 24)),
 ])

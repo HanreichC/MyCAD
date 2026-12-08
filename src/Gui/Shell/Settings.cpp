@@ -5,6 +5,8 @@
 #include "TabletKeys.h"
 #include "Theme.h"
 
+#include <map>
+#include <QSignalBlocker>
 #include <App/Document.h>
 #include <App/Application.h>
 #include <Base/Interpreter.h>
@@ -1626,6 +1628,26 @@ void Gui::Shell::showSettings()
     infill->setValue(int(myParams()->GetFloat("EstimateInfill", 15)));
     QObject::connect(infill, &QSpinBox::valueChanged, infill, [](int v) { myParams()->SetFloat("EstimateInfill", v); });
     addRow(printCard, T("Infill"), infill);
+    // A2 Hält das?: quer zu den Schichten hält ein Druck nur einen Teil, je Filament (Vorgaben wie Design::holdMaterial)
+    auto across = new QSpinBox;
+    across->setRange(5, 100);
+    across->setSingleStep(5);
+    across->setSuffix(QStringLiteral(" %"));
+    across->setToolTip(T("How much of its strength a print keeps across its layers; Will It Hold? uses it"));
+    const auto showAcross = [across] {
+        static const std::map<std::string, double> defaults = {{"PLA", 50}, {"PETG", 55}, {"ABS", 45}, {"ASA", 45},
+                                                               {"Nylon", 50}, {"PP", 50}, {"TPU", 60}};
+        const std::string material = myParams()->GetASCII("EstimateMaterial", "PLA");
+        const auto it = defaults.find(material);
+        QSignalBlocker block(across);
+        across->setValue(int(myParams()->GetFloat(("LayerStrength" + material).c_str(), it == defaults.end() ? 50 : it->second)));
+    };
+    showAcross();
+    QObject::connect(across, &QSpinBox::valueChanged, across, [](int v) {
+        myParams()->SetFloat(("LayerStrength" + myParams()->GetASCII("EstimateMaterial", "PLA")).c_str(), v);
+    });
+    QObject::connect(filament, &QComboBox::currentTextChanged, across, [showAcross] { showAcross(); });
+    addRow(printCard, T("Across layers"), across);
     auto match = new QPushButton(T("Match Your Slicer…"));
     match->setObjectName(QStringLiteral("MatchSlicer"));
     match->setAutoDefault(false);

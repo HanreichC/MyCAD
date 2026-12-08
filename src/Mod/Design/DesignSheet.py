@@ -673,7 +673,10 @@ def identify(found):
 
 def measurable(doc, de=None):
     """C12 Nachmessen: je Körper des Werkstattblatts seine runden Maße mit derselben Kennung wie auf dem Blatt.
-    [{"body", "id", "inner", "diameter", "text"}]; diameter ist der gezeichnete (kleinste) Durchmesser"""
+    [{"body", "id", "inner", "diameter", "text"}]; diameter ist der gezeichnete (kleinste) Durchmesser. F8: je
+    Stirnrad mit geraden Zähnen die Zahnweite W_k wie in der Verzahnungstabelle ("span": True, diameter = W_k so, wie
+    sie gezeichnet ist, also schon mit dem gelernten Ausgleich: gemessen minus das ist, was der Drucker dazutut)"""
+    import DesignCalibrate
     w = Words(german() if de is None else de)
     out = []
     for body in drawing_bodies(doc):
@@ -682,6 +685,15 @@ def measurable(doc, de=None):
             seg = min(b["segs"]) if b["inner"] else max(b["segs"])
             out.append({"body": body.Name, "label": body.Label, "id": ident, "inner": b["inner"],
                         "diameter": round(2 * seg[0], 4), "text": b["text"]})
+        for o in doc.Objects:
+            if (o.TypeId == "Design::Primitive" and o.Type == "Spur Gear" and body in o.Bodies and _active(o)
+                    and abs(o.HelixAngle.Value) < 1e-9):
+                a = o.PressureAngle.Value
+                play = max(0.0, o.Backlash.Value + DesignCalibrate.gear_span() / math.cos(math.radians(a)))
+                k, width = span_width(o.Module.Value, int(o.Teeth), a, o.ProfileShift, play)
+                out.append({"body": body.Name, "label": body.Label, "id": "W%d" % k, "inner": False, "span": True,
+                            "diameter": round(width, 4),
+                            "text": "%s z%d: %s" % (w(o.Type), int(o.Teeth), w("span") % k)})
     return out
 
 

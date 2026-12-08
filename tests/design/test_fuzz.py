@@ -549,18 +549,27 @@ class Workflow:
         return "worm %s: %s" % (name, text)
 
     def gear_cycloid(self):
-        """F5: Zykloidgetriebe; danach die Kurbel ein Stück drehen und prüfen, dass Scheibe und Bolzen sich nicht schneiden"""
+        """F5: Zykloidgetriebe; danach die Kurbel ein Stück drehen (an der Welle oder an der Scheibe, ohne weiteren Zufall:
+        die Zufallsfolge der Funde bleibt) und prüfen, dass sich Scheibe, Bolzenring, Welle und Abtrieb nicht schneiden"""
         import DesignGears as G
         import DesignSheet
         name, text = G.lay_cycloid(self.doc, 1 / self.rng.choice([6, 10, 15, 25]), de=False)
         crank = self.rng.uniform(-200, 200)
-        G.turn(self.doc, name, crank)
         gs = {g.name: g for g in G.gears(self.doc)}
-        ring = G.cycloid_ring(gs[name], list(gs.values()))
-        v = DesignSheet.world_shape(G._bodies(gs[name].comp)[0]).common(
-            DesignSheet.world_shape(G._bodies(ring.comp)[0])).Volume
-        if v > 0.05:
-            raise AssertionError("cycloid disc %s cuts the pins by %.3f mm³ after %.1f° of crank" % (name, v, crank))
+        disc = gs[name]
+        ring = G.cycloid_ring(disc, list(gs.values()))
+        on_axis = [g for g in gs.values() if g.kind in ("shaft", "carrier") and G.distance(ring, g) < G.EPS]
+        shaft = [g for g in on_axis if g.kind == "shaft"]
+        G.turn(self.doc, shaft[0].name if crank > 0 and shaft else name, crank)
+        gs = {g.name: g for g in G.gears(self.doc)}
+        parts = [gs[n] for n in [name, ring.name] + [g.name for g in on_axis]]
+        world = [DesignSheet.world_shape(G._bodies(g.comp)[0]) for g in parts]
+        for i in range(len(parts)):
+            for j in range(i + 1, len(parts)):
+                v = world[i].common(world[j]).Volume
+                if v > 0.05:
+                    raise AssertionError("cycloid: %s cuts %s by %.3f mm³ after %.1f° of crank" % (
+                        parts[i].obj.Type, parts[j].obj.Type, v, crank))
         return "cycloid %s: %s, crank %.1f°" % (name, text, crank)
 
     def save_reload(self):
@@ -714,6 +723,29 @@ def output_problems(doc):
             DesignPhone.write_usdz(ms, os.path.join(folder, "m.usdz"))
     except Exception as e:
         problems.append("phone model failed: %s: %s" % (type(e).__name__, e))
+    try:  # A2 Hält das? Größter Körper, oben belastet, unten gehalten: ein bekannter Satz oder endliche Werte, linear
+        solids = [o for o in doc.Objects if o.TypeId == "Design::Body" and o.Visibility and not o.Shape.isNull()
+                  and o.Shape.Faces and o.Shape.Volume > 1e-6]
+        if solids:
+            b = max(solids, key=lambda o: o.Shape.Volume)
+            fs = b.Shape.Faces
+            top = "Face%d" % (1 + max(range(len(fs)), key=lambda k: fs[k].CenterOfMass.z))
+            bottom = "Face%d" % (1 + min(range(len(fs)), key=lambda k: fs[k].CenterOfMass.z))
+            if top != bottom:
+                try:
+                    r1 = Design.holdCheck(b, [top], App.Vector(0, 0, -10), [bottom], None, 3000)
+                    r2 = Design.holdCheck(b, [top], App.Vector(0, 0, -20), [bottom], None, 3000)
+                    if r1["cells"] != r2["cells"]:  # dieselbe Form: dieselben Würfel (fand: Netz änderte den Strahlenschnitt)
+                        problems.append("hold %s: %d cells, then %d" % (b.Label, r1["cells"], r2["cells"]))
+                    if not (math.isfinite(r1["sag"]) and r1["safety"] > 0 and math.isfinite(r1["voxel"])
+                            and sum(r1["colors"]) > 0
+                            and (r1["safety"] > 1e200 or abs(r2["safety"] * 2 - r1["safety"]) <= 2e-3 * r1["safety"])):
+                        problems.append("hold %s: %r / %r" % (b.Label, r1, r2))
+                except ValueError as e:
+                    if not any(k in str(e) for k in ("too small", "not connected", "no volume")):
+                        problems.append("hold %s: %s" % (b.Label, e))
+    except Exception as e:
+        problems.append("hold failed: %s: %s" % (type(e).__name__, e))
     try:  # D15 Review-Datei: jede Fläche im Betrachter (sonst ein Loch), Fläche wie der Körper, Zahlen endlich, liest sich zurück
         import base64
         import struct

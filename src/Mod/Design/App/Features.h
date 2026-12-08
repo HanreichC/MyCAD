@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <future>
 
@@ -109,6 +110,8 @@ DesignExport double mass(const Part::Feature* body);
 /// aus dem Drucker kommt. Aus der Ausgleichsgeraden gedruckt = k · gezeichnet + c im Druckerprofil (Einstellungen
 /// PrintHoleK/C, PrintShaftK/C; ohne Messungen 1 und 0 → 0)
 DesignExport double printCompensation(double diameter, bool hole);
+/// F8 Nachmessen: um so viel kommt die Zahnweite W_k gedruckt größer heraus (mm, PrintGearSpan)
+DesignExport double printGearSpan();
 class Primitive;
 /// F1: Lage eines Zahnrads in Weltkoordinaten: Ursprung in der Mitte der Unterseite, Z = Achse, X = Mitte des ersten Zahns
 DesignExport Base::Placement gearFrame(const Primitive* gear);
@@ -160,9 +163,11 @@ DesignExport PrintCheckResult printCheck(Part::TopoShape shape, const Base::Vect
 /// Körper mit der Druckrichtung des Designs und den Grenzen aus den Einstellungen (Koordinaten seiner Komponente)
 DesignExport PrintCheckResult printCheck(Body* body);
 /// 12.8 Druckrichtung vorschlagen (global): wenig Stützmaterial, geringe Höhe, passt aufs Bett (Breite, Tiefe, Höhe in mm;
-/// 0 = egal). Geprüft werden die Achsen und jede ebene Fläche als Unterseite.
-DesignExport Base::Vector3d suggestPrintUp(const std::vector<Part::TopoShape>& shapes, double maxAngle, const Base::Vector3d& bed);
-/// für die sichtbaren Körper, mit Überhangwinkel und Bett aus den Einstellungen
+/// 0 = egal). Geprüft werden die Achsen und jede ebene Fläche als Unterseite. extra: weitere Kosten je Richtung (A2 Lasten)
+DesignExport Base::Vector3d suggestPrintUp(const std::vector<Part::TopoShape>& shapes, double maxAngle, const Base::Vector3d& bed,
+                                           const std::function<double(const Base::Vector3d&)>& extra = {});
+/// für die sichtbaren Körper, mit Überhangwinkel und Bett aus den Einstellungen; Körper mit Lastfall (A2) sollen in der
+/// Lage halten (Sicherheit 2 auch quer zu den Schichten), wenn es eine gibt
 DesignExport Base::Vector3d suggestPrintUp(App::Document* doc);
 /// Maße eines Körpers in der Druckrichtung des Designs (x, y auf dem Bett, z Höhe)
 DesignExport Base::Vector3d printSize(Body* body);
@@ -266,6 +271,60 @@ DesignExport ResinCheckResult resinCheck(Body* body);
 /// Ablauflöcher in jeden Hohlraum des Körpers (Schritt DrainHoles); nullptr, wenn er keinen hat
 DesignExport App::DocumentObject* drainHollows(Body* body);
 
+/// A2 Hält das? Werkstoff des Drucks (Filament, Füllung aus den Einstellungen): Steifigkeit und Bruchfestigkeit in der
+/// Schichtebene (MPa), quer zu den Schichten zählt across davon; Wände (wall, mm) voll, das Innere mit infill (0–1)
+struct HoldMaterial
+{
+    double stiffness = 3300, strength = 40, across = 0.5, poisson = 0.35, infill = 0.15, wall = 0.9;
+};
+DesignExport HoldMaterial holdMaterial();
+/// Ergebnis des groben Voxel-Lösers für eine Last (alles in Koordinaten des Körpers). Spannungen sind schon über die
+/// Nachbarn geglättet (Kanten der Voxel und Lastpunkte wären sonst Spitzen). Mit factor skaliert man die Last: der Löser
+/// ist linear, eine andere Größe derselben Last braucht keine neue Rechnung.
+struct HoldResult
+{
+    std::string error;  ///< leer: gerechnet; sonst englischer Satz (übersetzt in der Oberfläche)
+    double voxel = 0;   ///< Kantenlänge der Voxel, mm
+    double sag = 0;     ///< größte Verschiebung, mm
+    int cells = 0;
+    bool converged = true;
+    std::vector<Base::Vector3f> centers;          ///< je Voxel die Mitte
+    std::vector<std::array<float, 6>> stress;     ///< je Voxel σxx σyy σzz τxy τyz τzx im Material (MPa)
+    std::vector<float> strength;                  ///< je Voxel Festigkeit in der Schichtebene (Spannung im Material selbst)
+    std::vector<Base::Vector3f> skin;             ///< feine Dreiecke der Oberfläche (je drei Punkte) …
+    std::vector<int> skinCell;                    ///< … und das Voxel, dessen Spannung sie zeigen
+    double across = 0.5;
+};
+/// load, fixed: Flächennamen ("Face6"); force in N, up: Druckrichtung, beides in Koordinaten von shape. cells: wie viele
+/// Voxel ungefähr (mehr ist genauer und langsamer)
+DesignExport HoldResult holdCheck(Part::TopoShape shape, const std::vector<std::string>& load, const Base::Vector3d& force,
+                                  const std::vector<std::string>& fixed, const HoldMaterial& material, int cells = 40000);
+/// kleinste Sicherheit (Festigkeit / Spannung), wenn die Last factor-mal so groß ist und mit up gedruckt wird; where:
+/// wo, acrossLayers: die Haftung der Schichten begrenzt
+DesignExport double holdSafety(const HoldResult& r, const Base::Vector3d& up, double factor = 1, Base::Vector3d* where = nullptr,
+                               bool* acrossLayers = nullptr);
+/// Dreiecke der Oberfläche nach Sicherheit: hält (≥ 2), knapp (≥ 1), bricht
+DesignExport void holdColors(const HoldResult& r, const Base::Vector3d& up, double factor, std::vector<Base::Vector3f>& holds,
+                             std::vector<Base::Vector3f>& tight, std::vector<Base::Vector3f>& breaks);
+/// Schraublöcher als Vorschlag für feste Flächen: Bohrungen (hohle Zylinder) bis 4,5 mm Radius
+DesignExport std::vector<std::string> holdScrewHoles(const Part::TopoShape& shape);
+/// Lastfall am Körper (Body::Load): Text der Last ("5 kg"), Richtung (0 nach unten, 1 in die Fläche, 2 aus ihr heraus),
+/// Flächen; gespeichert mit einem Punkt und der Normale je Fläche, damit sie nach Änderungen wiedergefunden wird
+struct HoldCase
+{
+    std::string amount;
+    int direction = 0;
+    std::vector<std::string> load, fixed;
+};
+DesignExport HoldCase holdCase(Body* body);
+DesignExport void setHoldCase(Body* body, const HoldCase& c);
+/// Kraft in N aus "5 kg", "50 N", "0,2 kN", "2 lb"; 0, wenn nicht lesbar
+DesignExport double holdForce(const std::string& amount);
+/// Kraftvektor im Körper: nach unten (Welt −Z) oder gegen bzw. entlang der mittleren Normale der Lastflächen
+DesignExport Base::Vector3d holdDirection(Body* body, const HoldCase& c);
+/// Lastfall des Körpers rechnen (mit 1 N in seiner Richtung; Sicherheit mit factor = Kraft)
+DesignExport HoldResult holdCheck(Body* body, const HoldCase& c);
+
 /// Name ("FaceN", "EdgeN", "VertexN") des Elements in shape, das geometrisch element entspricht (Schwerpunkt + Größe)
 DesignExport std::string elementName(const TopoDS_Shape& shape, const TopoDS_Shape& element);
 /// Fläche face (eines gelöschten Schritts) im Zustand before: dieselbe, sonst die in derselben Ebene mit der größten
@@ -287,6 +346,8 @@ public:
     /// letztes Feature, das diesen Body erzeugt oder verändert hat. Global: das Feature darf in der übergeordneten
     /// Komponente liegen (Extrude -> New Component)
     App::PropertyLinkGlobal Tip;
+    /// A2 Lastfall für „Hält das?“ (holdCase/setHoldCase), leer: keiner
+    App::PropertyString Load;
 
     App::DocumentObjectExecReturn* execute() override;
     const char* getViewProviderName() const override

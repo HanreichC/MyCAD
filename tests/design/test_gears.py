@@ -586,25 +586,86 @@ class Cycloid(DesignTest):
         d.Eccentricity = 3  # R / (e·n) < 1: die Kurve hätte Schleifen
         self.doc.recompute()
         self.assertIn("Invalid", d.State)
+        s = feature(self.doc, "Design::Primitive", Type="Eccentric Shaft", Radius=3.6, Eccentricity=1.1, Height=6, Bore=4,
+                    Length=8)
+        bs = new_body(s)
+        self.doc.recompute()
+        self.assertTrue(bs.Shape.isValid())
+        self.assertAlmostEqual(bs.Shape.Volume, math.pi * (3.6 ** 2 * 6 + 2 ** 2 * 16), delta=0.5)  # Nocken + Stummel
+        s.Bore = 5  # 2,5 + 1,1 > 3,6 − 0,3: die Welle ragte aus dem Nocken
+        self.doc.recompute()
+        self.assertIn("Invalid", s.State)
 
     def test_crank_turns_the_disc_back(self):
         name, text = G.lay_cycloid(self.doc, 0.1, de=False)
         self.assertTrue(text.startswith("Cycloidal drive 1 : 10 · 11 pins, disc with 10 lobes"), text)
-        ring = [g for g in G.gears(self.doc) if g.kind == "pinring"][0]
-        self.assertLess(shape(by_name(self.doc, name)).common(shape(ring)).Volume, 0.05)
-        start = by_name(self.doc, name)
+        self.assertTrue(text.endswith("shaft Ø 4 mm"), text)
+        gs = G.gears(self.doc)
+        ring = [g for g in gs if g.kind == "pinring"][0]
+        shaft = [g for g in gs if g.kind == "shaft"][0]
+        out = [g for g in gs if g.kind == "carrier"][0]
+        self.assertEqual((out.label(), shaft.label()), ("Output Disc", "Eccentric Shaft"))
+        start, out0 = by_name(self.doc, name), out
+
+        def clear(after):
+            d, o, s = (by_name(self.doc, n) for n in (name, out.name, shaft.name))
+            for a, b in ((d, ring), (d, o), (d, s), (o, s), (o, ring)):
+                self.assertLess(shape(a).common(shape(b)).Volume, 0.05, "%s / %s after %d°" % (a.kind, b.kind, after))
+            return d, o, s
+        clear(0)
         turned = 0
-        for step in (37, 90, 200):
-            self.assertTrue(G.turn(self.doc, name, step))
-            turned += step
-            d = by_name(self.doc, name)
-            self.assertLess(shape(d).common(shape(ring)).Volume, 0.05, "after %d°" % turned)
+        for who, step, crank in ((name, 37, 37), (shaft.name, 90, 90), (out.name, -20, 200)):  # Abtrieb: 1 : 10 zurück
+            self.assertTrue(G.turn(self.doc, who, step))
+            turned += crank
+            d, o, s = clear(turned)
         self.assertAlmostEqual(math.degrees(G._angle(start.tooth, d.tooth, V(0, 0, 1))), -turned / 10, places=6)
+        self.assertAlmostEqual(math.degrees(G._angle(out0.tooth, o.tooth, V(0, 0, 1))), -turned / 10, places=6)
+        self.assertAlmostEqual(math.degrees(G._angle(shaft.tooth, s.tooth, V(0, 0, 1))) % 360, turned % 360, places=6)
         self.assertAlmostEqual(G.distance(ring, d), start.e, places=6)  # kreist auf dem Kurbelradius
+        self.assertEqual(G.summary(self.doc, shaft.name, de=False), "Cycloid: the disc turns 1 : 10 against the crank")
+        with self.assertRaises(ValueError):
+            G.place(self.doc, shaft.name, V(0, 0, 0))
         self.assertEqual(G.summary(self.doc, name, de=False), "Cycloid: the disc turns 1 : 10 against the crank")
         self.assertEqual(G.advice(self.doc, name, 2.0, de=False), "")  # kein Modul, kein Lewis (GUI: ZeroDivisionError)
         with self.assertRaises(ValueError):
             G.place(self.doc, name, V(0, 0, 0))
+
+
+class Configurations(DesignTest):
+    """F8: Zähnezahlen als Notiz-Parameter; schaltet eine Konfiguration um, rasten die Räder wieder ein"""
+
+    def test_switching_teeth_keeps_the_gears_meshing(self):
+        import DesignNotes
+        a = G.add(self.doc, 20, de=False)
+        b = G.add(self.doc, 40, de=False)
+        third = G.add(self.doc, 16, de=False)  # rastet an b ein: die Kette geht mit
+        note = self.doc.addObject("Design::Note", "Note")
+        note.Text = "Speed: Slow | Fast\nZA = 20 | 30\nZB = 40 | 50"
+        Design.syncNoteParameters(note)
+        a.setExpression("Teeth", "Parameters.ZA")
+        b.setExpression("Teeth", "Parameters.ZB")
+        self.doc.recompute()
+        by = lambda: {g.name: g for g in G.gears(self.doc)}
+        self.assertAlmostEqual(G.distance(by()[a.Name], by()[b.Name]), 30.0, places=6)
+        DesignNotes.choose(self.doc, "Speed", "Fast")
+        self.assertNoErrors()
+        gs = by()
+        self.assertEqual((gs[a.Name].z, gs[b.Name].z), (30, 50))
+        self.assertAlmostEqual(G.distance(gs[a.Name], gs[b.Name]), 40.0, places=6)
+        self.assertTrue(G.meshes(gs[a.Name], gs[b.Name]))
+        self.assertTrue(G.meshes(gs[b.Name], gs[third.Name]))  # b ist gewachsen, das dritte Rad folgt
+        for p, q in ((a, b), (b, third)):  # Zahn in Lücke, nichts überlappt
+            self.assertAlmostEqual(G.phase_error(gs[p.Name], gs[q.Name]), 0, places=4)
+            self.assertLess(shape(gs[p.Name]).common(shape(gs[q.Name])).Volume, 0.05)
+        self.assertTrue(G.turn(self.doc, a.Name, 10))  # klemmt nicht
+        DesignNotes.choose(self.doc, "Speed", "Slow")
+        self.assertAlmostEqual(G.distance(by()[a.Name], by()[b.Name]), 30.0, places=6)
+        # von Hand verschoben (ohne Baukasten): bleibt, wo es ist, auch nach dem Neuberechnen
+        comp = Design.componentOf(third)
+        comp.Placement.Base = comp.Placement.Base + V(0, 50, 0)
+        far = by()[third.Name].center
+        self.doc.recompute()
+        self.assertAlmostEqual((by()[third.Name].center - far).Length, 0.0, places=6)
 
 
 class Labels(DesignTest):
