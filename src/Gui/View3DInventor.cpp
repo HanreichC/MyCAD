@@ -559,7 +559,11 @@ const std::string& View3DInventor::getCamera() const
 {
     SoCamera* Cam = _viewer->getSoRenderManager()->getCamera();
     if (!Cam) {
-        throw Base::RuntimeError("Could not find reference to 3D View camera");
+        // leer statt Ausnahme: Orthografisch/Perspektivisch fragen das im Takt der Knöpfe, auch wenn ein Neuberechnen
+        // mit Fortschrittsbalken Ereignisse verarbeitet und die Ansicht gerade keine Kamera hat; die Ausnahme landete
+        // dann unbehandelt in GUIApplication::notify (Notiz-Parameter, Clip-Batch 08.12.). Speichern überspringt leer
+        static const std::string none;
+        return none;
     }
     return SoFCDB::writeNodesToString(Cam);
 }

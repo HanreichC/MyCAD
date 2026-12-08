@@ -11,12 +11,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.environ["SCRIPT"]), "..", "de
 import design as D
 import Design
 
-SEEDS = [1, 2, 3]
-STEPS = 30
+SEEDS = [int(n) for n in os.environ.get("FUZZ_SEEDS", "1,2,3").split(",")]  # mehr Seeds: FUZZ_SEEDS=4,5,6
+STEPS = int(os.environ.get("FUZZ_STEPS", "30"))
 V = App.Vector
 TOOLS = ["Design_Extrude", "Design_Fillet", "Design_Chamfer", "Design_Shell", "Design_PressPull", "Design_Hole",
          "Design_Move", "Design_Mirror", "Design_Pattern", "Design_Box", "Design_Cylinder", "Design_CreateSketch",
-         "Design_OffsetPlane", "Design_Draft", "Design_Combine", "Design_Measure", "Design_Section"]
+         "Design_OffsetPlane", "Design_Draft", "Design_Combine", "Design_Measure", "Design_Section",
+         # Phase 15: auch die mit Dateiwahl oder Dialog (tidy bricht ihn ab wie ein Mensch)
+         "Design_Hold", "Design_Gear", "Design_GearKit", "Design_Compare", "Design_PrintView", "Design_PrintSuggest",
+         "Design_PrintSplit", "Design_Variants", "Design_Stamp", "Design_LivingHinge", "Design_Flexure",
+         "Design_KerfBend", "Design_FingerJoint", "Design_LaserSlices", "Design_LaserExport", "Design_TracePath",
+         "Design_BuildLinkage", "Design_WorkshopSheet", "Design_MeasurePrint", "Design_Publish", "Design_Review",
+         "Design_Parameters"]
 S = {"log": []}
 
 
@@ -26,8 +32,9 @@ def bodies():
 
 def tidy():
     """Fenster, die ein Mensch wegklicken würde (Meldungen, Fragen); Aufgaben-Panels bleiben"""
-    for m in visible(QtWidgets.QMessageBox):
-        m.close()
+    for m in visible(QtWidgets.QDialog):  # Meldungen, Fragen, Dateiwahl; Aufgaben-Panels sind keine Dialoge
+        if m.isModal() or isinstance(m, QtWidgets.QMessageBox):
+            m.reject()
     if Gui.ActiveDocument and Gui.ActiveDocument.getInEdit() and Gui.ActiveDocument.getInEdit().TypeId.startswith("SketcherGui"):
         Gui.ActiveDocument.resetEdit()  # aus einer offenen Skizze heraus (Zufallsklicks zeichneten sonst endlos)
 
@@ -71,6 +78,8 @@ def act(rng):
             Gui.runCommand("Std_Undo" if kind == "undo" else "Std_Redo")
     except Exception as e:  # ein Werkzeug, das gerade nicht geht, ist kein Fund; eine Ausnahme im Log schon
         S["log"].append("  -> %s: %s" % (type(e).__name__, e))
+    if S["log"]:
+        L("  > " + S["log"][-1])  # gleich ins Protokoll: nach einem Absturz fehlte sonst die Folge bis dahin
     tidy()
 
 

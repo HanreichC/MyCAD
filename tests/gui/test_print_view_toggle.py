@@ -30,4 +30,13 @@ run([
     ("toggle off", lambda: click(button("Design_PrintView"))),
     ("toggled off", lambda: check("a second click on the button still turns it off",
                                   not button("Design_PrintView").isChecked() and not legend_shown())),
+    # GUI-Fuzz 08.12.: die Legende stirbt mit der Ansicht eines geschlossenen Designs; im nächsten Design rief sie
+    # setVisible auf ihre alten Knöpfe (SIGSEGV)
+    ("on before close", lambda: click(button("Design_PrintView"))),
+    ("close", lambda: App.closeDocument(doc().Name)),
+    ("new design", lambda: Gui.runCommand("Std_New")),
+    ("body 2", lambda: make_body(rect(0, 0, 40, 30), 0, 10, "Box")),
+    ("suggest", lambda: Gui.runCommand("Design_PrintSuggest")),
+    ("legend in the new design", lambda: check("after closing a design, the print view opens in the next one",
+                                               legend_shown() and exit_button() is not None)),
 ])

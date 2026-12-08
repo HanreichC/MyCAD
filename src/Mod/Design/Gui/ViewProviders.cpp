@@ -607,6 +607,9 @@ private:
 
     void build()
     {
+        // das alte Panel starb mit der Szene eines geschlossenen Designs, seine Knöpfe mit; ohne clear rief refreshRows
+        // setVisible auf sie (SIGSEGV, GUI-Fuzz 08.12.)
+        buttons.clear();
         const auto& theme = Gui::Shell::theme();
         auto content = new QWidget;
         content->setObjectName(QStringLiteral("PrintLegend"));

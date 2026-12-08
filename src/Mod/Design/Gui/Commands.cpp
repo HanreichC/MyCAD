@@ -4732,7 +4732,10 @@ public:
     {
         DesignGui::showHold(nullptr, {});
         if (printWasOn) {
-            DesignGui::setPrintView(true);
+            // erst nach dem Löschen: die Druckansicht zeigt „Preparing …“ und verarbeitet dafür Ereignisse, mitten im
+            // verzögerten Löschen dieses Panels löschte das seine Widgets schon, ~TaskDialog dann noch einmal (SIGSEGV,
+            // GUI-Fuzz 08.12.: Hält das? bei an Druckansicht, Rückgängig, Esc)
+            QTimer::singleShot(0, [] { DesignGui::setPrintView(true); });
         }
     }
     QDialogButtonBox::StandardButtons getStandardButtons() const override
