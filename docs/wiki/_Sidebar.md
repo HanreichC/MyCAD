@@ -11,6 +11,7 @@
 - [Notes and Parameters](Notes-and-Parameters)
 - [Red Pen and Scribble](Red-Pen-and-Scribble)
 - [3D Printing](3D-Printing)
+- [Gears](Gears)
 - [Versions and Variants](Versions-and-Variants)
 - [Assemblies](Assemblies)
 - [Controls and Settings](Controls-and-Settings)

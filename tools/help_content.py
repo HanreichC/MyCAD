@@ -1060,7 +1060,9 @@ A("Design_Gear", "create", "Design_Gear", ("Gear", "Zahnrad"),
   tips=[("Printed gears need play: Backlash makes the teeth thinner on the pitch circle. A new gear takes the normal clearance from Settings › 3D Printing, so two gears at the right distance turn freely.",
          "Gedruckte Räder brauchen Spiel: Flankenspiel macht die Zähne am Teilkreis dünner. Ein neues Rad nimmt das normale Spiel aus Einstellungen › 3D-Druck, so drehen zwei Räder im richtigen Abstand frei."),
         ("Profile shift moves the teeth outwards by x times the module: small gears (under 17 teeth) get stronger teeth without undercut. Give the mating gear the opposite shift to keep the distance.",
-         "Profilverschiebung schiebt die Zähne um x mal Modul nach außen: kleine Räder (unter 17 Zähnen) bekommen kräftigere Zähne ohne Unterschnitt. Gib dem Gegenrad die entgegengesetzte Verschiebung, dann bleibt der Abstand.")],
+         "Profilverschiebung schiebt die Zähne um x mal Modul nach außen: kleine Räder (unter 17 Zähnen) bekommen kräftigere Zähne ohne Unterschnitt. Gib dem Gegenrad die entgegengesetzte Verschiebung, dann bleibt der Abstand."),
+        ("Bevel pairs, worms, cycloidal drives, planetary gears and GT2 pulleys come from Gears, the gear kit: it places them so they mesh and turns them for you. Afterwards each one has a Gear step like this one, where you change it.",
+         "Kegelradpaare, Schnecken, Zykloid- und Planetengetriebe und GT2-Riemenscheiben kommen aus dem Zahnrad-Baukasten: Er legt sie so, dass sie greifen, und dreht sie für dich. Danach hat jedes einen Zahnrad-Schritt wie diesen, in dem du es änderst.")],
   see=["Design_StandardPart", "Design_GearKit", "primitives"])
 
 A("Design_GearKit", "create", "Design_GearKit", ("Gears", "Zahnräder"),
@@ -1225,7 +1227,9 @@ A("Design_Flexure", "create", "Design_Flexure", ("Flexure", "Festkörpergelenk")
   tips=[("The blade stands upright over the full height, so it prints without supports and the layers run along it.",
          "Das Blatt steht über die ganze Höhe, so druckt es ohne Stützen, und die Schichten laufen entlang."),
         ("A thickness of two nozzle widths (0.8 mm) is a good start. Thinner swings further but holds less.",
-         "Eine Dicke von zwei Düsenbreiten (0,8 mm) ist ein guter Anfang. Dünner schwenkt weiter, hält aber weniger.")],
+         "Eine Dicke von zwei Düsenbreiten (0,8 mm) ist ein guter Anfang. Dünner schwenkt weiter, hält aber weniger."),
+        ("The check looks at how far the blade stretches when it bends, once. It does not count cycles: a blade that bends thousands of times lasts longer in PETG or PP than in PLA. For a lid that folds flat, Living Hinge is the better choice.",
+         "Die Prüfung schaut, wie weit sich das Blatt beim Biegen dehnt, einmal. Lastwechsel zählt sie nicht: Ein Blatt, das tausendfach biegt, hält in PETG oder PP länger als in PLA. Für einen Deckel, der flach umklappt, ist das Filmscharnier die bessere Wahl.")],
   commands=["Design_Flexure"], see=["Design_LivingHinge", "Design_SnapHook"])
 
 A("Design_KerfBend", "create", "Design_KerfBend", ("Kerf Bend", "Biegeschnitte"),
@@ -2519,7 +2523,9 @@ A("Design_TracePath", "sketch_modify", "Design_TracePath", ("Trace Path", "Bahnk
   tips=[("Running it again replaces the old curves. The curves are fixed, so they add no missing dimensions.",
          "Ein zweiter Lauf ersetzt die alten Kurven. Die Kurven sind fixiert und bringen keine fehlenden Maße dazu."),
         ("Change a length and trace again to compare: a crank turns all the way round when shortest + longest link ≤ the other two together.",
-         "Ändere eine Länge und zeichne neu, um zu vergleichen: eine Kurbel dreht ganz herum, wenn kürzestes + längstes Glied ≤ die anderen beiden zusammen.")],
+         "Ändere eine Länge und zeichne neu, um zu vergleichen: eine Kurbel dreht ganz herum, wenn kürzestes + längstes Glied ≤ die anderen beiden zusammen."),
+        ("Example: frame 40, crank 10, coupler 35, rocker 20 mm. The crank turns all the way round (10 + 40 ≤ 35 + 20) and the rocker swings to and fro like a wiper. Make the crank 20 mm and the message says how far it gets before the links stretch.",
+         "Beispiel: Steg 40, Kurbel 10, Koppel 35, Schwinge 20 mm. Die Kurbel dreht ganz herum (10 + 40 ≤ 35 + 20), und die Schwinge pendelt hin und her wie ein Scheibenwischer. Mach die Kurbel 20 mm lang, dann sagt die Meldung, wie weit sie kommt, bis sich die Glieder strecken.")],
   see=["Design_BuildLinkage"])
 A("sketch_finish", S, "Sketcher_LeaveSketch", ("Finish Sketch", "Skizze fertig stellen"),
   (["finish", "leave sketch", "close sketch", "done", "exit sketch"], ["fertig", "Skizze verlassen", "Skizze schließen", "erledigt", "Skizze beenden"]),

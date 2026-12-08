@@ -796,6 +796,8 @@ Punkte der Phase:
 Älter, aber auch ohne GIF: Design_SnapRecess, Design_SketchComplete, Design_PrintSuggest, Design_PrintSplit,
 Design_PrintDown (gleich mit erledigen, wenn die Aufnahme ohnehin läuft).
 
+**Stand 2026-12-08:** erledigt. 22 Clips neu in `tools/help_clips/workshop2.py` (A2, Baukasten, C14, B9 dreimal, E17 Fingerzinken/Scheiben/Laser-Export, B8 Bahnkurve/Gestänge, 12.5, D16, D15 hin und zurück, C13, B7, C12, B11, A5, A1, Regeln/Ziel in der Notiz, Zahnrad schräg mit Kopffase); Hilfe: Grenzen/Beispiele bei Festkörpergelenk, Bahnkurve, Zahnrad ergänzt (die übrigen Artikel waren schon ausführlich); README: Abschnitt „Gears like building bricks.“, Bilder zu Hält das?, Varianten, Review, Gestänge, „30 create“, fehlende Werkzeuge in den Listen; Wiki: Seite Gears (Features.md hatte A1, A3, A4, B7, B10, C12, 12.5 schon). Nicht gemacht: eigene Clips für die Strg+K-Sätze und die älteren ohne GIF (SnapRecess, SketchComplete, PrintSuggest, PrintSplit, PrintDown).
+
 #### A. Konsequenzen sofort sehen
 
 | Nr. | Feature | Kern | Aufwand | Status |

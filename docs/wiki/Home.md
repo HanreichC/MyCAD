@@ -27,6 +27,7 @@ depending on the language you picked. This wiki is the overview for everyone els
 - [Red Pen and Scribble](Red-Pen-and-Scribble): sketch ideas, handwriting, write corrections on the model
 - [3D Printing](3D-Printing): Print View, orientation and splitting, your slicer, Printer Test, fits, Screw Here,
   hinges and snap hooks, print threads
+- [Gears](Gears): the gear kit, every kind of gear, ratios, turning, does the tooth hold
 - [Versions and Variants](Versions-and-Variants): always saved, nothing gets lost
 - [Assemblies](Assemblies): components, joints, closed loops
 - [Controls and Settings](Controls-and-Settings): navigation, shortcuts, pen tablets, language, materials

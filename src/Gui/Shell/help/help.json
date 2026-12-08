@@ -2399,7 +2399,16 @@
      "Schnittbreite (0,15 mm) und die Größe des Blatts (600 × 400 mm) stehen in Einstellungen › Laserschneiden. Umrisse wachsen um die halbe Schnittbreite, Löcher werden um sie kleiner.",
      "Kreise und Bögen bleiben im DXF echte Kreise und Bögen, auf dem Layer CUT."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_LaserExport.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Publish",
@@ -2474,7 +2483,16 @@
      "Eine Konfiguration in einer Notiz (Größe: S | M | L) bekommt je Spalte einen Ordner mit eigenen 3MF-Dateien. Danach stehen Notiz und Design genau wie vorher.",
      "Druckzeit und Filament sind die Schätzung der Druckansicht, mit deinem Abgleich."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_Publish.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Review",
@@ -2550,7 +2568,16 @@
      "Nur sichtbare Körper werden geschickt, in ihren Farben. Die Datei gehört zu ihrem Design: Die Durchsicht eines anderen Designs wird abgelehnt.",
      "Chrome und Edge speichern in dieselbe Datei; andere Browser laden eine Kopie herunter. Schick die Datei mit den Notizen zurück. Strg+Z im Browser nimmt die letzte Notiz oder den letzten Strich zurück."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_Review.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_ConnectPhone",
@@ -2627,7 +2654,16 @@
      "Das Handy öffnet die Seite nicht? Vielleicht sperrt eine Firewall am Computer. Gib Port 48080 (TCP) frei, zum Beispiel mit sudo ufw allow 48080/tcp. Ist der Port belegt, nimmt MyCAD einen anderen; die Adresse unter dem Code zeigt ihn.",
      "Das Design auf dem Tisch hat die Farben der Körper und steht mit seiner Unterseite auf dem Tisch. Ausgeblendete Körper bleiben weg."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_ConnectPhone.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_WorkshopSheet",
@@ -2697,7 +2733,16 @@
      "Um die Zeichnung zu ändern, änderst du das Modell und machst das Blatt neu. Das Schriftfeld nimmt den Namen des Designs, den Werkstoff, die Masse, das heutige Datum und den Namen der zuletzt gesicherten Version (Strg+S).",
      "Mehr Bohrungen, als neben die Ansichten passen, gehen auf einem zweiten Blatt weiter. Das DXF schreibt je Blatt eine Datei, mit Layern für sichtbare und verdeckte Kanten, Mittellinien, Maße und Text."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_WorkshopSheet.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_CreateSketch",
@@ -2838,7 +2883,16 @@
      "Der Behälter ist ein Code-Schritt: Die Umrisse stehen in seinem Code, so bleibt er genau, wenn du die Notiz änderst.",
      "Einen Stapelrand oben gibt es noch nicht: Der Behälter steht in jeder Gridfinity-Grundplatte, lässt sich aber nicht stapeln."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_GridfinityPhoto.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_PhotoToSketch",
@@ -4038,11 +4092,13 @@
    "tips": {
     "en": [
      "Printed gears need play: Backlash makes the teeth thinner on the pitch circle. A new gear takes the normal clearance from Settings › 3D Printing, so two gears at the right distance turn freely.",
-     "Profile shift moves the teeth outwards by x times the module: small gears (under 17 teeth) get stronger teeth without undercut. Give the mating gear the opposite shift to keep the distance."
+     "Profile shift moves the teeth outwards by x times the module: small gears (under 17 teeth) get stronger teeth without undercut. Give the mating gear the opposite shift to keep the distance.",
+     "Bevel pairs, worms, cycloidal drives, planetary gears and GT2 pulleys come from Gears, the gear kit: it places them so they mesh and turns them for you. Afterwards each one has a Gear step like this one, where you change it."
     ],
     "de": [
      "Gedruckte Räder brauchen Spiel: Flankenspiel macht die Zähne am Teilkreis dünner. Ein neues Rad nimmt das normale Spiel aus Einstellungen › 3D-Druck, so drehen zwei Räder im richtigen Abstand frei.",
-     "Profilverschiebung schiebt die Zähne um x mal Modul nach außen: kleine Räder (unter 17 Zähnen) bekommen kräftigere Zähne ohne Unterschnitt. Gib dem Gegenrad die entgegengesetzte Verschiebung, dann bleibt der Abstand."
+     "Profilverschiebung schiebt die Zähne um x mal Modul nach außen: kleine Räder (unter 17 Zähnen) bekommen kräftigere Zähne ohne Unterschnitt. Gib dem Gegenrad die entgegengesetzte Verschiebung, dann bleibt der Abstand.",
+     "Kegelradpaare, Schnecken, Zykloid- und Planetengetriebe und GT2-Riemenscheiben kommen aus dem Zahnrad-Baukasten: Er legt sie so, dass sie greifen, und dreht sie für dich. Danach hat jedes einen Zahnrad-Schritt wie diesen, in dem du es änderst."
     ]
    },
    "images": [
@@ -4218,7 +4274,16 @@
      "Langsam und schnell in einem Design: Schreib die Zähnezahlen in eine Notiz („Gang: Langsam | Schnell“, „ZA = 20 | 30“) und nimm ZA als Zähne eines Rads in seinem Zahnrad-Schritt. Schaltest du die Konfiguration um, ändern sich die Zähne, und Räder, die eingerastet waren, rasten im neuen Abstand wieder ein.",
      "Räder aus Zahnrad oder einem Code-Schritt koppeln genauso, wenn sie im richtigen Abstand sitzen; drehen lassen sie sich, schieben nur die aus dem Baukasten."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_GearKit.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Hinge",
@@ -4666,7 +4731,16 @@
      "Druck es flach, so wie es liegt, die Bahnen der ersten Schichten quer über den Film, und falte es gleich nach dem Druck einmal, solange es noch warm ist.",
      "Die Prüfung ist ein Richtwert: Der Film dehnt sich um Dicke × Winkel / (2 × Biegelänge)."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_LivingHinge.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Flexure",
@@ -4722,13 +4796,24 @@
    "tips": {
     "en": [
      "The blade stands upright over the full height, so it prints without supports and the layers run along it.",
-     "A thickness of two nozzle widths (0.8 mm) is a good start. Thinner swings further but holds less."
+     "A thickness of two nozzle widths (0.8 mm) is a good start. Thinner swings further but holds less.",
+     "The check looks at how far the blade stretches when it bends, once. It does not count cycles: a blade that bends thousands of times lasts longer in PETG or PP than in PLA. For a lid that folds flat, Living Hinge is the better choice."
     ],
     "de": [
      "Das Blatt steht über die ganze Höhe, so druckt es ohne Stützen, und die Schichten laufen entlang.",
-     "Eine Dicke von zwei Düsenbreiten (0,8 mm) ist ein guter Anfang. Dünner schwenkt weiter, hält aber weniger."
+     "Eine Dicke von zwei Düsenbreiten (0,8 mm) ist ein guter Anfang. Dünner schwenkt weiter, hält aber weniger.",
+     "Die Prüfung schaut, wie weit sich das Blatt beim Biegen dehnt, einmal. Lastwechsel zählt sie nicht: Ein Blatt, das tausendfach biegt, hält in PETG oder PP länger als in PLA. Für einen Deckel, der flach umklappt, ist das Filmscharnier die bessere Wahl."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_Flexure.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_KerfBend",
@@ -4830,7 +4915,16 @@
      "Jede zweite Reihe ist um die Hälfte versetzt und an den Rändern offen; 3 mm breite Stege halten die Platte zusammen.",
      "Exportiere die Platte als DXF für den Laser."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_KerfBend.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_PartsList",
@@ -5677,7 +5771,16 @@
      "Stempel sind Dateien im Ordner Stamps deines Projektordners. Speicherst du eine Gruppe mit demselben Namen, ersetzt sie den Stempel.",
      "Vorerst enthält ein Stempel eine Skizze sowie Extrudieren, Drehen, Abrunden und Fasen. Formeln werden als ihre Werte gespeichert. Was mehr braucht, sagt beim Speichern, warum."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_Stamp.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_PressPull",
@@ -6469,7 +6572,16 @@
      "Zinken gibt es nur für flache Platten. Würden die Zinken eine Platte zerteilen (ein schmaler Streifen), sagt MyCAD das: mach sie breiter.",
      "Export für Laser legt danach alle Platten aufs Blatt."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_FingerJoint.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_LaserSlices",
@@ -6570,7 +6682,16 @@
      "Wo eine Form schmal wird, kann eine gesteckte Scheibe an einem Schlitz in Stücke zerfallen. Export für Laser schneidet jedes Stück; probier einen anderen Abstand, wenn eins zu klein wird.",
      "Höchstens 400 Scheiben je Körper. Für einen hohen Körper nimm eine dickere Platte."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_LaserSlices.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Move",
@@ -7561,7 +7682,16 @@
      "Vorerst dürfen sich an einem Drehpunkt höchstens zwei Glieder treffen. Konstruktionslinien zählen nicht mit, nutze sie als Hilfslinien.",
      "Erst den Weg sehen? In der Skizze zeichnet Bahnkurve, wohin die Drehpunkte laufen."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_BuildLinkage.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_PrintView",
@@ -7806,7 +7936,16 @@
      "Sehr dünne Wände und feine Details unter der Würfelgröße zählen nicht, und ein biegsames Filament wie TPU biegt sich viel weiter, als die Abschätzung zeigt.",
      "Die Stelle direkt an einer gehaltenen Fläche zählt nicht für sich: Echte Schrauben und Kleber geben etwas nach. Die Farben dort kommen von direkt daneben."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_Hold.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_PrinterTest",
@@ -7951,7 +8090,16 @@
      "Es ist eine Schätzung aus Wänden, Deckel- und Bodenschichten und Füllung, in Millisekunden gerechnet, darum kann sie jedem Schritt folgen. Ein Loch kostet oft etwas mehr Filament, nicht weniger: Seine Wand wird ringsum gedruckt, genau wie im Slicer.",
      "Normteile und die Schrauben von Schraube hier werden gekauft und zählen nicht mit."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "print_estimate.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_MeasurePrint",
@@ -8026,7 +8174,16 @@
      "Stirnräder mit geraden Zähnen bekommen eine Zeile W3 (oder W2, W4 …): die Zahnweite über so viele Zähne. Leg die Backen des Messschiebers flach auf die Flanken über so viele Zähne und trag ein, was du misst. MyCAD lernt, um wie viel die Zähne dicker herauskommen, und zeichnet alle Zahnräder, Zahnstangen, Hohlräder und Schnecken so viel dünner, damit sie nicht klemmen.",
      "ISO-Passungen (H7/g6 …) bleiben, wie sie sind: Diese Teile werden gefertigt, nicht gedruckt."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_MeasurePrint.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_CheckReferences",
@@ -8232,7 +8389,16 @@
      "Sie sind nur in der Ansicht: nicht im Design, nicht im Export, nicht in der Stückliste. Du kannst durch sie hindurch aufs Modell klicken.",
      "Echte Maße: die Hand 19 cm vom Handgelenk bis zur Fingerspitze, die Batterie 50,5 × 14,5 mm, das Handy 147 × 71,5 mm, die Münze 23,25 mm, die Karte 85,6 × 54 mm, der Zollstock 20 cm mit einem Strich je Zentimeter."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_Compare.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Section",
@@ -8556,7 +8722,16 @@
      "Frag Kippt es? in Strg+K: MyCAD sagt, ob das Teil steht, wie weit es sich neigen lässt und in welche Richtung es zuerst fallen würde.",
      "Strg+Z nimmt ein gelöstes Ziel zurück."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "note_rules.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Variants",
@@ -8628,7 +8803,16 @@
      "Schneller aus Strg+K: Varianten Wand 1 bis 3, oder Variants of Wall 1 to 3 mm. Die Zahlen sind in der Einheit des Parameters.",
      "Ein Parameter mit Formel (Breite = Wand * 20) bekommt eine einfache Zahl, wenn du eine Stufe übernimmst."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_Variants.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "Design_Note",
@@ -11452,13 +11636,24 @@
    "tips": {
     "en": [
      "Running it again replaces the old curves. The curves are fixed, so they add no missing dimensions.",
-     "Change a length and trace again to compare: a crank turns all the way round when shortest + longest link ≤ the other two together."
+     "Change a length and trace again to compare: a crank turns all the way round when shortest + longest link ≤ the other two together.",
+     "Example: frame 40, crank 10, coupler 35, rocker 20 mm. The crank turns all the way round (10 + 40 ≤ 35 + 20) and the rocker swings to and fro like a wiper. Make the crank 20 mm and the message says how far it gets before the links stretch."
     ],
     "de": [
      "Ein zweiter Lauf ersetzt die alten Kurven. Die Kurven sind fixiert und bringen keine fehlenden Maße dazu.",
-     "Ändere eine Länge und zeichne neu, um zu vergleichen: eine Kurbel dreht ganz herum, wenn kürzestes + längstes Glied ≤ die anderen beiden zusammen."
+     "Ändere eine Länge und zeichne neu, um zu vergleichen: eine Kurbel dreht ganz herum, wenn kürzestes + längstes Glied ≤ die anderen beiden zusammen.",
+     "Beispiel: Steg 40, Kurbel 10, Koppel 35, Schwinge 20 mm. Die Kurbel dreht ganz herum (10 + 40 ≤ 35 + 20), und die Schwinge pendelt hin und her wie ein Scheibenwischer. Mach die Kurbel 20 mm lang, dann sagt die Meldung, wie weit sie kommt, bis sich die Glieder strecken."
     ]
-   }
+   },
+   "images": [
+    {
+     "file": "Design_TracePath.gif",
+     "caption": {
+      "en": "",
+      "de": ""
+     }
+    }
+   ]
   },
   {
    "id": "sketch_finish",

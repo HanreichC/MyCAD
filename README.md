@@ -45,9 +45,9 @@ Got a pen tablet? Draw straight into the sketch. Hold the pen still at the end a
 
 Every closed region in a sketch is its own profile. Draw two circles inside each other, click the ring between them, and **Extrude** turns it into a tube, the same way it works in Fusion.
 
-**Create:** Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Gears · Hinge · Living Hinge · Flexure · Snap Hook · Snap Recess · Kerf Bend · Hole · Screw Here · Thread · Pattern · Mirror · Stamp · Photo to Sketch · Code Step
+**Create:** Extrude · Revolve · Sweep · Loft · Rib · Web · Emboss · Box · Cylinder · Sphere · Torus · Coil · Standard Part · Gear · Gears · Hinge · Living Hinge · Flexure · Snap Hook · Snap Recess · Kerf Bend · Hole · Screw Here · Thread · Pattern · Mirror · Stamp · Photo to Sketch · Gridfinity Bin from Photo · Code Step
 
-**Modify:** Press Pull · Fit · Remove Face · Replace Face · Split Face · Fillet · Chamfer · Shell · Draft · Combine · Split Body · Move · Align · Scale
+**Modify:** Press Pull · Fit · Remove Face · Replace Face · Split Face · Fillet · Chamfer · Shell · Draft · Combine · Split Body · Finger Joints · Slice for Laser · Move · Align · Scale
 
 **Construct:** Offset Plane · Plane at Angle · Midplane · Plane · Axis · Point
 
@@ -92,6 +92,8 @@ Every step goes into the **Timeline**. Go back, change a dimension, and the rest
 How much play is right depends on your printer, so measure it once. **Printer Test** opens a fit plate with eight holes, each a little looser than the last, a pin, and a plate with overhangs from 30 to 70° and walls from 0.4 to 1.2 mm. Print it, push the pin in, look at the overhangs, then click in Settings › 3D Printing what fit. From then on every fit, printable thread and the Print View use your printer's numbers.
 
 **Will it hold?** Type the load (5 kg, 50 N), click the face it acts on and the faces where the part is screwed or clamped (or take all screw holes at once), and the part turns into a traffic light: green holds, yellow is tight, red probably breaks, with a red dot at the weakest spot. A sentence says how much safety there is, no stress numbers to read. It knows a print is weaker across its layers (how much, per filament, in Settings › 3D Printing) and says when the part would hold better lying another way on the bed; **Suggest Orientation** then only picks lays in which it holds. It is an estimate in small cubes, within about 20 %, not a proof.
+
+![Will it hold?](src/Gui/Shell/help/images/Design_Hold.gif)
 
 **Print time and grams, while you design.** Below the browser MyCAD shows how long the visible bodies print and how much filament they take (≈ 2 h 14 min · 38 g), and it follows every change. Hover a step in the timeline to see what it costs (Fillet: ≈ +4 min, +2 g). Match it to your slicer once in Settings › 3D Printing and it follows your printer.
 
@@ -142,6 +144,8 @@ And it is your parameter list. Write `Wall = 2 mm` and press Enter: that's a par
 And it checks and solves. A line `Rule: Wall >= 1.6 mm` (or *fits in 180 x 180 x 100*, *only M3, M4*, *Mass <= 120 g*, *Filament <= 50 g*, *Print time <= 2 h*, *Hole >= 3 mm*, *Overhang <= 50°*, *stands up to 15°*) is checked after every change and gets `→ ok` or `⚠` with what doesn't fit; a newly broken rule says so once, and *Why is this red?* lists it. A line `Goal: Mass = 80 g by Wall` finds the value of Wall that makes the part weigh 80 g and writes it into the Wall line. Height, width, depth, volume, filament, print time and tip angle work too. And Ctrl+K *Does it tip over?* tells you whether the part stands and how far it can lean before it falls.
 
 Not sure which value is right? **Variants** (next to Change Parameters) shows a parameter in steps side by side: 1.2, 1.6, 2.0 mm wall, each as a picture with print time, grams, mass and whether it prints without supports. Click the one you like and the parameter takes it. A configuration shows each of its sizes. Ctrl+K *Variants of Wall 1 to 3* does it in one go.
+
+![Variants](src/Gui/Shell/help/images/Design_Variants.gif)
 
 Closed a note? It's still under **Notes** in the browser, double-click to open it again. Notes are saved in the design file, so they're still there next time you open it.
 
@@ -211,6 +215,8 @@ Mark up your model the way you'd mark up a drawing. Pick the **Red Pen**, write 
 
 **Someone else has the pen?** **Send for Review** (FILE) saves one HTML file with the model and a small viewer inside. It opens in any browser, offline, without MyCAD: turn it, measure, write on it with the red pen, pin notes to faces, save. When the file comes back, drag it into MyCAD: the ink and the notes turn into the same cards, at the right faces. No cloud, no account.
 
+![Send for Review](src/Gui/Shell/help/images/Design_Review.gif)
+
 The red pen knows arrows (draw one from a face and it is pulled by the arrow's length), fillets (`R2`), chamfers (`C2`, `2×45°`), press-pull (`+5`, `−5`), tapped holes and threads (`M5`), holes and diameters (`Ø8`), fits (`H7`, `print`), patterns (`3×`), plain dimensions (`12`) and removing a face (`remove`, or a line through it). German works too: `Druck`, `weg`. Every correction becomes a normal step in the timeline.
 
 ![Red Pen](src/Gui/Shell/help/images/Design_RedPen.gif)
@@ -279,19 +285,33 @@ The start page lists your recent designs and everything in your project folder, 
 
 <br>
 
+## Gears like building bricks.
+
+**Gear** makes spur gears with real involute teeth: same module, the right distance, and two gears mesh, with the play your printer needs and profile shift for small gears.
+
+**Gears** works like building bricks: drag gears into the view, push them around with the mouse and they snap into each other; drop one on the middle of another and it sits on the same axle. Turn one and the whole train turns along, the right way round and at the right speed, with the speed of every gear shown. Three gears in a triangle jam, as real ones do. Type a ratio like 1:3.5 and the matching gears lie there, snapped in, in one or two stages. Racks, ring gears, right-angle bevel pairs, worms (a single-start one locks itself, as in real life), cycloidal drives and GT2 pulleys are bricks too (a belt snaps to whole teeth and tells you which one to order), teeth can be straight, helical or chevron (the kit sets the hand itself), and while it turns every gear shows its speed, torque and whether its teeth hold. **Planet** lays a whole planetary gearbox for your ratio: hold the ring and the planets travel round with the carrier; in chevron it becomes a gear bearing that prints in one piece.
+
+The tooth check is an estimate after Lewis, good enough to see which gear gives first. The workshop sheet lists module, teeth and the span over k teeth to check a print with a caliper, and **Measure the Print** learns from that span how thick your printer makes the flanks. Ctrl+K understands gears too: *gear 20 teeth*, *ratio 1:4*, *planetary 1:5*, *cycloidal 1:10*. The [gears page in the wiki](https://github.com/HanreichC/MyCAD/wiki/Gears) has every type with its limits.
+
+![Gears](src/Gui/Shell/help/images/Design_GearKit.gif)
+
+<br>
+
 ## Speaks STEP. And STL. And DXF.
 
 **Export** to STL or 3MF for your 3D printer, or to STEP for any other CAD program. Sketches export as DXF, for example for laser cutters or CNC mills. **Import** parts from your earlier designs (your own parts library), STEP models, and bring DXF and SVG drawings straight into a sketch.
 
 **Remix an STL.** Insert an STL, 3MF or OBJ from Printables or Thingiverse and it becomes a body you can work with, not a cloud of triangles. Flat areas become one face each, round holes become real holes with a centre and a diameter, so you can measure them, sketch on a face, add a fit or a screw, cut and combine. A plate with 24 holes and 100 000 triangles turns into a clean body in under a second. Bosses, fillets and free-form shapes stay made of triangles.
 
-**Hardware included.** Standard Part adds screws (ISO 4762, 10642, 7380), nuts, washers, heat-set inserts, ball bearings like the 608, magnets and 2020 aluminum profiles as real bodies with their standard sizes. Check that everything fits, then open the **Parts List**: it counts what you need and copies it as a table, ready for your order. **Gear** makes spur gears with real involute teeth: same module, the right distance, and two gears mesh, with the play your printer needs and profile shift for small gears. **Gears** works like building bricks: drag gears into the view, push them around with the mouse and they snap into each other; drop one on the middle of another and it sits on the same axle. Turn one and the whole train turns along, the right way round and at the right speed, with the speed of every gear shown. Three gears in a triangle jam, as real ones do. Type a ratio like 1:3.5 and the matching gears lie there, snapped in, in one or two stages. Racks, ring gears, right-angle bevel pairs, worms (a single-start one locks itself, as in real life), cycloidal drives and GT2 pulleys are bricks too (a belt snaps to whole teeth and tells you which one to order), teeth can be straight, helical or chevron (the kit sets the hand itself), and while it turns every gear shows its speed, torque and whether its teeth hold. **Planet** lays a whole planetary gearbox for your ratio: hold the ring and the planets travel round with the carrier; in chevron it becomes a gear bearing that prints in one piece. **Hinge** prints in one piece and moves right off the bed, with the play from your Printer Test. **Snap Hook** checks how far the beam bends and suggests a length that does not break, and **Snap Recess** cuts the matching window into the part it clicks into. **Living Hinge** folds on a thin film, **Flexure** swings on an upright blade without a pin; both check whether your filament bends that far (PP and TPU fold flat, PLA only gently) and suggest a bend length that holds. For the laser, **Kerf Bend** cuts rows of slits into a plate so it bends around a radius you choose.
+**Hardware included.** Standard Part adds screws (ISO 4762, 10642, 7380), nuts, washers, heat-set inserts, ball bearings like the 608, magnets and 2020 aluminum profiles as real bodies with their standard sizes. Check that everything fits, then open the **Parts List**: it counts what you need and copies it as a table, ready for your order. **Hinge** prints in one piece and moves right off the bed, with the play from your Printer Test. **Snap Hook** checks how far the beam bends and suggests a length that does not break, and **Snap Recess** cuts the matching window into the part it clicks into. **Living Hinge** folds on a thin film, **Flexure** swings on an upright blade without a pin; both check whether your filament bends that far (PP and TPU fold flat, PLA only gently) and suggest a bend length that holds. For the laser, **Kerf Bend** cuts rows of slits into a plate so it bends around a radius you choose.
 
 ![Standard parts](src/Gui/Shell/help/images/Design_StandardPart.gif)
 
 **Stamps.** Built a screw boss with its fillet, or a vent grille, that you will need again? Right-click its group in the timeline, **Save as Stamp**, and next time choose **Stamp** (CREATE) and click a flat face, in this design or any other. The steps land there as an ordinary group you can change.
 
 **Mechanisms as stick figures.** Sketch a linkage with lines: each line is a link, each meeting point a pivot, the frame a line you fix. **Trace Path** (in the sketch) turns the crank once round and draws where the pivots go, so you can try lengths before you build anything. **Build Linkage** (ASSEMBLE) then turns the sketch into links with width and thickness, pins with caps and holes with the play from your Printer Test, stacked so that no link sweeps over another's pin, so it prints in one piece, and adds the joints: turn the crank and the whole linkage moves.
+
+![Build Linkage](src/Gui/Shell/help/images/Design_BuildLinkage.gif)
 
 **Code when you want it.** A **Code Step** is a step in the timeline made from a few lines of Python: `result = cut(box(p.Width, 30, 5), cylinder(8, 5))`. Sizes come from your notes, so changing a note changes the part. Code is a program, so it never starts by itself: a step from a file someone sent you stays red until you have read it and clicked **Run**.
 
@@ -318,7 +338,7 @@ MyCAD is young and grows fast. This is what comes next, roughly in this order (d
 | **Interface** | Liquid Glass with a GPU glass shader, light and dark mode, English or German |
 | **Model** | Parametric, with a global timeline (reorder, groups, roll back, hover shows the body, select a body to fade the rest), groups saved as stamps for any flat face, components and joints, linkages from stick-figure sketches |
 | **Sketch** | 12 drawing tools, 7 modify tools, 9 constraints, one dimension tool |
-| **Solids** | 24 create, 16 modify and 6 construction tools; standard holes, printable threads, Fit (ISO 286 and 3D print), Screw Here, Remove Face, standard parts (screws, nuts, washers, heat-set inserts, bearings, magnets, 2020 profiles) with a parts list, involute spur gears (straight, helical, herringbone, tip chamfer), racks, ring and bevel gears, worms, cycloidal drives and GT2 pulleys with belts, a gear kit (drag, snap in, stack, turn the whole train, ratio assistant, planetary gears with carrier, speed, torque and play), print-in-place hinges, snap hooks with a strain check |
+| **Solids** | 30 create, 16 modify and 6 construction tools; standard holes, printable threads, Fit (ISO 286 and 3D print), Screw Here, Remove Face, standard parts (screws, nuts, washers, heat-set inserts, bearings, magnets, 2020 profiles) with a parts list, involute spur gears (straight, helical, herringbone, tip chamfer), racks, ring and bevel gears, worms, cycloidal drives and GT2 pulleys with belts, a gear kit (drag, snap in, stack, turn the whole train, ratio assistant, planetary gears with carrier, speed, torque and play), print-in-place hinges, snap hooks with a strain check |
 | **Dimensions** | Double-click a face to change the dimensions that make it; errors explain themselves and offer a value that works |
 | **Notes** | Saved in the design, lines ending in `=` are calculated, `Name = value` lines are parameters (both ways) |
 | **Red Pen** | Handwritten corrections on the model become features: R, C, ±, M, Ø, H7, 3×, dimensions, remove face |
