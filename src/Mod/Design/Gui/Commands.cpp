@@ -4725,6 +4725,9 @@ public:
         Gui::Shell::setTextStyle(note, Gui::Shell::Text::Caption);
         form->addRow(note);
         addTaskBox(w, false);
+        // Rückgängig kann den Körper samt Flächen wegnehmen: dann schließen wie Abbrechen (OK schrieb sonst in den
+        // gelöschten Körper, SIGSEGV, GUI-Fuzz 10.12. Seed 22)
+        setAutoCloseOnTransactionChange(true);
         setMode(c.load.empty() ? 1 : c.fixed.empty() ? 2 : 0);
         solve();
     }
