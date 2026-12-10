@@ -3101,8 +3101,16 @@ QJsonValue versionsCall(const std::string& expr, const QString& title)
 {
     try {
         Base::PyGILStateLocker lock;
+        // ValueError ist die Meldung an den Nutzer (Konvention der Design-Module): als Hinweis, ohne Traceback im Log;
+        // der bleibt echten Fehlern vorbehalten (GUI-Fuzz 10.12.: Gestänge bauen auf einer Skizze ohne Glieder).
+        // „!“ davor, das kein JSON beginnt
         const std::string r = Base::Interpreter().runStringWithKey(
-            ("import DesignVersions, FreeCAD as App, json, base64\n_r = json.dumps(" + expr + ")").c_str(), "_r");
+            ("import DesignVersions, FreeCAD as App, json, base64\ntry:\n    _r = json.dumps(" + expr
+             + ")\nexcept ValueError as e:\n    _r = '!' + str(e)\n").c_str(), "_r");
+        if (r.starts_with('!')) {
+            toolHint(title, T(r.c_str() + 1));
+            return {};
+        }
         return QJsonDocument::fromJson(QByteArray::fromStdString("[" + r + "]")).array().first();
     }
     catch (const Base::Exception& e) {

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """B8 Mechanismus als Strichmännchen über die Oberfläche: Viergelenk-Skizze wählen, ZUSAMMENBAUEN › Gestänge bauen
 öffnet das Panel und baut gleich vier Glieder; eine neue Breite baut neu (nicht doppelt); OK, die Kurbel dreht, Strg+Z
-nimmt alles in einem Schritt zurück. In der Skizze zeichnet Bahnkurve (WERKZEUGE) die Wege als Hilfskurven"""
+nimmt alles in einem Schritt zurück. In der Skizze zeichnet Bahnkurve (WERKZEUGE) die Wege als Hilfskurven.
+Auf einer Skizze ohne Glieder sagt ein Hinweis, was fehlt, ohne Traceback im Log (GUI-Fuzz 10.12., Seed 124)"""
 import math
 
 import Design
@@ -95,6 +96,21 @@ def traced():
     shot("traced")
 
 
+def no_links():
+    Gui.Control.closeDialog()
+    sk = Design.newSketch(Design.root(doc()))
+    sk.addGeometry(Part.Circle(App.Vector(80, 0, 0), App.Vector(0, 0, 1), 5))
+    doc().recompute()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(sk)
+    click(button("Design_BuildLinkage"))
+
+
+def no_links_hint():
+    check("Build Linkage on a sketch without links says so", any("meet at their ends" in n for n in notices()), str(notices()))
+    Gui.Control.closeDialog()
+
+
 run([("activate", activate), ("setup", setup), W,
      ("build", build), W, W,
      ("built", built),
@@ -107,5 +123,7 @@ run([("activate", activate), ("setup", setup), W,
      ("trace", trace), W,
      ("traced", traced),
      ("leave", lambda: Gui.ActiveDocument.resetEdit()), W,
+     ("no links", no_links), W,
+     ("no links hint", no_links_hint),
      ("errors", lambda: check("no errors at the end", not errors(), str(errors()))),
      ])
